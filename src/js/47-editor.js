@@ -10,14 +10,18 @@ const statoDi = bid => D.stato[bid] || (C.B.get(bid) || {}).stato || (C.braniUte
 const statoFr = fid => { const s = D.stato_frammenti[fid]; if (s === 'nuovo' || s === 'consolidato') return s; const f = fr(fid); return f ? statoDi(f.brano) : 'consolidato'; };
 const eNuovo = fid => !!fr(fid) && statoFr(fid) === 'nuovo';
 const contaStati = bid => { const l = tuttiDi(bid), n = l.filter(f => eNuovo(f.id)).length; return { nuovi: n, consolidati: l.length - n }; };
-function setStatoFr(fid, st) {
+function setStatoFr(fid, st, daEsito) {
+  const prima = statoFr(fid);
   D.stato_frammenti[fid] = st === 'nuovo' ? 'nuovo' : 'consolidato';
+  /* 4.1.2: un cambio di stato a mano chiude i passaggi segnati prima, così il recupero della coda non li rimette. */
+  if (!daEsito && prima !== D.stato_frammenti[fid]) D.esiti_nuovi.push({ frammento: fid, data: todayStr(), ora: new Date().toISOString(), esito: st === 'nuovo' ? 'riportato' : 'consolidato_a_mano' });
   if (st !== 'nuovo') D.da_testare = D.da_testare.filter(x => x.frammento !== fid);
   else togliDallaBozza(fid);
   save();
 }
 function setStato(bid, st) { D.stato[bid] = st === 'nuovo' ? 'nuovo' : 'consolidato'; save(); }
-/* Coda dei nuovi da testare: compaiono dal giorno dopo quello in cui li hai segnati (test a freddo). */
+/* Coda dei nuovi da testare: compaiono dal giorno dopo quello in cui li hai segnati (test a freddo) e restano finché
+   non scegli Regge o Non regge (o non cambi lo stato a mano): nessuna scadenza. */
 function nuoviDaTestare() {
   const t = todayStr(), ord = new Map(C.brani.map((b, i) => [b.id, i]));
   return D.da_testare.filter(x => x.data < t && eNuovo(x.frammento) && !C.fnasc.has(x.frammento) && !C.hidden.has(fr(x.frammento).brano))
@@ -28,13 +32,38 @@ function segnaStudiati(ses, ids) {
   const prima = new Set(ses.studiati || []), dopo = new Set(ids.filter(id => eNuovo(id)));
   ses.studiati = [...dopo];
   prima.forEach(id => { if (!dopo.has(id)) D.da_testare = D.da_testare.filter(x => !(x.frammento === id && x.data === ses.data)); });
-  dopo.forEach(id => { if (!prima.has(id)) { D.da_testare = D.da_testare.filter(x => x.frammento !== id); D.da_testare.push({ frammento: id, data: ses.data }); } });
+  dopo.forEach(id => { if (!prima.has(id) && !D.da_testare.some(x => x.frammento === id)) D.da_testare.push({ frammento: id, data: ses.data }); });
+  recuperaDaTestare();
   save();
+}
+/* 4.1.2: la coda si ricostruisce dallo storico. Ogni frammento ancora nuovo segnato come studiato in una sessione
+   successiva al suo ultimo esito (Regge, Non regge o cambio di stato a mano) torna in coda, con la data della prima di
+   quelle sessioni: se l'hai già ristudiato e risegnato, resta visibile e non slitta a domani. Solo aggiunte, mai
+   cancellazioni: recupera i passaggi spariti con le versioni precedenti. Restituisce quanti ne ha rimessi. */
+function recuperaDaTestare() {
+  const chiuso = new Map();
+  D.esiti_nuovi.forEach(e => { if (e && e.frammento && e.data && !(chiuso.get(e.frammento) >= e.data)) chiuso.set(e.frammento, e.data); });
+  const prima = new Map();
+  [...D.sessioni, D.sessione_aperta].forEach(s => {
+    if (!s || !Array.isArray(s.studiati) || !/^\d{4}-\d{2}-\d{2}$/.test(s.data || '')) return;
+    s.studiati.forEach(fid => {
+      if (!eNuovo(fid)) return;
+      const c = chiuso.get(fid); if (c && s.data <= c) return;
+      if (!prima.has(fid) || s.data < prima.get(fid)) prima.set(fid, s.data);
+    });
+  });
+  let n = 0;
+  prima.forEach((data, fid) => {
+    const x = D.da_testare.find(y => y.frammento === fid);
+    if (!x) { D.da_testare.push({ frammento: fid, data }); n++; }
+    else if (data < x.data) x.data = data;
+  });
+  return n;
 }
 function esitoNuovo(fid, regge) {
   D.da_testare = D.da_testare.filter(x => x.frammento !== fid);
-  D.esiti_nuovi.push({ frammento: fid, data: todayStr(), esito: regge ? 'regge' : 'non_regge' });
-  if (regge) setStatoFr(fid, 'consolidato'); else save();
+  D.esiti_nuovi.push({ frammento: fid, data: todayStr(), ora: new Date().toISOString(), esito: regge ? 'regge' : 'non_regge' });
+  if (regge) setStatoFr(fid, 'consolidato', true); else save();
 }
 const ultimoEsito = fid => D.esiti_nuovi.filter(x => x.frammento === fid).pop() || null;
 /* Elenco dei frammenti nuovi dei brani di una sessione libera, da spuntare. */
@@ -42,7 +71,7 @@ function studiatiSheet(ses) {
   const brani = (ses.brani || []).filter(id => C.B.has(id)), sel = new Set(ses.studiati || []);
   const gruppi = brani.map(b => ({ b, l: tuttiDi(b).filter(f => eNuovo(f.id)) })).filter(g => g.l.length);
   openSheet(`<h2>Passaggi nuovi studiati</h2>
-    <p class="small muted" style="margin-top:-6px">Facoltativo. Quelli spuntati li testi a freddo da domani, in «Da ripassare».</p>
+    <p class="small muted" style="margin-top:-6px">Facoltativo. Quelli spuntati li testi a freddo da domani, in «Nuovi da testare», e restano lì finché non scegli Regge o Non regge.</p>
     ${gruppi.map(g => `<div class="label" style="margin:12px 0 4px">${esc(branoNome(g.b))}</div>${g.l.map(f => `<label class="tg st"><input type="checkbox" data-st="${esc(f.id)}" ${sel.has(f.id) ? 'checked' : ''}> <span><b class="bat">${esc(f.battute)}</b> ${esc(f.titolo)}</span></label>`).join('')}`).join('') || '<p class="muted">Nessun frammento nuovo nei brani di questa sessione.</p>'}
     <button class="btn primary xl" id="stok">Fatto</button>`, sh => {
     $('#stok', sh).addEventListener('click', () => {

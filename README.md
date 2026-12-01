@@ -4,7 +4,7 @@
 
 App per guidare e registrare lo studio al pianoforte a micro-circuiti (in catalogo: Beethoven op. 111 I e II movimento, Liszt Mephisto Valzer n. 1, Scriabin Fantasia op. 28, Verdi Nabucco, Sinfonia e concertato). È una web app in un solo file, installabile come PWA e distribuita anche come APK Android.
 
-Versione attuale: **4.1.1** (nuovo design Quadrante e battute in partitura, vedi sotto; voto in decimi al posto dei livelli, § 11; niente riascolto settimanale, § 12; Rep 2-3 libere o con una tecnica scritta a mano, § 13; varianti scelte da te, Rep di contesto, sigla MET, drop-out immediato e circuito modificabile, § 14; slot e andate a scelta, ripasso sotto 6, lezione pratica, istruzioni chiuse, § 15; frammenti nuovi e consolidati, nuovi da testare, § 16). Metodo versione 3: regole in `data/metodo_v3.json`, codice in `src/js/45-metodo.js`, specifica al § 9 di `data/SPEC_programma_circuiti.md`. Brani nuovi e consolidati, editor di brani e frammenti: `src/js/47-editor.js`, specifica al § 10.
+Versione attuale: **4.1.2** (nuovo design Quadrante e battute in partitura, vedi sotto; voto in decimi al posto dei livelli, § 11; niente riascolto settimanale, § 12; Rep 2-3 libere o con una tecnica scritta a mano, § 13; varianti scelte da te, Rep di contesto, sigla MET, drop-out immediato e circuito modificabile, § 14; slot e andate a scelta, ripasso sotto 6, lezione pratica, istruzioni chiuse, § 15; frammenti nuovi e consolidati, nuovi da testare, § 16). Metodo versione 3: regole in `data/metodo_v3.json`, codice in `src/js/45-metodo.js`, specifica al § 9 di `data/SPEC_programma_circuiti.md`. Brani nuovi e consolidati, editor di brani e frammenti: `src/js/47-editor.js`, specifica al § 10.
 
 ## Struttura
 
@@ -30,6 +30,7 @@ node tests/editor.js         # brani nuovi e consolidati, editor di brani e fram
 node tests/v36.js           # 3.6: slot e andate a scelta, andata in più, ripasso sotto 6, lezione pratica
 node tests/v40.js           # 4.0: design Quadrante, passaggio dalla 3.8 senza perdite, tastiera del voto, ritagli
 node tests/v37.js           # 3.7: frammenti nuovi e consolidati, passaggi segnati in sessione libera, Regge / Non regge
+node tests/v412.js          # 4.1.2: «Nuovi da testare» senza scadenza, recupero dallo storico
 ```
 
 ## APK Android

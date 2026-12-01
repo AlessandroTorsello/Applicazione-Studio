@@ -138,6 +138,7 @@ if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) { window
 const bootFrom = D.sessione_aperta ? (D.sessione_aperta.timer.hid || D.sessione_aperta.timer.seen || 0) : 0;
 if (D.sessione_aperta) delete D.sessione_aperta.timer.hid;
 if (!location.hash && D.sessione_aperta) location.replace('#run');
+try { if (recuperaDaTestare()) save(); } catch (e) { }   // 4.1.2: rimette in «Nuovi da testare» i passaggi spariti
 render();
 if (D.impostazioni.visto_versione !== APP_VERSION) {
   const prima = D.impostazioni.visto_versione;   // null alla prima installazione
