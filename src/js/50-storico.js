@@ -9,7 +9,7 @@ function fragStats(logs) {
     const x = m.get(k);
     x.sec += l.secondi || 0; if (l.circuito != null) x.andate.add(l.circuito + '|' + l.andata); x.n++;
     if (l.rep1_pulita != null) { x.pulN++; if (l.rep1_pulita) x.pul++; }   // solo dati fino alla 3.1
-    if (l.test && typeof l.voto === 'number') x.voto = l.voto;
+    if (l.test && typeof l.voto === 'number') { x.voto = l.voto; x.stato = l.stato; }
     if (bpmDi(l) != null) x.tempo = bpmDi(l); else if (l.tempo_rep4 != null) x.tempo = l.tempo_rep4;
     if (l.drop_out) x.drop = true;
     if (l.controllo) { x.ctrl++; if (l.senza_errori != null) { x.ctrlN++; if (l.senza_errori) x.ctrlOk++; } } else if (l.frammento) x.slot4++;
@@ -33,7 +33,7 @@ function statName(x) {
 function statDetails(x) {
   const d = [];
   if (x.andate.size) d.push(`${x.andate.size} andat${x.andate.size === 1 ? 'a' : 'e'}`);
-  if (x.fid && (x.slot4 || !x.ctrl)) { d.push(x.voto != null ? `voto del test ${fmtV(x.voto)}` : x.pulN ? `Rep 1 pulite ${x.pul}/${x.pulN}` : 'nessun voto'); if (x.tempo != null) d.push(x.tempo + ' bpm'); }
+  if (x.fid && (x.slot4 || !x.ctrl)) { d.push(x.voto != null ? `voto del test ${nomeVoto({ v: x.voto, s: x.stato })}` : x.pulN ? `Rep 1 pulite ${x.pul}/${x.pulN}` : 'nessun voto'); if (x.tempo != null) d.push(x.tempo + ' bpm'); }
   if (x.ctrl) { d.push(x.ctrlN ? `controllo senza errori ${x.ctrlOk}/${x.ctrlN}` : 'controllo'); if (!x.slot4 && x.tempo != null) d.push(x.tempo + ' bpm'); }   // l'esito si registrava fino alla 3.4
   if (x.drop) d.push('drop-out');
   if (x.cuc) d.push(`${x.giu} ${x.giu === 1 ? 'giuntura' : 'giunture'}`, `pulite ${x.giuN ? x.giuOk + '/' + x.giuN : '—'}`);
@@ -114,7 +114,7 @@ function editLog(sid, i) {
     <div ${l.frammento ? '' : 'hidden'}>${l.tempo_rep4 != null ? `<div class="field"><label for="eb">Rep 4 (bpm, dato fino alla 3.4)</label><input type="number" id="eb" inputmode="numeric" value="${l.tempo_rep4}"></div>` : ''}
     ${l.bpm_rep2 != null || usaMetronomo(l.vincolo_rep2) ? `<div class="field"><label for="eb2">${esc(l.vincolo_rep2 || 'Rep 2')}: bpm</label><input type="number" id="eb2" inputmode="numeric" value="${l.bpm_rep2 != null ? l.bpm_rep2 : ''}"></div>` : ''}
     ${l.bpm_rep3 != null || usaMetronomo(l.vincolo_rep3) ? `<div class="field"><label for="eb3">${esc(l.vincolo_rep3 || 'Rep 3')}: bpm</label><input type="number" id="eb3" inputmode="numeric" value="${l.bpm_rep3 != null ? l.bpm_rep3 : ''}"></div>` : ''}
-    ${l.test ? `<div class="field"><label for="ev">Voto del test (0-${VOTO.massimo})</label><input type="text" id="ev" class="vin" inputmode="decimal" min="0" max="${VOTO.massimo}" step="${VOTO.passo}" value="${typeof l.voto === 'number' ? fmtV(l.voto) : ''}" placeholder="—"></div>` : ''}
+    ${l.test ? (cur => `<div class="field"><label for="ev">Voto del test</label><select class="sel" id="ev" style="width:100%"><option value="">—</option>${[...STATI].reverse().map(x => `<option value="${esc(x.id)}" ${cur === x.id ? 'selected' : ''}>${esc(x.nome)}${cur === x.id && typeof l.voto === 'number' && !l.stato ? ' (' + fmtV(l.voto) + ')' : ''}</option>`).join('')}</select></div>`)(typeof l.voto === 'number' ? statoVoto({ v: l.voto, s: l.stato }).id : '') : ''}
     ${l.rep1_pulita != null ? `<div class="field"><label for="ep">Rep 1 pulita (dato della versione 3.1)</label><select class="sel" id="ep" style="width:100%"><option value="">—</option><option value="1" ${l.rep1_pulita === true ? 'selected' : ''}>Sì</option><option value="0" ${l.rep1_pulita === false ? 'selected' : ''}>No</option></select></div>` : ''}
     ${l.diagnosi ? `<div class="field"><label for="ed">Diagnosi (dato fino alla 3.4)</label><input type="text" id="ed" value="${esc(l.diagnosi)}"></div>` : ''}</div>
     <div class="field"><label for="en">Note</label><textarea id="en">${esc(l.note || '')}</textarea></div>
@@ -129,7 +129,10 @@ function editLog(sid, i) {
         if (b2 !== undefined) { if (b2 == null) delete l.bpm_rep2; else l.bpm_rep2 = b2; }
         if (b3 !== undefined) { if (b3 == null) delete l.bpm_rep3; else l.bpm_rep3 = b3; }
         if ($('#ep', sh)) { const p = $('#ep', sh).value; l.rep1_pulita = p === '' ? null : p === '1'; }
-        if ($('#ev', sh)) l.voto = leggiVoto($('#ev', sh).value);
+        if ($('#ev', sh)) {   // 4.2: si salva solo se cambi stato, così un voto in decimi della 4.1 resta com'era
+          const v = $('#ev', sh).value, prima = typeof l.voto === 'number' ? statoVoto({ v: l.voto, s: l.stato }).id : '';
+          if (v === '') { l.voto = null; delete l.stato; } else if (v !== prima) { l.voto = STATO.get(v).valore; l.stato = v; }
+        }
         if ($('#ed', sh)) l.diagnosi = $('#ed', sh).value;
       }
       l.note = $('#en', sh).value; save(); render(); toast('Corretto');
@@ -202,7 +205,8 @@ SCREENS.frammenti = () => {
       || '<div class="empty"><b>Ancora nessun dato</b><span>Qui compaiono i frammenti studiati nei circuiti con passaggi scritti, con i minuti, il voto e i bpm di MET o CLIC.</span></div>'}
   </main>` + tabs('history');
 };
-function chartSvg(points, target, label, tlab) {
+function chartSvg(points, target, label, tlab, fmtY) {
+  const fy = fmtY || (v => v);
   if (!points.length) return '';
   const W = 340, H = 150, L = 34, R = 10, T = 12, Bm = 24;
   const xs = points.map(p => dparse(p.d).getTime()), ys = points.map(p => p.v);
@@ -214,7 +218,7 @@ function chartSvg(points, target, label, tlab) {
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label || 'Andamento del tempo di Rep 4')}">
     <line class="ax" x1="${L}" y1="${H - Bm}" x2="${W - R}" y2="${H - Bm}"/><line class="ax" x1="${L}" y1="${T}" x2="${L}" y2="${H - Bm}"/>
     ${target ? `<line class="tg" x1="${L}" y1="${Y(target).toFixed(1)}" x2="${W - R}" y2="${Y(target).toFixed(1)}"/><text class="tglab" x="${W - R}" y="${(Y(target) - 4).toFixed(1)}" text-anchor="end">${esc(tlab || "target")} ${target}</text>` : ''}
-    <text x="${L - 4}" y="${Y(hi) + 4}" text-anchor="end">${hi}</text>${lo !== hi ? `<text x="${L - 4}" y="${Y(lo) + 4}" text-anchor="end">${lo}</text>` : ''}
+    <text x="${L - 4}" y="${Y(hi) + 4}" text-anchor="end">${esc(fy(hi))}</text>${lo !== hi ? `<text x="${L - 4}" y="${Y(lo) + 4}" text-anchor="end">${esc(fy(lo))}</text>` : ''}
     <text x="${L}" y="${H - 6}">${esc(fmtDayMonth(points[0].d))}</text>
     ${points.length > 1 ? `<text x="${W - R}" y="${H - 6}" text-anchor="end">${esc(fmtDayMonth(points[points.length - 1].d))}</text>` : ''}
     ${points.length > 1 ? `<polyline class="ln" points="${pts}"/>` : ''}${points.map((p, i) => `<circle class="pt" cx="${X(xs[i]).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="3.5"/>`).join('')}</svg>`;
@@ -234,29 +238,30 @@ SCREENS.frag = fid => {
   const points = [...perDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([d, v]) => ({ d, v }));
   const r4 = h.filter(l => l.tempo_rep4 != null), ultimoR4 = r4.length ? r4[r4.length - 1] : null;
   const tot = h.reduce((a, l) => a + (l.secondi || 0), 0);
-  const iv = infoVoto(fid), vpoints = iv ? iv.storia.map(x => ({ d: x.d, v: x.v })) : [], tpoints = iv ? iv.storia.filter(x => x.fonte === 'test').map(x => ({ d: x.d, v: x.v })) : [];
+  /* 4.2: i punti sono gli stati (1 = il più indietro), anche per i voti in decimi dati prima. */
+  const iv = infoVoto(fid), lv = x => statoVoto(x).liv + 1, vpoints = iv ? iv.storia.map(x => ({ d: x.d, v: lv(x) })) : [], tpoints = iv ? iv.storia.filter(x => x.fonte === 'test').map(x => ({ d: x.d, v: lv(x) })) : [];
   const nuovo = !!f && eNuovo(fid);
-  /* Verifica a 2 settimane (3.5): per tutti i brani sul voto del test a freddo; avviso solo se non sale e resta sotto 8,5. */
-  const fermo = twoWeekCheck(tpoints) && tpoints[tpoints.length - 1].v < (VOTO.verifica_sotto || 8.5);
+  /* Verifica a 2 settimane (3.5): per tutti i brani sul voto del test a freddo; avviso solo se non sale e resta sotto Quasi (4.2; prima sotto 8,5). */
+  const fermo = twoWeekCheck(tpoints) && tpoints[tpoints.length - 1].v < LIV(VOTO.verifica_sotto_stato) + 1;
   const vst = vincoliStats(h);
   const FONTI = { test: 'test', riascolto: 'riascolto', mano: 'a mano', prova: 'prova' };
   const tempoCard = `<section class="card"><div class="label">Bpm con MET o CLIC (ultimo valore di ogni giorno)</div>${points.length ? chartSvg(points, null, 'Andamento dei bpm') : '<p class="muted" style="margin:8px 0 0">Nessun bpm: compaiono quando li segni dopo una Rep con MET o CLIC.</p>'}
       ${ultimoR4 ? `<p class="small muted" style="margin:6px 0 0">Fino alla 3.4: ultimo tempo di Rep 4 ${esc(ultimoR4.tempo_rep4)} bpm (${esc(fmtDateShort(ultimoR4.data))}).</p>` : ''}</section>`;
-  const votoCard = f ? `<section class="card"><div class="cardh"><span class="label">Voto (0-${VOTO.massimo})</span></div>
-      ${vpoints.length > 1 ? chartSvg(vpoints, VOTO.ripasso, 'Andamento del voto', 'da ripassare') : ''}
-      ${iv ? `<p class="small muted" style="margin:6px 0 0">Ultimi voti: ${esc(iv.storia.slice(-5).reverse().map(x => fmtV(x.v) + ' ' + fmtDayMonth(x.d) + (x.fonte !== 'test' ? ' (' + FONTI[x.fonte] + ')' : '')).join(' · '))}</p>` : ''}
+  const votoCard = f ? `<section class="card"><div class="cardh"><span class="label">Voto</span></div>
+      ${vpoints.length > 1 ? chartSvg(vpoints, null, 'Andamento del voto', '', n => (STATI[n - 1] || {}).breve || '') : ''}
+      ${iv ? `<p class="small muted" style="margin:6px 0 0">Ultimi voti: ${esc(iv.storia.slice(-5).reverse().map(x => nomeVoto(x) + ' ' + fmtDayMonth(x.d) + (x.fonte !== 'test' ? ' (' + FONTI[x.fonte] + ')' : '')).join(' · '))}</p>` : ''}
     </section>` : '';
   app.innerHTML = header(f ? 'bb. ' + f.battute : fid, f ? f.titolo : '', '#frammenti') + `<main class="wrap">
     ${f ? scoreOpen(f) : ''}
     <section class="card"><div class="row stat3"><div><div class="label">Minuti totali</div><div class="statv">${fmtMinRound(tot)}</div></div>
-      <div><div class="label">Voto attuale</div><div class="statv">${iv ? fmtV(iv.a) : '—'}</div></div>
+      <div><div class="label">Voto</div><div class="statv">${iv ? esc(iv.s.breve || iv.s.nome) : '—'}</div></div>
       <div><div class="label">Ultimi bpm</div><div class="statv">${points.length ? points[points.length - 1].v : '—'}</div></div></div>
-      ${f ? `<div class="optrow" style="border-top:1px solid var(--line);margin-top:10px;padding-bottom:0"><span><b>${nuovo ? 'Frammento nuovo: niente voto' : iv ? esc(votoTesto(fid)) : 'Ancora nessun voto'}</b><br><span class="small muted">${nuovo ? (e => e && e.esito === 'non_regge' ? 'non reggeva · ' + fmtDayMonth(e.data) : D.da_testare.some(x => x.frammento === fid) ? 'in «Nuovi da testare»' : 'il voto parte quando passa ai consolidati')(ultimoEsito(fid)) : iv ? `cala di ${fmtN(VOTO.decadimento)} al giorno${isResistenza(f) ? ' · frammento di resistenza' : ''}` : 'arriva con il test della prima Rep 1 del giorno'}</span></span>${nuovo ? `<button class="btn primary inline" style="margin:0" data-act="consolida" data-id="${esc(fid)}">Passa ai consolidati</button>` : `<button class="btn inline" style="margin:0" data-act="votomano" data-id="${esc(fid)}">Voto a mano</button>`}</div>` : ''}</section>
+      ${f ? `<div class="optrow" style="border-top:1px solid var(--line);margin-top:10px;padding-bottom:0"><span><b>${nuovo ? 'Frammento nuovo: niente voto' : iv ? esc(votoTesto(fid)) : 'Ancora nessun voto'}</b><br><span class="small muted">${nuovo ? (e => e && e.esito === 'non_regge' ? 'non reggeva · ' + fmtDayMonth(e.data) : D.da_testare.some(x => x.frammento === fid) ? 'in «Nuovi da testare»' : 'il voto parte quando passa ai consolidati')(ultimoEsito(fid)) : iv ? `pausa di ${fmtGiorni(pausaDi(iv.u))} dopo «${esc(iv.s.nome)}»${isResistenza(f) ? ' · frammento di resistenza' : ''}` : 'arriva con il test della prima Rep 1 del giorno'}</span></span>${nuovo ? `<button class="btn primary inline" style="margin:0" data-act="consolida" data-id="${esc(fid)}">Passa ai consolidati</button>` : `<button class="btn inline" style="margin:0" data-act="votomano" data-id="${esc(fid)}">Voto a mano</button>`}</div>` : ''}</section>
     ${f ? statoRiga(fid, true) : ''}
     ${fermo ? `<div class="hint">${fmtText(AVV.due_settimane || CATALOGO.regole_slot.verifica_2_settimane)}</div>` : ''}
     ${votoCard + tempoCard}
-    ${vst.length ? `<section class="card"><div class="label">Varianti usate</div><p class="small muted" style="margin:4px 0 6px">Per ogni variante: in quanti giorni l'hai usata e di quanto è cambiato, in media, il voto del test al giorno di studio successivo.</p>
-      ${vst.map(([lab, x]) => `<div class="logi">${esc(lab)}<br><span class="muted">${x.n} ${x.n === 1 ? 'giorno' : 'giorni'} · voto al test successivo ${x.tot ? (x.delta >= 0 ? '+' : '−') + fmtV(Math.abs(x.delta / x.tot)) + ' in media (' + x.tot + ')' : '—'}</span></div>`).join('')}</section>` : ''}
+    ${vst.length ? `<section class="card"><div class="label">Varianti usate</div><p class="small muted" style="margin:4px 0 6px">Per ogni variante: in quanti giorni l'hai usata e di quanti stati è cambiato, in media, il voto del test al giorno di studio successivo.</p>
+      ${vst.map(([lab, x]) => `<div class="logi">${esc(lab)}<br><span class="muted">${x.n} ${x.n === 1 ? 'giorno' : 'giorni'} · al test successivo ${x.tot ? (x.delta >= 0 ? '+' : '−') + fmtV(Math.abs(x.delta / x.tot)) + ' stati in media (' + x.tot + ')' : '—'}</span></div>`).join('')}</section>` : ''}
     <section class="card"><div class="label">Cronologia</div>
       ${[...h].reverse().map(l => `<div class="logi"><b style="text-transform:capitalize">${esc(fmtDateShort(l.data))}</b> · circuito ${l.circuito}, andata ${l.andata}, slot ${esc(l.etichetta)} · ${fmtMin(l.secondi)}<br>
         ${[l.controllo ? `Controllo · ${l.rep_completate || 0} ripetizioni${l.senza_errori != null ? ' · ' + (l.senza_errori ? 'senza errori' : 'con errori') : ''}` : `Rep ${l.rep_completate || 0}/4`, l.rep1_pulita != null ? 'Rep 1 ' + (l.rep1_pulita ? 'pulita' : 'non pulita') : '', l.tempo_rep4 != null ? 'Rep 4 a ' + l.tempo_rep4 + ' bpm' : '', l.bpm_rep2 != null ? (l.vincolo_rep2 || 'Rep 2') + ' a ' + l.bpm_rep2 + ' bpm' : '', l.bpm_rep3 != null ? (l.vincolo_rep3 || 'Rep 3') + ' a ' + l.bpm_rep3 + ' bpm' : '', l.arresto ? 'arresto' : '', l.drop_out ? 'drop-out' : ''].filter(Boolean).map(esc).join(' · ')}

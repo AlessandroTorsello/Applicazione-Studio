@@ -8024,7 +8024,7 @@
    "pausa_famiglia": 2,
    "passo": 0.5,
    "prova_sporco": 5,
-   "nota": "Revisione del 12/11/2026, chiesta da Alessandro: voto in decimi al posto dei livelli 0-4 e di «Rep 1 pulita sì/no». Calo di 0,25 al giorno (un 10 torna da ripassare dopo 12 giorni), soglia 7, pausa di famiglia di 2 giorni: scelte di lavoro da correggere con l'uso. Dal 12/11/2026 (3.3) niente riascolto settimanale: basta il voto del test. Dalla 3.5 la verifica a due settimane avvisa solo se il voto del test a freddo non sale e resta sotto 8,5. Dalla 3.6 (18/11/2026, chiesto da Alessandro) «Da ripassare» solo sotto 6, in ordine di voto crescente; la soglia 7 resta per la Rep 3 reale.",
+   "nota": "Revisione del 12/11/2026, chiesta da Alessandro: voto in decimi al posto dei livelli 0-4 e di «Rep 1 pulita sì/no». Calo di 0,25 al giorno (un 10 torna da ripassare dopo 12 giorni), soglia 7, pausa di famiglia di 2 giorni: scelte di lavoro da correggere con l'uso. Dal 12/11/2026 (3.3) niente riascolto settimanale: basta il voto del test. Dalla 3.5 la verifica a due settimane avvisa solo se il voto del test a freddo non sale e resta sotto 8,5. Dalla 3.6 (18/11/2026, chiesto da Alessandro) «Da ripassare» solo sotto 6, in ordine di voto crescente; la soglia 7 resta per la Rep 3 reale. Dalla 4.2 (1/12/2026, chiesto da Alessandro) il voto è uno di cinque stati (Pronto, Quasi, Pulito lento, Inciampa, Non regge) e non cala più: ogni stato fissa una pausa in giorni prima del ritest (21, 14, 6, 3, 1), «Da ripassare» elenca le pause finite per giorni di ritardo, il voto si dà alla cieca. I voti in decimi già dati valgono lo stato della loro fascia (campo «da»). Le pause sono scelte di lavoro: 14 giorni è il limite dei dati del 1/12/2026 (nessun calo misurabile fino a 13 giorni), da ricalibrare a metà gennaio 2027. decadimento, soglia, ripasso e verifica_sotto restano solo per i dati vecchi.",
    "riferimenti": [
     [
      "10",
@@ -8052,18 +8052,68 @@
     ]
    ],
    "verifica_sotto": 8.5,
-   "ripasso": 6
+   "ripasso": 6,
+   "stati": [
+    {
+     "id": "pronto",
+     "nome": "Pronto",
+     "breve": "Pronto",
+     "desc": "al tempo, pulito, suono giusto e con brio: da suonare in pubblico",
+     "valore": 10,
+     "da": 9.5,
+     "pausa": 21
+    },
+    {
+     "id": "quasi",
+     "nome": "Quasi",
+     "breve": "Quasi",
+     "desc": "da buono a molto buono: un piccolo difetto o manca un po' di brio",
+     "valore": 8.5,
+     "da": 8,
+     "pausa": 14
+    },
+    {
+     "id": "lento",
+     "nome": "Pulito lento",
+     "breve": "Lento",
+     "desc": "pulito ma sotto tempo, o suono non ancora giusto",
+     "valore": 7,
+     "da": 7,
+     "pausa": 6
+    },
+    {
+     "id": "inciampa",
+     "nome": "Inciampa",
+     "breve": "Inciampa",
+     "desc": "un errore o un'esitazione in un punto",
+     "valore": 5.5,
+     "da": 4.5,
+     "pausa": 3
+    },
+    {
+     "id": "non_regge",
+     "nome": "Non regge",
+     "breve": "Non regge",
+     "desc": "errori in più punti o fermate",
+     "valore": 3,
+     "da": 0,
+     "pausa": 1
+    }
+   ],
+   "rep3_reale_da": "lento",
+   "verifica_sotto_stato": "quasi",
+   "prova_sporco_stato": "inciampa"
   },
   "avvisi": {
-   "test": "Prima Rep 1 di oggi: è il test. Dopo, un voto da 0 a 10.",
-   "reali": "Voto del test di oggi da 7 in su: questa Rep 3 con dinamica e pedale reali, mantenendo la variante.",
+   "test": "Prima Rep 1 di oggi: è il test. Dopo, uno dei cinque stati, alla cieca.",
+   "reali": "Voto del test di oggi da Pulito lento in su: questa Rep 3 con dinamica e pedale reali, mantenendo la variante.",
    "resistenza": "Frammento di resistenza: Rep 2-3 nella dinamica scritta. Durante lo stop il polso deve potersi muovere (test di PESO). Se l'avambraccio si indurisce, fermati.",
    "prova": "Una sola volta, senza fermarti, registrandoti. L'app non registra l'audio: usa un registratore o un'altra app.",
    "cucitura_giuntura": "Solo la giuntura: le ultime 2 battute del primo frammento e le prime 2 del secondo.",
    "cucitura_fila": "I due frammenti di fila, una volta, all'85-90%.",
    "metrica_suono": "Per questo brano la metrica è il suono: il tempo è facoltativo, il voto del test riguarda il suono.",
    "contesto": "Il frammento con 2 battute prima e 2 dopo, all'85-90%. Non è un test: nessun voto.",
-   "due_settimane": "Da due settimane il voto del test a freddo non sale e resta sotto 8,5: torna a Rep 2-3 al 70-80% uniforme."
+   "due_settimane": "Da due settimane il voto del test a freddo non sale e resta sotto Quasi: torna a Rep 2-3 al 70-80% uniforme."
   },
   "regole": [
    {
@@ -8083,20 +8133,20 @@
     "testo": "Il drop-out lo decidi tu, in qualsiasi Rep: il frammento esce subito dal circuito.\nDurante un circuito puoi aggiungere frammenti non previsti (entrano in fondo, già nell'andata in corso) o toglierne altri, tranne quello in cui sei. Le regole di composizione dei circuiti non cambiano."
    },
    {
-    "titolo": "Voto in decimi",
-    "testo": "Il test vero è la prima Rep 1 del giorno per quel frammento. Subito dopo si dà un voto da 0 a 10 che tiene insieme pulizia al tempo e suono, per tutti i brani. Le altre Rep 1 dello stesso giorno non contano. Se il test resta senza voto non conta: al ripasso successivo il voto viene chiesto di nuovo.\nPunti di riferimento: 10 = al tempo giusto, pulito, suono giusto; 8-9 = un piccolo difetto; 7 = pulito ma sotto tempo, o note giuste con suono duro o diseguale; 5 = errori in un punto; 3 = errori in più punti o fermate; 0 = non si riesce a suonare.\nIl voto cala da solo di 0,25 al giorno dall'ultimo test: un 10 scende sotto 6 in 17 giorni. Un frammento mai votato non entra nella lista.\n«Da ripassare oggi», in cima alla scelta dei passaggi: i frammenti col voto attuale sotto 6, in un solo elenco dal voto più basso. Non ci sono date fisse.\nPausa tra frammenti simili: se un frammento della stessa famiglia è stato studiato negli ultimi 2 giorni, il frammento scende in fondo con la scritta «famiglia studiata di recente».\nIl drop-out dentro la sessione non cambia il voto. Un voto si può anche dare a mano dalla pagina del frammento."
+    "titolo": "Voto in cinque stati",
+    "testo": "Il test vero è la prima Rep 1 del giorno per quel frammento. Subito dopo scegli uno stato, che tiene insieme pulizia al tempo e suono, per tutti i brani. Le altre Rep 1 dello stesso giorno non contano. Se il test resta senza stato non conta: al ripasso successivo viene chiesto di nuovo.\nPronto = al tempo, pulito, suono giusto e con brio; Quasi = da buono a molto buono, un piccolo difetto o manca un po' di brio; Pulito lento = pulito ma sotto tempo, o suono non ancora giusto; Inciampa = un errore o un'esitazione in un punto; Non regge = errori in più punti o fermate.\nIl voto si dà alla cieca: il voto precedente compare solo dopo, nel messaggio di conferma.\nIl voto non cala. Ogni stato fissa una pausa prima del ritest: Pronto 21 giorni, Quasi 14, Pulito lento 6, Inciampa 3, Non regge 1. Un frammento mai votato non entra nella lista.\n«Da ripassare oggi», in cima alla scelta dei passaggi: i frammenti con la pausa finita, dal ritardo più grande. Non ci sono date fisse: le pause dicono quando un frammento torna disponibile, il resto lo scegli tu.\nI voti in decimi dati fino alla 4.1 valgono lo stato della loro fascia: 9,5-10 Pronto, 8-9 Quasi, 7-7,5 Pulito lento, 4,5-6,5 Inciampa, sotto Non regge.\nPausa tra frammenti simili: se un frammento della stessa famiglia è stato studiato negli ultimi 2 giorni, il frammento scende in fondo con la scritta «famiglia studiata di recente».\nIl drop-out dentro la sessione non cambia il voto. Un voto si può anche dare a mano dalla pagina del frammento."
    },
    {
     "titolo": "Condizioni reali più spesso",
-    "testo": "Voto del test di oggi sotto 7: Rep 2-3 a mp e senza pedale.\nVoto del test di oggi da 7 in su: Rep 3 con dinamica e pedale reali, mantenendo la variante. Due Rep su quattro sono in condizioni reali.\nFrammenti di resistenza del Mephisto (ottave e accordi ribattuti in f e ff): Rep 2-3 sempre nella dinamica scritta, con il test di PESO (polso mobile durante lo stop). Se l'avambraccio si indurisce, ci si ferma."
+    "testo": "Voto del test di oggi Inciampa o Non regge: Rep 2-3 a mp e senza pedale.\nVoto del test di oggi da Pulito lento in su: Rep 3 con dinamica e pedale reali, mantenendo la variante. Due Rep su quattro sono in condizioni reali.\nFrammenti di resistenza del Mephisto (ottave e accordi ribattuti in f e ff): Rep 2-3 sempre nella dinamica scritta, con il test di PESO (polso mobile durante lo stop). Se l'avambraccio si indurisce, ci si ferma."
    },
    {
     "titolo": "Prova",
-    "testo": "Una sezione o il brano intero, una sola volta, senza fermarsi, registrata. Dopo, al riascolto, si segnano i punti sporchi: i frammenti che li contengono prendono 5 come voto del giorno (se non avevano già un voto più basso) e finiscono in «Da ripassare»."
+    "testo": "Una sezione o il brano intero, una sola volta, senza fermarsi, registrata. Dopo, al riascolto, si segnano i punti sporchi: i frammenti che li contengono passano a Inciampa per oggi (se erano più avanti) e finiscono subito in «Da ripassare»."
    },
    {
     "titolo": "Verifica a due settimane",
-    "testo": "Per tutti i brani: se il voto del test a freddo non sale in due settimane e resta sotto 8,5, la pagina del frammento lo segnala. Il voto tiene insieme pulizia al tempo e suono (dalla 3.7.1 non c'è più una metrica per brano)."
+    "testo": "Per tutti i brani: se il voto del test a freddo non sale in due settimane e resta sotto Quasi, la pagina del frammento lo segnala. Il voto tiene insieme pulizia al tempo e suono (dalla 3.7.1 non c'è più una metrica per brano)."
    },
    {
     "titolo": "Frammenti nuovi e consolidati",

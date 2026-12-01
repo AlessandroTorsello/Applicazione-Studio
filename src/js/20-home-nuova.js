@@ -33,9 +33,9 @@ SCREENS.home = () => {
   const lastExp = D.impostazioni.ultimo_export;
   const needBackup = D.sessioni.length && (!lastExp || (Date.now() - new Date(lastExp).getTime()) > 7 * 864e5);
   const ch = daysChart(7), last = lastRepeatable(), due = daRipassare(), nt = nuoviDaTestare();
-  /* 4.0 (Quadrante): il tempo di oggi in grande, due riquadri con i conteggi, i tre passaggi col voto più basso. */
+  /* 4.0 (Quadrante): il tempo di oggi in grande, due riquadri con i conteggi, i tre passaggi più in ritardo (4.2; prima col voto più basso). */
   const tile = (lab, n, act, extra) => `<button class="tile ${n ? '' : 'zero'}" ${n ? act : 'disabled'}><span class="label">${lab}</span><span class="tn">${n}</span><span class="ts">${extra}</span></button>`;
-  const peggiori = due.slice().sort((x, y) => RIP.get(x.id).a - RIP.get(y.id).a).slice(0, 3);
+  const peggiori = due.slice(0, 3);   // 4.2: i tre più in ritardo (l'elenco è già in quest'ordine, famiglie recenti in fondo)
   app.innerHTML = topbar('Summum Studium', fmtDateLong(today)) + `<main class="wrap tabbed">
     ${!storageOk ? `<div class="hint">Questo browser non permette di salvare i dati. Usa l'app installata o un altro browser.</div>` : ''}
     ${needBackup ? `<div class="hint">${lastExp ? 'Ultimo backup più di una settimana fa.' : 'Non hai ancora fatto un backup.'} <button class="link" data-act="export">Salva un backup adesso</button></div>` : ''}
@@ -46,10 +46,10 @@ SCREENS.home = () => {
       <p class="nowpos">${esc(posDescr(S))}</p><p class="small muted" style="margin:0 0 10px">${esc(sesDescr(S))}</p>
       <button class="btn primary xl" data-act="go" data-h="#run" style="margin:0">Riprendi la sessione</button></section>` : ''}
     <div class="tiles">
-      ${tile('Da ripassare', due.length, 'data-act="ripasso"', due.length ? 'voto sotto ' + fmtV(VOTO.ripasso) : 'niente sotto ' + fmtV(VOTO.ripasso))}
+      ${tile('Da ripassare', due.length, 'data-act="ripasso"', due.length ? 'pausa finita' : 'nessuna pausa finita')}
       ${tile('Nuovi da testare', nt.length, 'data-act="go" data-h="#nuovi"', nt.length ? esc([...new Set(nt.map(f => branoBreve(f.brano)))].join(' · ')) : 'nessuno')}
     </div>
-    ${peggiori.length ? `<section class="card qlist">${peggiori.map(f => `<div class="q"><div class="qh"><button class="link plain grow" data-act="go" data-h="#frag/${esc(encodeURIComponent(f.id))}"><b class="bat">${esc(f.battute)}</b><span class="muted">${esc(f.titolo || branoBreve(f.brano))}</span></button><span class="vbad">${fmtV(RIP.get(f.id).a)}</span>${scoreBtn(f)}</div>${scoreBox(f)}</div>`).join('')}
+    ${peggiori.length ? `<section class="card qlist">${peggiori.map(f => `<div class="q"><div class="qh"><button class="link plain grow" data-act="go" data-h="#frag/${esc(encodeURIComponent(f.id))}"><b class="bat">${esc(f.battute)}</b><span class="muted">${esc(f.titolo || branoBreve(f.brano))}</span></button>${votoChip(f.id)}${scoreBtn(f)}</div>${scoreBox(f)}</div>`).join('')}
       ${due.length > 3 ? `<button class="link" data-act="ripasso">Tutti i ${due.length} da ripassare</button>` : ''}</section>` : ''}
     <div class="ctas"><button class="btn ${S ? '' : 'primary'} xl" data-act="nuova">Nuova sessione</button>
       ${last && !S ? `<button class="btn two" data-act="repeat" data-id="${esc(last.id)}" aria-label="Ripeti l'ultima sessione"><b>Ripeti l'ultima</b><span>${esc(sesDescr(last))}</span></button>` : ''}</div>
@@ -71,7 +71,7 @@ async function closeOpenFirst() {
 function cfgRecap(cfg) {
   if (cfg.tipo === 'libera') return 'Sessione libera: un cronometro per brano, cambi brano con un tasto.';
   if (cfg.tipo === 'cucitura') return 'Cucitura: per ogni giuntura le ultime 2 battute di un frammento e le prime 2 del successivo, poi i due frammenti di fila una volta all\'85-90%.';
-  if (cfg.tipo === 'prova') return `Prova: una sola volta, senza fermarti, registrandoti. Al riascolto segni i punti sporchi: quei frammenti prendono ${fmtV(VOTO.prova_sporco)} e finiscono in «Da ripassare».`;
+  if (cfg.tipo === 'prova') return `Prova: una sola volta, senza fermarti, registrandoti. Al riascolto segni i punti sporchi: quei frammenti passano a «${esc((STATO.get(VOTO.prova_sporco_stato) || STATI[0]).nome)}» e finiscono in «Da ripassare».`;
   return `Circuito a ${cfg.slot} slot · ${cfg.andate} andate · ${cfg.modo === 'scritti' ? 'passaggi scritti (Rep 1-4 guidate)' : 'libero (solo tempi)'}`;
 }
 const stepsFor = cfg => cfg.modo === 'scritti' ? ['Tipo', 'Passaggi', 'Circuiti'] : ['Tipo', 'Circuiti'];

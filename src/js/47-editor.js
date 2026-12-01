@@ -165,6 +165,12 @@ function togliDallaBozza(id) {
   const B = D.bozza; B.selezionati = B.selezionati.filter(x => x !== id);
   B.circuiti = (B.circuiti || []).map(c => ({ ...c, slot: (c.slot || []).filter(x => x !== id) }));
 }
+/* 4.2: storia dei frammenti (divisioni, unioni, modifiche di battute, aggiunte, nascosti, ripristini), per collegare
+   i voti di un frammento a quelli dei frammenti che ne nascono. Va nel backup insieme al resto dei dati. */
+function segnaStoria(tipo, o) {
+  D.storia_frammenti.push(Object.assign({ data: todayStr(), ora: new Date().toISOString(), tipo, app: APP_VERSION }, o));
+}
+const frRif = f => ({ id: f.id, battute: f.battute });
 function salvaUtente(obj) {
   const i = D.frammenti_utente.findIndex(x => x.id === obj.id);
   if (i >= 0) D.frammenti_utente[i] = obj; else D.frammenti_utente.push(obj);
@@ -183,13 +189,15 @@ async function delFrag(id) {
     ? { title: 'Nascondere questo frammento?', text: `${dove}. Esce dagli elenchi; lo storico resta e lo puoi ripristinare dalla scheda del brano.`, ok: 'Nascondi il frammento' }
     : { title: 'Eliminare questo frammento?', text: `${dove}. Lo storico delle sessioni resta.`, ok: 'Elimina il frammento', danger: true });
   if (!r) return;
-  rimuoviFrammento(id); save(); buildCat(); toast(cat ? 'Frammento nascosto' : 'Frammento eliminato');
+  rimuoviFrammento(id); segnaStoria(cat ? 'nascosto' : 'eliminato', { brano: f.brano, frammento: frRif(f) }); save(); buildCat(); toast(cat ? 'Frammento nascosto' : 'Frammento eliminato');
   if (location.hash.startsWith('#form/')) goBack('#brano/' + encodeURIComponent(f.brano)); else render();
 }
 async function ripristinaFrammento(id) {
   const o = C.orig.get(id); if (!o) return;
   if (eModificato(id) && !(await ask({ title: 'Ripristinare l\'originale?', text: `bb. ${o.battute}: le tue modifiche a questo frammento vengono tolte e torna il testo del catalogo.`, ok: 'Ripristina l\'originale' }))) return;
+  const prima = fr(id);
   D.frammenti_utente = D.frammenti_utente.filter(x => x.id !== id); D.frammenti_nascosti = D.frammenti_nascosti.filter(x => x !== id);
+  segnaStoria('ripristino', { brano: o.brano, frammento: frRif(o), battute_prima: prima ? prima.battute : null });
   save(); buildCat(); toast('Frammento ripristinato');
   if (location.hash.startsWith('#form/')) goBack('#brano/' + encodeURIComponent(o.brano)); else render();
 }
@@ -211,6 +219,7 @@ function dividiFrammento(id) {
       salvaUtente(Object.assign(JSON.parse(JSON.stringify(f)), { battute: batt(a, n - 1) })); salvaUtente(due);
       D.stato_frammenti[due.id] = statoFr(f.id);   // 3.7: la seconda parte resta nuova o consolidata come l'originale
       D.famiglie_utente.forEach(x => { if (x.id === f.famiglia) x.frammenti.push(due.id); });
+      segnaStoria('divisione', { brano: f.brano, da: frRif(f), in: [{ id: f.id, battute: batt(a, n - 1) }, frRif(due)] });
       save(); buildCat(); closeSheet(); toast('Frammento diviso in due'); replaceTo('#brano/' + encodeURIComponent(f.brano));
     });
   });
@@ -231,7 +240,7 @@ async function unisciFrammento(id) {
   u.andate = {};
   [...new Set([...Object.keys(f.andate || {}), ...Object.keys(n.andate || {})])].sort().forEach(k => { const x = (f.andate || {})[k] || {}, y = (n.andate || {})[k] || {};
     u.andate[k] = { rep2: unisciTesti(f, x.rep2, n, y.rep2), rep3: unisciTesti(f, x.rep3, n, y.rep3) }; });
-  salvaUtente(u); rimuoviFrammento(n.id); save(); buildCat(); toast('Frammenti uniti'); replaceTo('#brano/' + encodeURIComponent(f.brano));
+  salvaUtente(u); rimuoviFrammento(n.id); segnaStoria('unione', { brano: f.brano, da: [frRif(f), frRif(n)], in: frRif(u) }); save(); buildCat(); toast('Frammenti uniti'); replaceTo('#brano/' + encodeURIComponent(f.brano));
 }
 
 /* ---- scheda del brano: stato, frammenti in ordine, divisione ---- */
@@ -294,6 +303,7 @@ SCREENS.dividi = bid => {
     const ts = Date.now().toString(36), tit = String(DV.titolo || '').trim();
     r.forEach(([x, y], i) => D.frammenti_utente.push({ id: `${bid}-${x}-${y}-u${ts}${i.toString(36)}`, brano: bid, battute: batt(x, y), titolo: tit, priorita: 1, famiglia: null, nodo_motorio: '',
       andate: { 1: { rep2: '', rep3: '' }, 2: { rep2: '', rep3: '' } }, rep4_verifica: '' }));
+    segnaStoria('aggiunta', { brano: bid, in: r.map(([x, y], i) => ({ id: `${bid}-${x}-${y}-u${ts}${i.toString(36)}`, battute: batt(x, y) })) });
     save(); buildCat(); DV = null; openBrani.add(bid); toast(`${r.length} ${r.length === 1 ? 'frammento creato' : 'frammenti creati'}`); goBack('#brano/' + encodeURIComponent(bid));
   });
   dvAnteprima();

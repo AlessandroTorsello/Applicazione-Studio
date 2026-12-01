@@ -12,7 +12,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const w = (ms = 450) => p.waitForTimeout(ms);
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.goto(U); await w();
-  ok(await p.evaluate(() => votoTinta(3) === 0 && votoTinta(6) === 0 && votoTinta(8) === 65 && votoTinta(10) === 130), 'tinta: rosso sotto 6, gradiente fino al verde');
+  ok(await p.evaluate(() => [0, 1, 2, 3, 4].map(tintaLiv).join() === '0,28,50,95,130'), 'tinta (4.2): una per stato, dal rosso di Non regge al verde di Pronto');
   const ids = await p.evaluate(() => {
     const ids = C.frammenti.filter(f => f.brano === 'rach39-6').map(f => f.id);
     ids.forEach(id => D.stato_frammenti[id] = 'consolidato');
@@ -22,7 +22,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   }); await w();
   const acc = p.locator('details.acc[data-brano="rach39-6"]'); if (await acc.count() && !(await acc.getAttribute('open') !== null)) { await acc.locator('summary').click(); await w(); }
   const col = await p.evaluate(ids => ids.map(id => { const r = document.querySelector(`.frow input[data-sel="${CSS.escape(id)}"]`).closest('.frow'); return r.hasAttribute('data-vc') ? r.style.getPropertyValue('--vc') : null; }), ids);
-  ok(col[0] && col[0].startsWith('hsl(0 ') && col[1].startsWith('hsl(33 ') && col[2].startsWith('hsl(130 '), 'righe colorate per voto: ' + col.join(' | '));
+  ok(col[0] && col[0].startsWith('hsl(0 ') && col[1].startsWith('hsl(50 ') && col[2].startsWith('hsl(130 '), 'righe colorate per stato (4 Non regge, 7 Pulito lento, 10 Pronto): ' + col.join(' | '));
   ok(await p.evaluate(ids => !document.querySelector(`.frow input[data-sel="${CSS.escape(ids[4])}"]`).closest('.frow').hasAttribute('data-vc'), ids), 'senza voto nessun colore');
   if (shots) { await p.locator('details.acc[data-brano="rach39-6"]').scrollIntoViewIfNeeded(); await p.screenshot({ path: shots + '/scelta.png' }); }
   await p.evaluate(() => { location.hash = '#compose'; }); await w(600);
@@ -53,7 +53,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.reload(); await w(700);
   const m = await p.evaluate(() => ({ n: C.frammenti.filter(f => f.brano === 'nabucco').length, lung: C.frammenti.filter(f => f.brano === 'nabucco').every(f => { const [a, b] = f.battute.split('-').map(Number); return b - a + 1 >= 8 && b - a + 1 <= 16; }),
     s1: D.stato_frammenti['nabucco-sinfonia-1-16'], s2: D.stato_frammenti['nabucco-sinfonia-17-24'], vecchi: Object.keys(D.stato_frammenti).filter(k => /^nabucco-sinfonia-(1-4|5-8|17-20)$/.test(k)).length,
-    v: infoVoto('nabucco-sinfonia-1-16') && infoVoto('nabucco-sinfonia-1-16').a, log: D.sessioni.find(s => s.id === 'nab').log[0].frammento,
+    v: infoVoto('nabucco-sinfonia-1-16') && infoVoto('nabucco-sinfonia-1-16').u.v, log: D.sessioni.find(s => s.id === 'nab').log[0].frammento,
     dt: D.da_testare.map(x => x.frammento).join(), sel: D.bozza.selezionati.join(), nasc: D.frammenti_nascosti.length }));
   ok(m.n === 34 && m.lung, 'Nabucco: 34 frammenti, tutti da 8 a 16 battute');
   ok(m.s1 === 'consolidato' && m.s2 === 'nuovo' && m.vecchi === 0, 'stati: consolidato solo se lo erano tutti i pezzi vecchi');

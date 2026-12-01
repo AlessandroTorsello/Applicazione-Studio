@@ -126,13 +126,26 @@ function readJsonFile(input, cb) {
   rd.onerror = () => { toast('Non riesco a leggere il file'); input.value = ''; };
   rd.readAsText(file);
 }
+/* 4.2: il backup porta anche la divisione dei frammenti com'è oggi (catalogo + modifiche, nascosti compresi),
+   le rinomine del catalogo e gli stati del voto con le pause, così si può analizzare senza il repository.
+   «esportato» non rientra nei dati quando si importa il backup (normalize lo toglie). */
+function elencoFrammenti() {
+  return [...C.F.values()].map(f => Object.assign({ id: f.id, brano: f.brano, battute: f.battute, titolo: f.titolo || '', famiglia: f.famiglia || null,
+    stato: statoFr(f.id), origine: eModificato(f.id) ? 'modificato' : C.userIds.has(f.id) ? 'aggiunto' : 'catalogo' },
+    C.fnasc.has(f.id) ? { nascosto: true } : {}, C.hidden.has(f.brano) ? { brano_nascosto: true } : {}));
+}
+function datiBackup() {
+  return Object.assign({}, D, { esportato: { app: APP_VERSION, il: new Date().toISOString(),
+    frammenti: elencoFrammenti(), brani: C.brani.map(b => ({ id: b.id, nome: b.nome, stato: statoDi(b.id) })),
+    rinomine_catalogo: CATALOGO.rinomina_frammenti || {}, stati_voto: STATI.map(s => ({ id: s.id, nome: s.nome, da: s.da, valore: s.valore, pausa: s.pausa })) } });
+}
 async function exportData() {
-  const name = `summum-studium-backup-${todayStr()}.json`;
+  const name = `summum-studium-backup-${todayStr()}.json`, testo = JSON.stringify(datiBackup(), null, 2);
   if (window.AndroidApp) {
     window.onAndroidSave = ok => { if (ok) { D.impostazioni.ultimo_export = new Date().toISOString(); save(); render(); } };
-    window.AndroidApp.saveFile(name, JSON.stringify(D, null, 2)); return;
+    window.AndroidApp.saveFile(name, testo); return;
   }
-  const blob = new Blob([JSON.stringify(D, null, 2)], { type: 'application/json' });
+  const blob = new Blob([testo], { type: 'application/json' });
   let done = false;
   try {
     const file = new File([blob], name, { type: 'application/json' });
@@ -194,6 +207,9 @@ function newsSheet() {
   openSheet(`<h2>Novità della versione 4</h2>
     <p class="small muted" style="margin-top:-6px">Le novità più recenti in cima. Il metodo è cambiato più volte (3.0, 3.2, 3.3, 3.5, 3.6, 3.7); le regole di composizione dei circuiti restano quelle di prima. Tutti i dati sono stati mantenuti.</p>
     <ul class="news">
+      <li><b>4.2 · Cinque stati al posto del voto in decimi</b>: al test scegli Pronto, Quasi, Pulito lento, Inciampa o Non regge. Il voto non cala più: ogni stato ha una pausa prima del ritest (Pronto 21 giorni, Quasi 14, Pulito lento 6, Inciampa 3, Non regge 1). «Da ripassare» elenca i passaggi con la pausa finita, dal ritardo più grande. I voti in decimi già dati valgono lo stato della loro fascia (9,5-10 Pronto, 8-9 Quasi, 7-7,5 Pulito lento, 4,5-6,5 Inciampa, sotto Non regge) e restano nello storico col numero.</li>
+      <li><b>4.2 · Voto alla cieca</b>: mentre scegli lo stato non vedi il voto precedente; compare dopo, nel messaggio di conferma.</li>
+      <li><b>4.2 · Backup più completo</b>: il file porta anche la divisione dei frammenti com'è oggi, le rinomine del catalogo, gli stati con le pause e, da adesso, la storia di divisioni, unioni e modifiche delle battute. Ogni voto registra se era alla cieca e con quale versione dell'app.</li>
       <li><b>4.0 · Nuovo design</b>: stile Quadrante, nero e azzurro (in chiaro carta e arancione; il tema può seguire il telefono). Anello della Rep con il tempo dello slot, voto con una tastiera di numeri, home con i conteggi e i tre passaggi col voto più basso. Gli stili di prima restano in Impostazioni. Funzioni e dati non cambiano.</li>
       <li><b>4.1.2 · Nuovi da testare senza scadenza</b>: un passaggio segnato come studiato resta in «Nuovi da testare» finché non scegli Regge o Non regge, anche se lo ristudi e lo risegni nei giorni dopo. I passaggi spariti con le versioni precedenti sono stati recuperati dallo storico delle sessioni.</li>
       <li><b>4.1.1 · Nabucco a frammenti lunghi</b>: 34 frammenti da 8 a 16 battute (28 della Sinfonia, 6 del concertato) al posto degli 84 da 3-6. Tempi, voti e stati dei vecchi frammenti passano al frammento lungo che li contiene; è consolidato solo se lo erano tutti i pezzi che contiene. Nella scheda il nodo motorio e la verifica restano divisi per battute.</li>
@@ -229,7 +245,7 @@ function newsSheet() {
       <li><b>3.1 · Brani nuovi e consolidati</b>: un brano nuovo lavora a ripetizioni di controllo al 50-65%, senza test a freddo e senza Rep 4; quando lo passi a consolidato usa lo slot da 4 Rep. Il Nabucco entra nel catalogo come brano nuovo.</li>
       <li><b>3.1 · Editor</b>: da Impostazioni, toccando un brano, lo dividi in frammenti per battute, cambi battute e testi di qualsiasi frammento, ne dividi uno in due o lo unisci al seguente. Gli originali del catalogo si possono sempre ripristinare.</li>
       <li><b>Una coppia di vincoli per sessione</b> (superato dalla 3.5: ora le varianti le scegli tu): ogni frammento usava gli stessi vincoli di Rep 2 e Rep 3 in tutte le andate, e la coppia cambiava da un giorno all'altro.</li>
-      <li><b>Condizioni reali più spesso</b>: con voto del test di oggi da 7 in su la Rep 3 è con dinamica e pedale reali. I frammenti di resistenza del Mephisto lavorano nella dinamica scritta fin dall'inizio.</li>
+      <li><b>Condizioni reali più spesso</b>: con voto del test di oggi da Pulito lento in su (fino alla 4.1: da 7) la Rep 3 è con dinamica e pedale reali. I frammenti di resistenza del Mephisto lavorano nella dinamica scritta fin dall'inizio.</li>
       <li><b>Prova</b> (la Cucitura è stata tolta nella 3.5): un'esecuzione unica; al riascolto segni i punti sporchi e quei frammenti finiscono in «Da ripassare».</li>
       <li><b>Un solo voto</b>: il voto del test tiene insieme pulizia al tempo e suono, per tutti i brani. L'app non registra l'audio.</li>
     </ul>

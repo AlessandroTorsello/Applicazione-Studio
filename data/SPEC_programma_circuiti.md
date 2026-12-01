@@ -358,3 +358,44 @@ Chiesto da Alessandro il 21/11/2026 (thread «Migliorare il metodo per i pezzi n
 - **Prova**: si segnano i punti sporchi solo sui consolidati; i nuovi non ricevono il 5.
 - **Interfaccia**: scheda del brano con conteggio nuovi/consolidati e «Consolida» su ogni riga nuova (il selettore per brano non c'è più); pagina del frammento e modifica con «Passa ai consolidati»; per i consolidati passati a mano o con «Regge», link «Riporta tra i nuovi» (aggiunta di sicurezza non chiesta). Sigle e regole: voce «Frammenti nuovi e consolidati» riscritta e voce nuova «Studiare un passaggio nuovo (sessione libera)».
 - **Test**: `tests/v37.js`.
+
+## 17. Cinque stati, pause in giorni, voto alla cieca, backup con la divisione (app 4.2.0)
+
+Chiesto da Alessandro il 1/12/2026 (thread «Ripensare il calo del voto e i ritest»). Supera il § 11 (voto in decimi e calo) e la parte «Da ripassare» del § 15.
+
+**Perché.** Sul backup del 1/12 (215 voti, 115 coppie consecutive) tra 1 e 13 giorni il voto non cala in modo misurabile e si assesta intorno a 8,4. Il calo di 0,25 al giorno non misurava un oblio: era un tasso di cambio tra voto e giorni che serviva solo a ordinare la lista. Alessandro non usa i voti sotto 3,5-4 e nessun consolidato è mai sceso sotto 5, quindi la scala 0-10 usava cinque gradini su venti. Dei 17 voti più bassi del precedente nessuno dipende dall'intervallo: vengono quasi tutti da 8,5 e 9 (ritorno verso la media) e si concentrano in due giorni lunghi (28/11 e 1/12).
+
+### 17.1 Stati e pause
+
+| Stato | Breve | Significato | Valore nel registro | Voti in decimi di prima | Pausa |
+|---|---|---|---|---|---|
+| Pronto | Pronto | al tempo, pulito, suono giusto e con brio: da suonare in pubblico | 10 | da 9,5 | 21 giorni |
+| Quasi | Quasi | da buono a molto buono: un piccolo difetto o manca un po' di brio | 8,5 | 8 - 9 | 14 giorni |
+| Pulito lento | Lento | pulito ma sotto tempo, o suono non ancora giusto | 7 | 7 - 7,5 | 6 giorni |
+| Inciampa | Inciampa | un errore o un'esitazione in un punto | 5,5 | 4,5 - 6,5 | 3 giorni |
+| Non regge | Non regge | errori in più punti o fermate | 3 | sotto 4,5 | 1 giorno |
+
+- Definiti in `voto.stati` di `metodo_v3.json` (`id`, `nome`, `breve`, `desc`, `valore`, `da`, `pausa`). In `45-metodo.js`: `STATI` (ordinati dal più indietro, con `liv` 0-4), `STATO`, `LIV`, `statoDaVoto`, `statoVoto`, `nomeVoto`.
+- **Niente calo**: il voto resta quello dato. Ogni stato fissa una pausa. `ritardo = giorni dal voto − pausa`; «Da ripassare» elenca i consolidati con pausa finita (`ritardo ≥ 0`), in ordine di ritardo decrescente, poi stato più indietro, brano e battuta. I frammenti di una famiglia studiata negli ultimi 2 giorni restano in fondo, come prima.
+- I **voti in decimi già salvati** non si riscrivono: valgono per la fascia della tabella e si mostrano col numero tra parentesi («Quasi (8,5)»).
+- **Prova**: un punto sporco su un consolidato lo porta a Inciampa (`prova_sporco_stato`) solo se è più avanti, ed è da ripassare subito (pausa 0 per la fonte `prova`).
+- **Rep 3 in condizioni reali** da Pulito lento in su (`rep3_reale_da`). **Verifica a due settimane**: avviso se in due settimane il test resta sotto Quasi (`verifica_sotto_stato`).
+- Pagina del frammento: stato, pausa («tocca fra N giorni» o «da ripassare, N giorni di ritardo»), grafico per stati, voti di prima col numero. Correzione di un voto nello storico con l'elenco degli stati: se lo stato non cambia, il valore di prima resta.
+
+### 17.2 Voto alla cieca
+
+- Durante Rep 1 non compare il voto precedente. Il foglio del voto mostra i cinque stati, dal migliore, con la descrizione (`statiKeys`); un secondo tocco toglie la scelta. Senza stato il test non conta.
+- Dopo il voto un avviso di 4 secondi mostra il voto di prima: «Pronto · prima: Quasi (8,5), 5 giorni fa» (`votoPrima`).
+- Il voto a mano dalla pagina del frammento usa gli stessi cinque stati e non è alla cieca.
+
+### 17.3 Dati nuovi
+
+- **Su ogni voto** (registro della sessione e `riascolti`): `stato` (id), `cieco` (true per il test di Rep 1, false a mano), `app` (versione). `voto` resta, col valore dello stato, per i grafici e le medie.
+- **`storia_frammenti`**: dalla 4.2 ogni cambio alla divisione dei frammenti aggiunge `{ data, ora, tipo, app, brano, ... }` con `tipo` = `divisione` (`da`, `in: [due parti]`), `unione` (`da: [due]`, `in`), `aggiunta` (`in: [...]`), `modifica` (`frammento`, `battute_prima`), `nascosto`, `eliminato`, `ripristino` (`frammento`). Ogni frammento è `{ id, battute }`. Non è retroattiva.
+- **Backup** (`datiBackup`): oltre ai dati, un blocco `esportato` con `app`, `il`, `frammenti` (la divisione com'è oggi: `id`, `brano`, `battute`, `titolo`, `famiglia`, `stato` nuovo/consolidato, `origine` catalogo/modificato/aggiunto, `nascosto`, `brano_nascosto`), `brani` (`id`, `nome`, `stato`), `rinomine_catalogo`, `stati_voto`. Serve solo all'analisi: importando un backup `normalize` lo toglie.
+
+### 17.4 Non fatto
+
+- Spunta facoltativa dei brani suonati a lezione e campione casuale di frammenti fermi da 15-30 giorni: proposti, non approvati.
+- Calo per frammento e FSRS: sconsigliati finché i dati non coprono intervalli oltre i 14 giorni. Le pause vanno ricontrollate sui dati a metà gennaio 2027.
+- **Test**: `tests/v42.js`.

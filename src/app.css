@@ -450,10 +450,13 @@ details.avv>summary{color:var(--accent);font-weight:600}
 .repring .rs{font-size:var(--t-sm);color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
 @media (max-height:700px){.repring{width:min(140px,36vw);margin-top:8px}.repring .rb{font-size:var(--t-4xl)}}
 /* tastiera del voto */
-.vkeys{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0 4px}
-.vkeys button{height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:var(--t-lg);font-weight:500;font-variant-numeric:tabular-nums;color:var(--text)}
-.vkeys button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
-[data-stile="quadrante"] .vkeys button{border-color:transparent}
+.skeys{display:flex;flex-direction:column;gap:8px;margin:10px 0 4px}
+.skeys button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 14px;min-height:56px;border-radius:12px;border:1px solid var(--line);border-left:6px solid var(--vc,var(--line));background:var(--card);color:var(--text);font:inherit}
+.skeys button b{font-size:var(--t-lg);font-weight:600}
+.skeys button span{font-size:var(--t-sm);color:var(--muted);line-height:1.3}
+.skeys button.on{background:var(--vcb,var(--card));border-color:var(--vc,var(--accent));box-shadow:inset 0 0 0 1px var(--vc,var(--accent))}
+[data-stile="quadrante"] .skeys button{border-color:transparent;border-left-color:var(--vc,var(--line))}
+[data-stile="quadrante"] .skeys button.on{border-color:var(--vc,var(--accent))}
 [data-stile="quadrante"] .tile{border-color:transparent}
 [data-stile="quadrante"] .hero .label{color:var(--muted)}
 [data-stile="quadrante"] .runh .l1 .grow{font-weight:600;font-size:min(var(--t-sm),15px);color:var(--muted)}

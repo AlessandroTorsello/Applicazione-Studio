@@ -84,8 +84,8 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await shot('brano-consolidato');
   await avvia([N1]);
   ok(/Rep 1/.test(await txt('.repnum')) && (await txt('.diag')).includes('è il test'), 'consolidato: slot da 4 Rep con il test del giorno');
-  await fatto(); await p.fill('#r1voto', '5,5'); await p.click('#r1ok'); await w();
-  ok((await D()).sessione_aperta.cur.voto === 5.5 && (await p.evaluate(id => daRipassare().some(f => f.id === id), N1)) && /nessuna/i.test(await txt('.vrow')), 'consolidato: il voto 5,5 (sotto 6) lo mette in «Da ripassare»; Rep 2 parte senza variante');
+  await fatto(); await p.click('.sheet.on [data-sk="inciampa"]'); await p.click('#r1ok'); await w();
+  ok((await D()).sessione_aperta.cur.stato === 'inciampa' && (await p.evaluate(id => infoVoto(id).rit === -3 && !daRipassare().some(f => f.id === id), N1)) && /nessuna/i.test(await txt('.vrow')), 'consolidato: Inciampa lo rimette in «Da ripassare» fra 3 giorni (4.2); Rep 2 parte senza variante');
   await p.evaluate(N1 => { D.sessione_aperta = null; setStatoFr(N1, 'nuovo'); }, N1);
 
   /* --- 3. editor: brano nuovo, divisione in frammenti --- */
@@ -172,7 +172,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(await p.locator('.sheet.on').count() === 1 && (await txt('.sheet.on .news')).includes('3.1'), 'chi arriva dalla 3.0 vede le novità della 3.1');
   await shot('novita-31');
   d = await D();
-  ok(d.impostazioni.visto_versione === '4.1.2' && d.sessioni.length === 1 && d.frammenti_utente.length === 8 && d.stato_frammenti['nabucco-sinfonia-1-16'] === 'nuovo', 'dati mantenuti dopo il riavvio: ' + d.sessioni.length);
+  ok(d.impostazioni.visto_versione === await p.evaluate(() => APP_VERSION) && d.sessioni.length === 1 && d.frammenti_utente.length === 8 && d.stato_frammenti['nabucco-sinfonia-1-16'] === 'nuovo', 'dati mantenuti dopo il riavvio: ' + d.sessioni.length);
   await p.reload(); await w(900);
   ok(!(await p.locator('.sheet.on').count()), 'al secondo avvio le novità non tornano');
 

@@ -1,6 +1,6 @@
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '4.1.2';
+const APP_VERSION = '4.2.0';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -41,6 +41,7 @@ function defaultData() {
     target: {},
     stato: {}, frammenti_nascosti: [],         // stato di partenza del brano (nuovo o consolidato); frammenti tolti dagli elenchi
     stato_frammenti: {}, da_testare: [], esiti_nuovi: [],   // 3.7: stato del singolo frammento, coda «Nuovi da testare», esiti Regge/Non regge
+    storia_frammenti: [],   // 4.2: divisioni, unioni, modifiche di battute, frammenti aggiunti, nascosti o ripristinati
     livelli: {}, riascolti: [], metrica: {},   // livelli: dati della 3.0-3.1, conservati ma non più usati (dalla 3.2 il voto in decimi si calcola dal registro e da riascolti)
     sessione_aperta: null, sessioni: [],
     bozza: { selezionati: [], circuiti: [], circuiti_lib: [], brani_liberi: [], cfg: { tipo: 'circuito', slot: 3, andate: 3, modo: 'scritti' } }
@@ -54,7 +55,8 @@ function normalize(d) {
   out.catalogo_importato = Object.assign(defaultData().catalogo_importato, (d && d.catalogo_importato) || {});
   out.bozza = Object.assign(defaultData().bozza, (d && d.bozza) || {});
   out.bozza.cfg = Object.assign(defaultData().bozza.cfg, out.bozza.cfg || {});
-  ['frammenti_utente', 'brani_utente', 'famiglie_utente', 'sessioni', 'brani_nascosti', 'frammenti_nascosti', 'da_testare', 'esiti_nuovi'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
+  ['frammenti_utente', 'brani_utente', 'famiglie_utente', 'sessioni', 'brani_nascosti', 'frammenti_nascosti', 'da_testare', 'esiti_nuovi', 'storia_frammenti'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
+  delete out.esportato;   // 4.2: parte solo del file di backup (elenco dei frammenti, rinomine, stati), si ricalcola a ogni backup
   ['selezionati', 'circuiti', 'circuiti_lib', 'brani_liberi'].forEach(k => { if (!Array.isArray(out.bozza[k])) out.bozza[k] = []; });
   ['target', 'livelli', 'metrica', 'stato', 'stato_frammenti'].forEach(k => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
   if (!Array.isArray(out.riascolti)) out.riascolti = [];
@@ -224,7 +226,7 @@ function fmtAgo(date) {
 /* Un foglio aperto aggiunge un passo alla cronologia: il tasto Indietro del telefono lo chiude
    invece di cambiare schermata. */
 let toastT;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
+function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 2200); }
 let ovOpen = false, ovBackT = null, askResolve = null, pendingNav = null;
 function ovConsume() { const had = ovOpen || ovBackT != null; ovOpen = false; if (ovBackT) { clearTimeout(ovBackT); ovBackT = null; } return had; }
 function ovPush() {

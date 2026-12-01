@@ -30,7 +30,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
       log: [{ circuito: 1, andata: 1, etichetta: 'A1', frammento: N1, brano: 'nabucco', secondi: 200, rep_completate: 5, controllo: true }] });
     localStorage.setItem('circuiti_studio_v2', JSON.stringify(D)); }, [N1, A]);
   await p.reload(); await w(900);
-  ok(await p.evaluate(() => APP_VERSION) === '4.1.2', 'versione 4.1.2');
+  ok(/^4\.\d+\.\d+$/.test(await p.evaluate(() => APP_VERSION)), 'versione 4.x');
   ok((await txt('.sheet.on .news')).includes('3.7 · Frammenti nuovi e consolidati'), 'chi arriva dalla 3.6 vede le novità della 3.7');
   await shot('novita');
   await p.click('.sheet.on [data-act="closesheet"]').catch(() => p.evaluate(() => closeSheet())); await w();
@@ -121,7 +121,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.goto(U + '#prova/pv'); await w();
   ok(await p.locator('input[data-sp]').count() === 1 && (await txt('main')).includes('3 frammenti nuovi non compaiono'), 'prova: si segnano solo i consolidati (1 su 4)');
   await p.check('input[data-sp]'); await p.click('#spok'); await w();
-  ok(await p.evaluate(N1 => infoVoto(N1) && infoVoto(N1).a === 5, N1), 'il consolidato prende 5');
+  ok(await p.evaluate(N1 => { const i = infoVoto(N1); return i && i.s.id === 'inciampa' && i.rit === 0 && daRipassare().some(f => f.id === N1); }, N1), 'il consolidato passa a Inciampa ed è subito da ripassare (4.2)');
 
   /* --- 6. frammento aggiunto a mano: nasce nuovo; brano aggiunto: tutti nuovi --- */
   await p.evaluate(() => { location.hash = '#form/op111'; }); await w(700);
@@ -151,9 +151,9 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(await p.locator('details#pervoto').count() === 1 && !(await p.locator('details#pervoto[open]').count()), '3.8: sezione «Per voto», chiusa all\'inizio');
   await p.click('details#pervoto summary'); await w(); await shot('per-voto');
   const pv = await p.locator('details#pervoto input[data-sel]').evaluateAll(xs => xs.map(x => x.dataset.sel));
-  const iv = await p.evaluate(ids => ids.map(id => (infoVoto(id, mappaVoti()) || {}).a ?? null), pv);
+  const iv = await p.evaluate(ids => ids.map(id => (infoVoto(id, mappaVoti()) || {}).liv ?? null), pv);
   const conV = iv.filter(v => v != null);
-  ok(pv[0] === 'mephisto-202-206' && conV.every((v, i) => !i || v >= conV[i - 1]) && iv.indexOf(null) === conV.length && pv.length === await p.evaluate(() => C.frammenti.filter(f => !C.hidden.has(f.brano) && !eNuovo(f.id)).length), '«Per voto»: voto crescente, poi i mai votati, solo consolidati: ' + pv.slice(0, 3).join(', '));
+  ok(pv[0] === 'mephisto-202-206' && conV.every((v, i) => !i || v >= conV[i - 1]) && iv.indexOf(null) === conV.length && pv.length === await p.evaluate(() => C.frammenti.filter(f => !C.hidden.has(f.brano) && !eNuovo(f.id)).length), '«Per voto»: dallo stato più indietro, poi i mai votati, solo consolidati: ' + pv.slice(0, 3).join(', '));
   await p.locator('details#pervoto input[data-sel="op111-20-23"]').check(); await w();
   ok(await p.locator('details.acc[data-brano="op111"] input[data-sel="op111-20-23"]').isChecked() && (await p.evaluate(() => D.bozza.selezionati)).includes('op111-20-23'), '«Per voto»: la spunta vale anche nell\'elenco del brano');
   await p.goto(U + '#home'); await p.goto(U + '#select'); await w();

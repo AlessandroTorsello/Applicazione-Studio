@@ -16,7 +16,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const vecchi = await p.evaluate(() => {
     const d = defaultData(); d.impostazioni = Object.assign(d.impostazioni, { stile: 'salvia', stile_scelto: true, tema: 'chiaro', visto_versione: '3.8.0' });
     d.sessioni = [{ id: 'x1', data: dayAdd(todayStr(), -1), tipo: 'libera', brani: ['op111'], log: [{ brano: 'op111', secondi: 1200 }] }];
-    d.stato_frammenti = { 'rach39-6-1-5': 'consolidato' }; d.riascolti = [{ frammento: 'rach39-6-1-5', data: todayStr(), voto: 4, fonte: 'mano' }];
+    d.stato_frammenti = { 'rach39-6-1-5': 'consolidato' }; d.riascolti = [{ frammento: 'rach39-6-1-5', data: dayAdd(todayStr(), -2), voto: 4, fonte: 'mano' }];   // 4.2: 4 = Non regge, pausa di 1 giorno
     D = d; save(); return JSON.stringify(d);
   });
   await p.reload(); await w(700);
@@ -27,7 +27,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const v = JSON.parse(vecchi);
   ok(d.sessioni.length === 1 && d.sessioni[0].id === 'x1' && d.riascolti.length === 1 && d.stato_frammenti['rach39-6-1-5'] === 'consolidato', 'sessioni, voti e stati restano');
   ok(await p.locator('.tile[data-act="ripasso"] .tn').innerText() === '1', 'home: riquadro «Da ripassare» con il conteggio');
-  ok(await p.locator('.qlist .vbad').first().innerText() === '4', 'home: il passaggio col voto più basso');
+  ok(await p.locator('.qlist .vchip').first().innerText() === 'Non regge', 'home: il passaggio più in ritardo, col suo stato');
   // lo stile si può ancora cambiare e la scelta resta
   await p.evaluate(() => { location.hash = '#settings'; }); await w();
   await p.click('[data-act="stile"][data-v="salvia"]'); await w();
@@ -55,10 +55,10 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.click('[data-act="start"]'); await w(700);
   ok(await p.locator('.repring').count() === 1 && (await p.locator('.repnum').innerText()).startsWith('Rep 1'), 'anello della Rep');
   await p.click('[data-act="fatto"]'); await w();
-  await p.click('.sheet.on [data-vk="7"]'); await p.click('.sheet.on [data-vk="h"]'); await w(200);
-  ok(await p.inputValue('#r1voto') === '7,5', 'tastiera: 7 e ,5 danno 7,5');
+  await p.click('.sheet.on [data-sk="lento"]'); await w(200);
+  ok(await p.locator('.sheet.on [data-sk].on').count() === 1 && await p.locator('.sheet.on [data-sk="lento"].on').count() === 1, '4.2: tasti degli stati, uno scelto');
   await p.click('#r1ok'); await w();
-  ok(await p.evaluate(() => D.sessione_aperta.cur.voto) === 7.5, 'voto salvato');
+  ok(await p.evaluate(() => { const c = D.sessione_aperta.cur; return c.voto === 7 && c.stato === 'lento' && c.cieco === true; }), 'voto salvato come stato, alla cieca');
   ok(!errs.length, 'nessun errore JavaScript ' + errs.join(' | '));
   await b.close();
   console.log(fails ? fails + ' controlli falliti' : 'Tutti i controlli passati'); process.exit(fails ? 1 : 0);

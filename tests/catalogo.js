@@ -61,7 +61,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.click('[data-act="start"]'); await w(900);
   const l2 = await p.locator('.runh .l2').innerText();
   ok(/II movimento/.test(l2), 'in sessione: brano del primo slot «' + l2 + '»');
-  await p.click('[data-act="fatto"]'); await w(); await p.fill('#r1voto', '7'); await p.click('#r1ok'); await w();
+  await p.click('[data-act="fatto"]'); await w(); await p.click('.sheet.on [data-sk="lento"]'); await p.click('#r1ok'); await w();
   const instr = await p.locator('.instr').first().evaluate(e => e.textContent);
   ok(/nessuna/i.test(await p.locator('.vrow').innerText()) && instr.includes('DIN dentro la mano') && instr.includes('Suggerimenti del catalogo'), '3.5: Rep 2 senza variante, il testo del catalogo dell\'Arietta solo come suggerimento');
   await shot('rep2-arietta');

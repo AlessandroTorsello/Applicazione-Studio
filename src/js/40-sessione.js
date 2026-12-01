@@ -1,6 +1,6 @@
 
 /* ================= SESSIONE ================= */
-const newCur = () => ({ voto: null, arresto: false, drop_out: false, note: '', bpm: {} });
+const newCur = () => ({ voto: null, stato: null, arresto: false, drop_out: false, note: '', bpm: {} });
 function startSession(modo) {
   modo = modo === 'libero' ? 'libero' : 'scritti';
   const circ = modo === 'libero'
@@ -75,7 +75,7 @@ function finalizeSlot(S, rc) {
   if (S.modo === 'libero') { e.battute = sl.battute || ''; e.rep_completate = null; }
   else if (f) {
     if (sl.ctrl) { e.controllo = true; vincLog(e, S, sl.frammento, rc >= 1 ? Math.min(3, rc + 1) : 0); }
-    else { vincLog(e, S, sl.frammento, rc); if (S.cur.test && S.cur.voto != null) { e.test = S.cur.test; e.voto = S.cur.voto; } }
+    else { vincLog(e, S, sl.frammento, rc); if (S.cur.test && S.cur.voto != null) { e.test = S.cur.test; e.voto = S.cur.voto; if (S.cur.stato) e.stato = S.cur.stato; if (S.cur.cieco) e.cieco = true; e.app = APP_VERSION; } }
     if (bpm[2] != null) e.bpm_rep2 = bpm[2]; if (bpm[3] != null) e.bpm_rep3 = bpm[3];
   }
   if ((rc != null && rc > 0) || e.test || e.secondi >= (S.modo === 'libero' ? 1 : 5)) S.log.push(e);
@@ -171,7 +171,7 @@ SCREENS.run = () => {
   /* 3.5: Rep 1 (test a freddo) solo alla prima andata del frammento nella sessione; dopo, una Rep di contesto.
      Rep 2 e Rep 3 con la variante scelta da te; Rep 4 è un'esecuzione, senza metronomo né domande. */
   const fid = sl.frammento, res = isResistenza(f), prima = primaVolta(S, fid);
-  const eTest = r === 1 && chiedeTest(S, fid), vOggi = r === 3 ? votoOggi(S, fid) : null;
+  const eTest = r === 1 && chiedeTest(S, fid), sOggi = r === 3 ? statoOggi(S, fid) : null;
   const x = r === 2 || r === 3 ? varianteDi(S, fid, r) : null;
   let body, avvisi = '';
   if (r === 1 && prima) body = fmtText(slotTesto('rep1')) + (eTest && AVV.test ? `<p>${fmtText(AVV.test)}</p>` : '');
@@ -179,7 +179,7 @@ SCREENS.run = () => {
   else if (x) {
     body = varianteBody(f, x, r);
     if (res) avvisi += avviso('Frammento di resistenza: dinamica scritta, test di PESO', AVV.resistenza);
-    else if (r === 3 && vOggi != null && vOggi >= VOTO.soglia) avvisi += avviso('Rep 3 con dinamica e pedale reali', AVV.reali);
+    else if (r === 3 && sOggi && sOggi.liv >= LIV(VOTO.rep3_reale_da)) avvisi += avviso('Rep 3 con dinamica e pedale reali', AVV.reali);
   }
   else body = fmtText(slotTesto('rep4')) + (f.rep4_verifica ? `<span class="vlabel">Verifica</span>` + fmtText(f.rep4_verifica) : '');
   const nome = r === 1 ? (prima ? 'Rep 1' : 'Contesto') : 'Rep ' + r;
@@ -193,8 +193,8 @@ SCREENS.run = () => {
     ${scoreBox(f, 'run:')}
     ${repRing(r === 1 && !prima ? { lab: 'Contesto', big: '', sub: esc(contestoBatt(f) || '±2 battute') + ' · 85-90%', frac: 0 } : { lab: 'Rep', big: r, of: '/4', frac: (r - 1) / 4 }, S)}
     <div class="repnum sr">${r === 1 && !prima ? 'Contesto' : 'Rep ' + r}<small>${r === 1 && !prima ? esc(contestoBatt(f) || '±2 battute') + ' · 85-90%' : 'di 4'}</small></div>
-    ${r > 1 && S.cur.voto != null ? `<p class="diag">Test di oggi: voto ${fmtV(S.cur.voto)}</p>` : ''}
-    ${eTest ? `<p class="diag">Rep 1 è il test del giorno · ${esc(votoTesto(fid) || 'primo voto')}</p>` : ''}
+    ${r > 1 && S.cur.voto != null ? `<p class="diag">Test di oggi: ${esc(nomeVoto({ v: S.cur.voto, s: S.cur.stato }))}</p>` : ''}
+    ${eTest ? `<p class="diag">Rep 1 è il test del giorno${infoVoto(fid) ? '' : ' · primo voto'}</p>` : ''}
     ${x ? `<div class="vrow"><span>Variante di Rep ${r} · <b>${esc(varianteNome(x))}</b></span><button class="link" data-act="vincolo">${x === LIBERO ? 'Scegli variante' : 'Cambia variante'}</button></div>${suggRiga(S, f, r)}` : ''}
     ${avvisi}
     ${istruzioni(r === 1 ? (prima ? 'Istruzioni di Rep 1' : 'Istruzioni della Rep di contesto') : x ? titoloIstr('Rep ' + r, x) : 'Istruzioni di Rep 4', body)}
@@ -280,51 +280,27 @@ function onFatto() {
   if (usaMetronomo(varianteDi(S, fid, r))) return bpmSheet(S, r, go);
   S.pos.r = r + 1; save(); render();
 }
-/* Dopo la Rep 1 della prima andata: solo il voto del test (3.5: niente diagnosi né altre domande). */
+/* Dopo la Rep 1 della prima andata: solo il voto del test (3.5: niente diagnosi né altre domande).
+   4.2: uno dei cinque stati, alla cieca: il voto precedente compare solo dopo, nel messaggio di conferma. */
 function rep1Sheet(S) {
-  const fid = S.circuiti[S.pos.c].slot[S.pos.s].frammento, f = fr(fid);
-  const pre = S.cur.voto != null ? fmtV(S.cur.voto) : '';
+  const fid = S.circuiti[S.pos.c].slot[S.pos.s].frammento;
+  const prima = votoPrima(fid);
+  let scelto = S.cur.voto != null ? statoVoto({ v: S.cur.voto, s: S.cur.stato }).id : null;
   openSheet(`<h2>Voto del test</h2>
-    <div class="field"><label for="r1voto">Da 0 a 10 · pulizia al tempo e suono</label>
-      <div class="row" style="align-items:center"><button class="ib stepb" data-vstep="-${VOTO.passo}" aria-label="Meno">−</button>
-      <input type="text" id="r1voto" class="vin" inputmode="decimal" value="${esc(pre)}" placeholder="—" enterkeyhint="done">
-      <button class="ib stepb" data-vstep="${VOTO.passo}" aria-label="Più">+</button></div>
-      ${votoKeys(pre)}
-      <p class="small muted" style="margin:6px 0 0">${votoTesto(fid) ? esc(votoTesto(fid)) + '.' : 'Primo voto di questo frammento.'} Vuoto: il test non conta e te lo richiede la prossima volta.</p></div>
-    ${riferimentiHtml()}
+    <p class="small muted" style="margin:-6px 0 4px">${prima ? 'Alla cieca: il voto precedente lo vedi dopo.' : 'Primo voto di questo frammento.'}</p>
+    ${statiKeys(scelto)}
+    <p class="small muted" style="margin:6px 0 0">Senza uno stato il test non conta e te lo richiede la prossima volta.</p>
     <button class="btn primary xl" id="r1ok">Avanti a Rep 2</button>`, sh => {
-    const inp = $('#r1voto', sh);
-    $$('[data-vstep]', sh).forEach(b => b.addEventListener('click', () => {
-      const cur = leggiVoto(inp.value), st = Number(b.dataset.vstep);
-      inp.value = fmtV(cur == null ? VOTO.soglia : Math.min(VOTO.massimo, Math.max(0, cur + st)));
-    }));
-    bindVotoKeys(sh, inp);
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') $('#r1ok', sh).click(); });
+    bindStatiKeys(sh, id => { scelto = id; });
     $('#r1ok', sh).addEventListener('click', () => {
-      S.cur.voto = leggiVoto(inp.value);
-      if (S.cur.voto != null) {
-        S.cur.test = { g: todayStr() };
-        setTimeout(() => toast(`Voto ${fmtV(S.cur.voto)}${daRivedere({ d: todayStr(), v: S.cur.voto }) ? ' · da ripassare' : ''}`), 60);
-      } else delete S.cur.test;
+      if (scelto) {
+        const st = STATO.get(scelto);
+        S.cur.voto = st.valore; S.cur.stato = st.id; S.cur.cieco = true; S.cur.test = { g: todayStr() };
+        setTimeout(() => toast(`${st.nome}${prima ? ` · prima: ${nomeVoto(prima)}, ${giorniTra(prima.d, todayStr()) === 1 ? 'ieri' : giorniTra(prima.d, todayStr()) + ' giorni fa'}` : ''}`, 4000), 60);
+      } else { S.cur.voto = null; delete S.cur.stato; delete S.cur.cieco; delete S.cur.test; }
       S.pos.r = 2; save(); render();
     });
   });
-}
-/* 4.0: tastiera del voto, un tocco per numero; «,5» aggiunge il mezzo voto al numero scelto. */
-function votoKeys(pre) {
-  const v = leggiVoto(pre), k = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-  return `<div class="vkeys" role="group" aria-label="Voto">${k.map(n => `<button type="button" data-vk="${n}" class="${v != null && Math.floor(v) === n ? 'on' : ''}">${n}</button>`).join('')}<button type="button" data-vk="h" class="${v != null && v % 1 ? 'on' : ''}" aria-label="Mezzo voto">,5</button></div>`;
-}
-function bindVotoKeys(sh, inp) {
-  const sync = () => { const v = leggiVoto(inp.value); $$('[data-vk]', sh).forEach(b => b.classList.toggle('on', v != null && (b.dataset.vk === 'h' ? v % 1 !== 0 : Math.floor(v) === Number(b.dataset.vk)))); };
-  $$('[data-vk]', sh).forEach(b => b.addEventListener('click', () => {
-    const cur = leggiVoto(inp.value);
-    if (b.dataset.vk === 'h') { if (cur == null) return; const base = Math.floor(cur); inp.value = fmtV(cur % 1 ? base : Math.min(VOTO.massimo, base + .5)); }
-    else inp.value = fmtV(Number(b.dataset.vk));
-    sync();
-  }));
-  inp.addEventListener('input', sync);
-  $$('[data-vstep]', sh).forEach(b => b.addEventListener('click', sync));
 }
 function repBack() {
   const S = D.sessione_aperta; if (!S) return;
@@ -335,7 +311,8 @@ function repBack() {
   const cur = S.timer.slot;
   if (last && last.circuito === circ.n && last.andata === p.a && last.etichetta === sl.etichetta) {
     S.log.pop();
-    S.cur = Object.assign(newCur(), { voto: last.voto == null ? null : last.voto, arresto: !!last.arresto, note: last.note || '' });
+    S.cur = Object.assign(newCur(), { voto: last.voto == null ? null : last.voto, stato: last.stato || null, arresto: !!last.arresto, note: last.note || '' });
+    if (last.cieco) S.cur.cieco = true;
     if (last.test) S.cur.test = last.test;
     if (last.bpm_rep2 != null) S.cur.bpm[2] = last.bpm_rep2; if (last.bpm_rep3 != null) S.cur.bpm[3] = last.bpm_rep3;
     S.timer.slot = (last.secondi || 0) + cur;

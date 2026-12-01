@@ -55,44 +55,73 @@ function giunturaTesto(a, b) {
   return y0 === x1 + 1 ? r(x0, x1) + ' + ' + r(y0, y1) : r(Math.min(x0, y0), Math.max(x1, y1));
 }
 
-/* ---- voto in decimi (revisione del 12/11/2026, al posto dei livelli 0-4) ----
-   Dopo la prima Rep 1 del giorno si dà un voto da 0 a 10 (pulizia al tempo e suono). Il voto cala da solo
-   (VOTO.decadimento punti al giorno); sotto VOTO.soglia il frammento è da ripassare. Il voto si ricava ogni volta
-   dal registro (voci con «test» e «voto») e da D.riascolti (voto a mano, prova; «riascolto» solo nei dati della 3.2): eliminare una voce
-   o una sessione toglie anche il suo voto, senza altri conti. */
-const VOTO = Object.assign({ massimo: 10, decadimento: 0.25, soglia: 7, ripasso: 6, pausa_famiglia: 2, passo: 0.5, prova_sporco: 5 }, M3.voto || {});   // soglia: Rep 3 reale; ripasso: «Da ripassare» (3.6)
+/* ---- voto (4.2: cinque stati al posto del voto in decimi e del calo) ----
+   Dopo la prima Rep 1 del giorno scegli uno stato: Pronto, Quasi, Pulito lento, Inciampa, Non regge (VOTO.stati in
+   metodo_v3.json). Il voto non cala più: ogni stato fissa una pausa in giorni prima del ritest, e «Da ripassare»
+   elenca i frammenti con la pausa finita, dal ritardo più grande. I voti in decimi dati fino alla 4.1 restano nei dati
+   e valgono lo stato della loro fascia (campo «da»). Il voto si ricava ogni volta dal registro (voci con «test» e
+   «voto») e da D.riascolti (voto a mano, prova; «riascolto» solo nei dati della 3.2): eliminare una voce o una
+   sessione toglie anche il suo voto, senza altri conti. */
+const VOTO = Object.assign({ massimo: 10, soglia: 7, pausa_famiglia: 2, passo: 0.5, prova_sporco: 5, rep3_reale_da: 'lento', verifica_sotto_stato: 'quasi', prova_sporco_stato: 'inciampa' }, M3.voto || {});
+const STATI_DEF = [
+  { id: 'pronto', nome: 'Pronto', breve: 'Pronto', desc: 'al tempo, pulito, suono giusto e con brio', valore: 10, da: 9.5, pausa: 21 },
+  { id: 'quasi', nome: 'Quasi', breve: 'Quasi', desc: 'un piccolo difetto o manca un po\' di brio', valore: 8.5, da: 8, pausa: 14 },
+  { id: 'lento', nome: 'Pulito lento', breve: 'Lento', desc: 'pulito ma sotto tempo, o suono non ancora giusto', valore: 7, da: 7, pausa: 6 },
+  { id: 'inciampa', nome: 'Inciampa', breve: 'Inciampa', desc: 'un errore o un\'esitazione in un punto', valore: 5.5, da: 4.5, pausa: 3 },
+  { id: 'non_regge', nome: 'Non regge', breve: 'Non regge', desc: 'errori in più punti o fermate', valore: 3, da: 0, pausa: 1 }];
+/* STATI: dal più indietro (liv 0) al migliore. */
+const STATI = (Array.isArray(VOTO.stati) && VOTO.stati.length ? VOTO.stati : STATI_DEF).slice().sort((a, b) => a.da - b.da).map((s, i) => Object.assign({}, s, { liv: i }));
+const STATO = new Map(STATI.map(s => [s.id, s]));
+const LIV = id => (STATO.get(id) || STATI[0]).liv;
+const statoDaVoto = v => { let s = STATI[0]; STATI.forEach(x => { if (v >= x.da - 1e-9) s = x; }); return s; };
+/* Stato di una voce di voto ({ v, s }): quello scelto (4.2) oppure la fascia del voto in decimi. */
+const statoVoto = u => !u ? null : (u.s && STATO.get(u.s)) || statoDaVoto(u.v);
 const ORD_FONTE = { test: 1, prova: 2, riascolto: 3, mano: 4 };   // nello stesso giorno: il voto a mano, poi il riascolto (dati della 3.2), poi la prova, poi il test
 const fmtV = v => v == null ? '—' : (Math.round(v * 10) / 10).toLocaleString('it-IT', { maximumFractionDigits: 1 });
-const fmtN = v => Number(v).toLocaleString('it-IT', { maximumFractionDigits: 2 });   // numeri delle regole (0,25)
+const fmtN = v => Number(v).toLocaleString('it-IT', { maximumFractionDigits: 2 });   // numeri delle regole
 const leggiVoto = s => { const v = Number(String(s ?? '').replace(',', '.')); return String(s ?? '').trim() === '' || !isFinite(v) ? null : Math.min(VOTO.massimo, Math.max(0, Math.round(v * 2) / 2)); };
+const fmtGiorni = n => n === 1 ? '1 giorno' : n + ' giorni';
+/* Nome di una voce di voto; per i voti in decimi della 4.1 o prima anche il numero dato allora. */
+const nomeVoto = u => !u ? '' : statoVoto(u).nome + (u.s ? '' : ` (${fmtV(u.v)})`);
 /* Per ogni frammento: voto di ogni giorno (storia) e ultimo voto. */
 function mappaVoti() {
-  const m = new Map(), add = (fid, data, v, fonte, t) => {
+  const m = new Map(), add = (fid, data, v, fonte, t, st) => {
     if (!fid || typeof v !== 'number' || !data) return;
     const x = m.get(fid) || new Map(), cur = x.get(data), o = ORD_FONTE[fonte] || 0;
-    if (!cur || o > cur.o || (o === cur.o && (t || '') >= (cur.t || ''))) x.set(data, { d: data, v, fonte, o, t });
+    if (!cur || o > cur.o || (o === cur.o && (t || '') >= (cur.t || ''))) x.set(data, { d: data, v, fonte, o, t, s: STATO.has(st) ? st : undefined });
     m.set(fid, x);
   };
   const ses = [...D.sessioni]; if (D.sessione_aperta) ses.push(D.sessione_aperta);
-  ses.forEach(s => (s.log || []).forEach(l => { if (l.test && l.frammento) add(l.frammento, (l.test && l.test.g) || s.data, l.voto, 'test', s.inizio); }));
+  ses.forEach(s => (s.log || []).forEach(l => { if (l.test && l.frammento) add(l.frammento, (l.test && l.test.g) || s.data, l.voto, 'test', s.inizio, l.stato); }));
   const A = D.sessione_aperta, sl = A && A.cur && A.cur.test && A.circuiti && A.circuiti[A.pos.c] && A.circuiti[A.pos.c].slot[A.pos.s];
-  if (sl) add(sl.frammento, A.cur.test.g || A.data, A.cur.voto, 'test', new Date().toISOString());   // voto appena dato, slot non ancora chiuso
-  D.riascolti.forEach(r => add(r.frammento, r.data, r.voto, r.fonte || 'riascolto', r.t));
+  if (sl) add(sl.frammento, A.cur.test.g || A.data, A.cur.voto, 'test', new Date().toISOString(), A.cur.stato);   // voto appena dato, slot non ancora chiuso
+  D.riascolti.forEach(r => add(r.frammento, r.data, r.voto, r.fonte || 'riascolto', r.t, r.stato));
   const out = new Map();
   m.forEach((x, fid) => { const storia = [...x.values()].sort((a, b) => a.d.localeCompare(b.d)); out.set(fid, { storia, ultimo: storia[storia.length - 1] }); });
   return out;
 }
-const votoAttuale = u => u ? Math.max(0, u.v - VOTO.decadimento * Math.max(0, giorniTra(u.d, todayStr()))) : 0;
-function infoVoto(fid, M) { const x = (M || mappaVoti()).get(fid); return x ? { u: x.ultimo, a: votoAttuale(x.ultimo), storia: x.storia } : null; }
-/* Da ripassare (3.6): voto attuale sotto VOTO.ripasso (6). Un 10 ci arriva dopo 17 giorni (10 − 17 × 0,25 = 5,75). */
-const daRivedere = u => { if (!u) return true; return votoAttuale(u) < VOTO.ripasso - 1e-9; };
-/* Fra quanti giorni il frammento scende sotto VOTO.ripasso (0 = c'è già). */
-const giorniAllaSoglia = u => { if (daRivedere(u)) return 0; return Math.max(1, Math.floor((votoAttuale(u) - VOTO.ripasso) / VOTO.decadimento + 1e-9) + 1); };
+/* Pausa dopo un voto: quella del suo stato; i punti sporchi di una prova tornano subito (come fino alla 4.1). */
+const pausaDi = u => u.fonte === 'prova' ? 0 : statoVoto(u).pausa;
+const giorniDa = u => Math.max(0, giorniTra(u.d, todayStr()));
+/* Ritardo in giorni: negativo finché dura la pausa, 0 il giorno in cui finisce. */
+const ritardo = u => giorniDa(u) - pausaDi(u);
+function infoVoto(fid, M) {
+  const x = (M || mappaVoti()).get(fid); if (!x) return null;
+  const u = x.ultimo, s = statoVoto(u);
+  return { u, s, liv: s.liv, g: giorniDa(u), rit: ritardo(u), storia: x.storia };
+}
+/* Da ripassare (4.2): pausa finita. */
+const daRivedere = u => !u || ritardo(u) >= 0;
+/* Fra quanti giorni finisce la pausa (0 = è già finita). */
+const giorniAllaSoglia = u => daRivedere(u) ? 0 : -ritardo(u);
+function quandoTesto(i) {
+  const q = i.g === 0 ? 'oggi' : i.g === 1 ? 'ieri' : i.g + ' giorni fa';
+  const p = i.rit < 0 ? `tocca fra ${fmtGiorni(-i.rit)}` : i.rit === 0 ? 'da ripassare' : `da ripassare, ${fmtGiorni(i.rit)} di ritardo`;
+  return `${q} · ${p}`;
+}
 function votoTesto(fid, M) {
   const i = infoVoto(fid, M); if (!i) return '';
-  const g = giorniTra(i.u.d, todayStr());
-  /* 3.6: «da ripassare» solo per chi lo è davvero (sotto 6). */
-  return `Voto ${fmtV(i.a)}${g > 0 ? ` (${fmtV(i.u.v)} dato ${g === 1 ? 'ieri' : g + ' giorni fa'})` : ' oggi'}${daRivedere(i.u) ? ' · da ripassare' : ''}`;
+  return `${nomeVoto(i.u)} · ${quandoTesto(i)}`;
 }
 /* Il frammento ha già fatto il test oggi (in questa sessione o in un'altra)? */
 /* Conta solo un test con il voto: fino alla 3.4 un test lasciato senza voto «consumava» il test del giorno e nei
@@ -102,13 +131,20 @@ function testatoOggi(S, fid) {
   if (S && S.cur && S.cur.test && S.cur.voto != null && S.circuiti && S.circuiti[S.pos.c] && (S.circuiti[S.pos.c].slot[S.pos.s] || {}).frammento === fid) return true;
   return [...D.sessioni, ...(D.sessione_aperta ? [D.sessione_aperta] : [])].some(s => (s.log || []).some(l => l.frammento === fid && l.test && typeof l.voto === 'number' && ((l.test.g || s.data) === t)));
 }
-/* Voto di oggi per un frammento: quello appena dato nello slot in corso, altrimenti quello registrato oggi. */
-function votoOggi(S, fid) {
-  if (S && S.cur && S.cur.test && S.cur.voto != null) return S.cur.voto;
-  const i = infoVoto(fid); return i && i.u.d === todayStr() ? i.u.v : null;
+/* Stato di oggi per un frammento: quello appena scelto nello slot in corso, altrimenti quello registrato oggi. */
+function statoOggi(S, fid) {
+  if (S && S.cur && S.cur.test && S.cur.voto != null) return statoVoto({ v: S.cur.voto, s: S.cur.stato });
+  const i = infoVoto(fid); return i && i.u.d === todayStr() ? i.s : null;
 }
-/* Da ripassare oggi: frammenti consolidati già votati con voto attuale sotto 6.
-   Ordine (3.6): voto crescente su tutti i brani, poi brano e battuta (3.7.1: niente priorità); in fondo quelli la cui famiglia è stata studiata da poco. */
+/* L'ultimo voto prima di oggi (per mostrarlo dopo il voto alla cieca). */
+function votoPrima(fid) {
+  const x = mappaVoti().get(fid), t = todayStr();
+  const st = x ? x.storia.filter(e => e.d < t) : [];
+  return st.length ? st[st.length - 1] : null;
+}
+/* Da ripassare oggi: frammenti consolidati già votati con la pausa finita.
+   Ordine (4.2): dal ritardo più grande, poi dallo stato più indietro, poi brano e battuta; in fondo quelli la cui
+   famiglia è stata studiata da poco. Fino alla 4.1 l'ordine era per voto calato, che equivale al ritardo in giorni. */
 let RIP = new Map();
 function famiglieRecenti() {
   const t = todayStr(), rec = new Set(), studiato = new Set();
@@ -125,9 +161,10 @@ function daRipassare() {
     if (C.hidden.has(f.brano) || eNuovo(f.id)) return;   // 3.7: i nuovi stanno in «Nuovi da testare»
     const i = infoVoto(f.id, M); if (!i || !daRivedere(i.u)) return;
     const fam = famDi(f), r = !!(fam && rec.has(fam) && [...C.frammenti].some(g => g.id !== f.id && famDi(g) === fam && studiato.has(g.id)));
-    RIP.set(f.id, { a: i.a, rec: r });
+    RIP.set(f.id, { liv: i.liv, rit: i.rit, s: i.s, rec: r });
   });
-  return C.frammenti.filter(f => RIP.has(f.id)).sort((a, b) => RIP.get(a.id).rec - RIP.get(b.id).rec || RIP.get(a.id).a - RIP.get(b.id).a || ord.get(a.brano) - ord.get(b.brano) || primaBattuta(a) - primaBattuta(b));   // 3.7.1: senza priorità
+  const R = id => RIP.get(id);
+  return C.frammenti.filter(f => RIP.has(f.id)).sort((a, b) => R(a.id).rec - R(b.id).rec || R(b.id).rit - R(a.id).rit || R(a.id).liv - R(b.id).liv || ord.get(a.brano) - ord.get(b.brano) || primaBattuta(a) - primaBattuta(b));
 }
 function setVoto(fid, voto, fonte, extra) {
   const t = todayStr(); fonte = fonte || 'riascolto';
@@ -135,20 +172,41 @@ function setVoto(fid, voto, fonte, extra) {
   if (voto != null) D.riascolti.push(Object.assign({ frammento: fid, data: t, voto, scala: 10, fonte, t: new Date().toISOString() }, extra || {}));
   save();
 }
-const votoDiOggi = (fid, fonte) => (D.riascolti.find(v => v.frammento === fid && v.data === todayStr() && (v.fonte || 'riascolto') === fonte) || {}).voto;
-const riferimentiHtml = () => `<details class="sub2 rif"><summary>Punti di riferimento per il voto</summary><div><ul class="news">${(VOTO.riferimenti || []).map(([v, t]) => `<li><b>${esc(v)}</b> ${esc(t)}</li>`).join('')}</ul></div></details>`;
-function testTesto(l) { return !l.test ? '' : typeof l.voto === 'number' ? 'test del giorno: voto ' + fmtV(l.voto) : 'test del giorno senza voto'; }
+/* 4.2: un voto a mano o di prova è uno stato; «voto» tiene il valore in decimi dello stato, per i dati e i backup. */
+function setVotoStato(fid, sid, fonte, extra) {
+  const s = STATO.get(sid);
+  setVoto(fid, s ? s.valore : null, fonte, s ? Object.assign({ stato: s.id, app: APP_VERSION }, extra || {}) : extra);
+}
+const votoDiOggi = (fid, fonte) => D.riascolti.find(v => v.frammento === fid && v.data === todayStr() && (v.fonte || 'riascolto') === fonte) || null;
+/* 4.2: tinta di ogni stato, dal rosso di Non regge al verde di Pronto. */
+const TINTE = [0, 28, 50, 95, 130];
+const tintaLiv = liv => TINTE[Math.round(liv / Math.max(1, STATI.length - 1) * (TINTE.length - 1))];
+/* Tasti degli stati, dal migliore al più indietro; un secondo tocco sullo stato scelto lo toglie. */
+function statiKeys(sel) {
+  return `<div class="skeys" role="group" aria-label="Voto">${[...STATI].reverse().map(s => { const h = tintaLiv(s.liv);
+    return `<button type="button" data-sk="${esc(s.id)}" class="${sel === s.id ? 'on' : ''}" style="--vc:hsl(${h} 72% 48%);--vcb:hsla(${h},72%,48%,.16)"><b>${esc(s.nome)}</b><span>${esc(s.desc)}</span></button>`; }).join('')}</div>`;
+}
+function bindStatiKeys(sh, cb) {
+  $$('[data-sk]', sh).forEach(b => b.addEventListener('click', () => {
+    const on = !b.classList.contains('on');
+    $$('[data-sk]', sh).forEach(x => x.classList.remove('on'));
+    if (on) b.classList.add('on');
+    cb(on ? b.dataset.sk : null);
+  }));
+}
+const statiHtml = () => `<ul class="news">${[...STATI].reverse().map(s => `<li><b>${esc(s.nome)}</b> ${esc(s.desc)} · pausa ${fmtGiorni(s.pausa)}</li>`).join('')}</ul>`;
+function testTesto(l) { return !l.test ? '' : typeof l.voto === 'number' ? 'test del giorno: ' + nomeVoto({ v: l.voto, s: l.stato }) + (l.cieco ? ' (alla cieca)' : '') : 'test del giorno senza voto'; }
 function votoSheet(fid) {
   const f = fr(fid), i = infoVoto(fid), m = votoDiOggi(fid, 'mano');
+  let scelto = m ? statoVoto({ v: m.voto, s: m.stato }).id : null;
   openSheet(`<h2>Voto a mano</h2><p class="muted small" style="margin-top:-6px">${f ? 'bb. ' + esc(f.battute) + (f.titolo ? ' · ' + esc(f.titolo) : '') : ''}</p>
     <p class="small">${i ? esc(votoTesto(fid)) + '.' : 'Ancora nessun voto.'} Di norma il voto viene dal test del giorno. Un voto dato qui vale come voto di oggi e prevale sugli altri della giornata.</p>
-    <div class="field"><label for="vm">Voto di oggi (0-${VOTO.massimo})</label><input type="text" id="vm" inputmode="decimal" min="0" max="${VOTO.massimo}" step="${VOTO.passo}" value="${m != null ? esc(fmtV(m)) : ''}" class="bignum">${votoKeys(m != null ? fmtV(m) : '')}</div>
-    ${riferimentiHtml()}
+    ${statiKeys(scelto)}
     <button class="btn primary xl" id="vmok">Salva il voto</button>
-    ${m != null ? '<button class="btn danger" id="vmdel">Togli il voto a mano di oggi</button>' : ''}
+    ${m ? '<button class="btn danger" id="vmdel">Togli il voto a mano di oggi</button>' : ''}
     <button class="btn" data-act="closesheet">Annulla</button>`, sh => {
-    bindVotoKeys(sh, $('#vm', sh));
-    $('#vmok', sh).addEventListener('click', () => { const v = leggiVoto($('#vm', sh).value); if (v == null) { toast(`Scrivi un voto da 0 a ${VOTO.massimo}`); return; } setVoto(fid, v, 'mano'); closeSheet(); render(); toast('Voto ' + fmtV(v) + ' salvato'); });
+    bindStatiKeys(sh, id => { scelto = id; });
+    $('#vmok', sh).addEventListener('click', () => { if (!scelto) { toast('Scegli uno stato'); return; } setVotoStato(fid, scelto, 'mano', { cieco: false }); closeSheet(); render(); toast(STATO.get(scelto).nome + ' salvato'); });
     const d = $('#vmdel', sh); if (d) d.addEventListener('click', () => { setVoto(fid, null, 'mano'); closeSheet(); render(); });
   });
 }
@@ -248,15 +306,15 @@ function varianteSheet(S, fid, rep, after) {
     $('#vno', sh).addEventListener('click', () => { if (after) after(); else closeSheet(); });
   });
 }
-/* Per ogni variante usata: in quanti giorni, e di quanto è cambiato in media il voto del test
-   dal giorno in cui l'hai usata al giorno di studio successivo. */
+/* Per ogni variante usata: in quanti giorni, e di quanto è cambiato in media lo stato del test
+   dal giorno in cui l'hai usata al giorno di studio successivo (4.2: in stati; prima in punti di voto). */
 function vincoliStats(h) {
   const giorni = new Map();
   h.forEach(l => {
     const g = giorni.get(l.data) || { labs: new Set(), voto: null };
     if (l.coppia || l.errore) { const t = vincLogTesto(l); if (t) g.labs.add(t); }
     else [l.vincolo_rep2, l.vincolo_rep3].forEach(x => { if (x && x !== LIBERO) g.labs.add(x); });
-    if (l.test && typeof l.voto === 'number') g.voto = l.voto;
+    if (l.test && typeof l.voto === 'number') g.voto = statoVoto({ v: l.voto, s: l.stato }).liv;
     giorni.set(l.data, g);
   });
   const ds = [...giorni.keys()].sort(), m = new Map();
@@ -453,7 +511,7 @@ SCREENS.prova = sid => {
   const ses = D.sessioni.find(s => s.id === sid), e = provaVoce(ses); if (!e) { replaceTo('#history'); return; }
   const cur = new Set(e.sporchi || []), nN = (e.frammenti || []).filter(id => eNuovo(id)).length;   // 3.7: i nuovi non ricevono voti
   app.innerHTML = header('Riascolto della prova', `${branoNome(e.brano)} · ${tratto(e.frammenti || [])}`, '#summary/' + sid) + `<main class="wrap" style="padding-bottom:calc(120px + env(safe-area-inset-bottom))">
-    <p class="lead">Riascoltando la registrazione, spunta i frammenti in cui senti un punto sporco. Ricevono voto ${fmtV(VOTO.prova_sporco)} per oggi (se il loro voto attuale è più alto) e compaiono in «Da ripassare oggi».</p>
+    <p class="lead">Riascoltando la registrazione, spunta i frammenti in cui senti un punto sporco. Passano a «${esc((STATO.get(VOTO.prova_sporco_stato) || STATI[0]).nome)}» per oggi (se erano più avanti) e compaiono subito in «Da ripassare oggi».</p>
     ${nN ? `<p class="small muted">${nN} ${nN === 1 ? 'frammento nuovo non compare' : 'frammenti nuovi non compaiono'}: non ricevono voti.</p>` : ''}
     <section class="card">${(e.frammenti || []).map(id => { const f = fr(id); return f && !eNuovo(id) ? `<div class="frow"><label class="chk"><input type="checkbox" data-sp="${esc(id)}" ${cur.has(id) ? 'checked' : ''} aria-label="Punto sporco in ${esc(f.battute)}"></label><div class="fbody"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}<span class="fmeta">${esc(votoTesto(id) || 'ancora nessun voto')}</span></div></div>` : ''; }).join('')}</section>
   </main><div class="bar"><div class="inner"><button class="btn primary xl" id="spok">Conferma il riascolto</button></div></div>`;
@@ -461,7 +519,7 @@ SCREENS.prova = sid => {
     const sp = $$('input[data-sp]').filter(i => i.checked).map(i => i.dataset.sp).filter(id => !eNuovo(id));
     // una prova si può rivedere: prima si tolgono i voti che questa prova aveva già dato
     D.riascolti = D.riascolti.filter(v => !(v.fonte === 'prova' && v.sid === sid));
-    e.sporchi = sp; sp.forEach(id => { const a = votoAttuale((infoVoto(id) || {}).u); if (!infoVoto(id) || a > VOTO.prova_sporco) setVoto(id, VOTO.prova_sporco, 'prova', { sid }); });
+    e.sporchi = sp; sp.forEach(id => { const i = infoVoto(id); if (!i || i.liv > LIV(VOTO.prova_sporco_stato)) setVotoStato(id, VOTO.prova_sporco_stato, 'prova', { sid }); });
     save(); toast(sp.length ? `${sp.length} ${sp.length === 1 ? 'frammento' : 'frammenti'} da ripassare` : 'Nessun punto sporco'); goBack('#summary/' + sid);
   });
 };

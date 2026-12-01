@@ -1,6 +1,6 @@
-/* Controlli sul metodo, versione 3 (3.5): varianti scelte da te, Rep di contesto, MET e bpm facoltativi, voto in decimi
-   e «Da ripassare oggi», condizioni reali, frammenti di resistenza, drop-out immediato, circuito modificabile, prova,
-   verifica a due settimane sotto 8,5, niente riascolto né cucitura, passaggio dalla 2.x.
+/* Controlli sul metodo, versione 3 (3.5): varianti scelte da te, Rep di contesto, MET e bpm facoltativi, voto
+   (dalla 4.2 in cinque stati, con le pause) e «Da ripassare oggi», condizioni reali, frammenti di resistenza, drop-out
+   immediato, circuito modificabile, prova, verifica a due settimane sotto Quasi, niente riascolto né cucitura, passaggio dalla 2.x.
    Uso: node tests/metodo.js [cartella-screenshot] */
 const { chromium } = require('playwright');
 const path = require('path');
@@ -31,14 +31,16 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
     await w(700);
   };
   /* Rep 1 con esito, poi Rep 2, 3 e 4 fino allo slot successivo. */
-  const rep1 = async voto => { await fatto(); if (voto != null) await p.fill('.sheet.on #r1voto', String(voto)); };
+  /* 4.2: il voto è uno stato; i numeri dei vecchi controlli vanno allo stato della loro fascia. */
+  const ST = { 9: 'quasi', 8: 'quasi', 7: 'lento', 6.5: 'inciampa', 6: 'inciampa', 5: 'inciampa', 4: 'non_regge' };
+  const rep1 = async voto => { await fatto(); if (voto != null) await p.click(`.sheet.on [data-sk="${ST[voto] || voto}"]`); };
   const hash = () => p.evaluate(() => location.hash);
-  const iv = fid => p.evaluate(fid => { const i = infoVoto(fid); return i ? { a: i.a, v: i.u.v, d: i.u.d, fonte: i.u.fonte } : null; }, fid);
+  const iv = fid => p.evaluate(fid => { const i = infoVoto(fid); return i ? { s: i.s.id, rit: i.rit, v: i.u.v, d: i.u.d, fonte: i.u.fonte } : null; }, fid);
   const finoAllaFine = async () => { await fatto(); await fatto(); await fatto(); };   // Rep 2, 3 e 4 senza varianti col metronomo
   const scegli = async sigla => { await p.click('[data-act="vincolo"]'); await w(); await p.locator(`.sheet.on .sigpick[data-pick="${sigla}"]`).last().click(); await w(); };
 
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '4.1.2', 'versione 4.1.2');
+  ok(/^4\.\d+\.\d+$/.test(await p.evaluate(() => APP_VERSION)), 'versione 4.x');
   ok(!(await p.locator('.sheet.on').count()), 'nessun foglio novità su installazione nuova');
   ok(!(await p.locator('[data-act="ripasso"]').count()), 'home: niente «Da ripassare oggi» senza voti');
 
@@ -47,20 +49,20 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok((await txt('.diag')).includes('è il test'), 'Rep 1: avviso che è il test del giorno');
   await shot('rep1-test');
   await rep1(9); await shot('rep1-foglio');
-  ok(await p.locator('.sheet.on .rif').count() === 1 && !(await p.locator('.sheet.on [data-yn]').count()) && !(await p.locator('.sheet.on #diag').count()) && !(await p.locator('.sheet.on .vbox').count()), 'foglio di Rep 1: solo il voto con i punti di riferimento (niente diagnosi né vincoli)');
+  ok(await p.locator('.sheet.on [data-sk]').count() === 5 && !(await p.locator('.sheet.on [data-yn]').count()) && !(await p.locator('.sheet.on #diag').count()) && !(await p.locator('.sheet.on .vbox').count()), 'foglio di Rep 1: solo i cinque stati (niente diagnosi né vincoli)');
   await p.click('#r1ok'); await w();
   let d = await D();
-  ok(d.sessione_aperta.cur.voto === 9 && d.sessione_aperta.cur.test && (await iv(A)).v === 9, 'voto del test: 9');
-  ok(await p.evaluate(a => votoTesto(a), A) === 'Voto 9 oggi' && await p.evaluate(a => giorniAllaSoglia(infoVoto(a).u), A) === 13, '3.6: un 9 non dice «da ripassare» (sotto 6 tra 13 giorni)');
+  ok(d.sessione_aperta.cur.voto === 8.5 && d.sessione_aperta.cur.stato === 'quasi' && d.sessione_aperta.cur.cieco === true && d.sessione_aperta.cur.test && (await iv(A)).s === 'quasi', 'voto del test: Quasi, alla cieca');
+  ok(await p.evaluate(a => votoTesto(a), A) === 'Quasi · oggi · tocca fra 14 giorni' && await p.evaluate(a => giorniAllaSoglia(infoVoto(a).u), A) === 14, '4.2: Quasi torna fra 14 giorni');
   const i2a = await p.locator('.instr').evaluate(e => e.textContent);
-  ok((await txt('.diag')).includes('voto 9') && /nessuna/i.test(await txt('.vrow')) && i2a.includes('Ribatti la biscroma') && i2a.includes('Suggerimenti del catalogo'), 'Rep 2: si parte senza variante, il testo del catalogo è solo un suggerimento');
+  ok((await txt('.diag')).includes('Test di oggi: Quasi') && /nessuna/i.test(await txt('.vrow')) && i2a.includes('Ribatti la biscroma') && i2a.includes('Suggerimenti del catalogo'), 'Rep 2: si parte senza variante, il testo del catalogo è solo un suggerimento');
   await shot('rep2-nessuna');
   await p.click('[data-act="vincolo"]'); await w(); await shot('scegli-variante');
   ok(await p.locator('.sheet.on .errsug').count() === 9 && await p.locator('.sheet.on .sigrow').last().locator('.sigpick').count() === 17, 'scelta: 9 errori come suggerimento e tutte le 17 sigle (con MET)');
   await p.locator('.sheet.on .sigpick[data-pick="NODO"]').last().click(); await w();
   ok((await txt('.vrow')).includes('NODO') && (await tc('.instr')).includes('NODO'), 'Rep 2 con NODO, scelta da te');
   await fatto();
-  ok(/nessuna/i.test(await txt('.vrow')) && (await txt('.avv')).includes('dinamica e pedale reali'), 'Rep 3: variante propria (nessuna), con voto 9 dinamica e pedale reali');
+  ok(/nessuna/i.test(await txt('.vrow')) && (await txt('.avv')).includes('dinamica e pedale reali'), 'Rep 3: variante propria (nessuna), con Quasi dinamica e pedale reali');
   await p.click('[data-act="vincolo"]'); await w(); await p.fill('.sheet.on #vtx', 'ritmi puntati'); await p.click('#vtok'); await w();
   ok((await txt('.vrow')).includes('ritmi puntati') && /tecnica tua/i.test(await tc('.instr')), 'Rep 3: tecnica scritta a mano');
   await shot('rep3-tecnica-mia');
@@ -68,15 +70,15 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok((await txt('.repnum')).startsWith('Rep 4') && /niente metronomo/i.test(await tc('.instr')) && !(await p.locator('.vrow').count()), 'Rep 4: esecuzione, senza metronomo né variante');
   await fatto();
   ok(!(await p.locator('.sheet.on').count()) && (await txt('.l1')).includes('Slot B1'), 'Rep 4 senza domande: si passa a B1');
-  // secondo frammento: voto 4, MET in Rep 2, bpm lasciati vuoti
+  // secondo frammento: Non regge, MET in Rep 2, bpm lasciati vuoti
   await rep1(4); await p.click('#r1ok'); await w();
-  ok((await iv(B)).v === 4, 'voto del test: 4');
+  ok((await iv(B)).s === 'non_regge', 'voto del test: Non regge');
   await scegli('MET');
   ok((await txt('.vrow')).includes('MET') && (await txt('.fatto')).includes('bpm'), 'Rep 2 con MET: Fatto annuncia i bpm facoltativi');
   await fatto(); await shot('bpm');
   ok(await p.locator('.sheet.on #bpm').count() === 1 && await p.locator('.sheet.on #bpno').count() === 1, 'dopo MET: foglio dei bpm con «Avanti senza bpm»');
   await p.click('#bpno'); await w();
-  ok((await txt('.repnum')).startsWith('Rep 3') && !(await p.locator('.avv').count()), 'avanti senza bpm; Rep 3 con voto 4: niente condizioni reali');
+  ok((await txt('.repnum')).startsWith('Rep 3') && !(await p.locator('.avv').count()), 'avanti senza bpm; Rep 3 con Non regge: niente condizioni reali');
   await fatto(); await fatto();
   // andata 2: Rep di contesto, stesse varianti, nessun nuovo test
   ok((await txt('.l1')).includes('Andata 2/3'), 'andata 2');
@@ -86,7 +88,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await fatto();
   ok(!(await p.locator('.sheet.on').count()) && (await txt('.repnum')).startsWith('Rep 2') && (await txt('.vrow')).includes('NODO'), 'dopo la Rep di contesto nessuna domanda; Rep 2 ancora con NODO');
   ok(await p.locator('.instrd[open]').count() === 1, 'le istruzioni aperte restano aperte nella Rep successiva'); await p.click('.instrd summary'); await w(200);
-  ok((await iv(A)).v === 9, 'la Rep di contesto non cambia il voto');
+  ok((await iv(A)).s === 'quasi', 'la Rep di contesto non cambia il voto');
   await fatto(); ok((await txt('.vrow')).includes('ritmi puntati'), 'Rep 3 ancora con la tecnica tua');
   await fatto(); await fatto();
   ok((await tc('.instr')).includes('bb. 14-21'), 'contesto del secondo frammento: bb. 14-21');
@@ -96,13 +98,13 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.evaluate(() => closeSession()); await w(700);
   d = await D();
   const lg = d.sessioni[0].log;
-  ok(lg[0].test && lg[0].voto === 9 && lg[0].vincolo_rep2 === 'NODO' && lg[0].vincolo_rep3 === 'ritmi puntati' && !lg[0].diagnosi && lg[0].tempo_rep4 == null, 'registro: test, voto e varianti scelte; niente diagnosi né Rep 4');
-  ok(lg[1].voto === 4 && lg[1].vincolo_rep2 === 'MET' && lg[1].bpm_rep2 === undefined && !lg[2].test && lg[2].voto === undefined && lg[3].bpm_rep2 === 88, 'registro: MET con i bpm solo quando li segni; voto solo nella prima voce del giorno');
+  ok(lg[0].test && lg[0].voto === 8.5 && lg[0].stato === 'quasi' && lg[0].cieco === true && lg[0].vincolo_rep2 === 'NODO' && lg[0].vincolo_rep3 === 'ritmi puntati' && !lg[0].diagnosi && lg[0].tempo_rep4 == null, 'registro: test, voto e varianti scelte; niente diagnosi né Rep 4');
+  ok(lg[1].voto === 3 && lg[1].stato === 'non_regge' && lg[1].vincolo_rep2 === 'MET' && lg[1].bpm_rep2 === undefined && !lg[2].test && lg[2].voto === undefined && lg[3].bpm_rep2 === 88, 'registro: MET con i bpm solo quando li segni; voto solo nella prima voce del giorno');
   ok(await p.evaluate(() => vincLogTesto(D.sessioni[0].log[0]) === 'Rep 2: NODO · Rep 3: ritmi puntati' && vincLogTesto({ vincolo_rep2: 'libero', vincolo_rep3: 'libero' }) === 'nessuna variante'), 'storico: varianti voce per voce');
   ok(await p.evaluate(() => tecnicheMie().includes('ritmi puntati') && tecnicaTipo('NODO') === 'sigla' && tecnicaTipo('MET') === 'sigla' && tecnicaTipo('libero') === 'libero'), 'le tecniche scritte vengono riproposte; MET è una sigla');
   await p.click('details.sub2 summary >> text=Dettaglio'); await w(300);
   const det = await txt('details.sub2[open]');
-  ok(det.includes('Rep 2: NODO · Rep 3: ritmi puntati') && det.includes('MET a 88 bpm') && det.includes('test del giorno: voto 4'), 'riepilogo: varianti, bpm e voto voce per voce');
+  ok(det.includes('Rep 2: NODO · Rep 3: ritmi puntati') && det.includes('MET a 88 bpm') && det.includes('test del giorno: Non regge (alla cieca)'), 'riepilogo: varianti, bpm e voto voce per voce');
   await shot('riepilogo-varianti');
   // il bug della 3.4: un test chiuso senza voto non conta, il ripasso successivo chiede di nuovo il voto
   const C1 = 'op111-24-28';
@@ -113,25 +115,28 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await avvia([C1]);
   ok((await txt('.diag')).includes('è il test'), 'ripasso dopo un test senza voto: il voto viene chiesto di nuovo');
   await rep1(6.5); await p.click('#r1ok'); await w();
-  ok((await iv(C1)).v === 6.5, 'voto del ripasso registrato: 6,5');
+  ok((await iv(C1)).s === 'inciampa', 'voto del ripasso registrato: Inciampa');
   await p.evaluate(() => { D.sessione_aperta = null; save(); });
 
   /* --- 2. il giorno dopo: da ripassare, coppia successiva --- */
   await p.evaluate(() => { const g = x => x ? dayAdd(x, -1) : x; D.sessioni.forEach(s => { s.data = g(s.data); (s.log || []).forEach(l => { if (l.test) l.test.g = g(l.test.g); }); }); save(); });
   await p.evaluate(() => { D.bozza.selezionati = []; save(); });
   await p.goto(U + '#home'); await p.reload(); await w();
-  ok((await iv(A)).a === 8.75 && (await iv(B)).a === 3.75, 'il giorno dopo il voto è calato di 0,25: 8,75 e 3,75');
+  ok((await iv(A)).rit === -13 && (await iv(B)).rit === 0 && (await iv(A)).s === 'quasi', '4.2: il giorno dopo il voto non cala; Non regge ha finito la sua pausa di 1 giorno');
   ok((await txt('.tile[data-act="ripasso"] .tn')) === '1', 'home: «Da ripassare oggi», 1 passaggio');
   await shot('home-da-ripassare');
   await p.click('[data-act="ripasso"]'); await w();
-  ok(await p.locator('.card.due .frow').count() === 1 && (await txt('.card.due')).includes('16-19'), 'selezione: in cima il frammento col voto sotto 7');
-  ok((await txt('.card.due')).includes('Voto 3,8 (4 dato ieri) · da ripassare') && (await txt('.card.due .frow')).includes('I movimento'), 'selezione: voto attuale e brano sulla riga');
+  ok(await p.locator('.card.due .frow').count() === 1 && (await txt('.card.due')).includes('16-19'), 'selezione: in cima il frammento con la pausa finita');
+  ok((await txt('.card.due')).includes('Non regge · ieri · da ripassare') && (await txt('.card.due .frow')).includes('I movimento') && (await txt('.card.due .vchip')) === 'Non regge', 'selezione: stato, giorni e brano sulla riga');
   await p.click('[data-act="seldue"]'); await w();
   ok((await D()).bozza.selezionati.includes(B), '«Seleziona tutti» spunta i frammenti da ripassare');
   await shot('selezione-da-ripassare');
-  // decadimento: un 10 torna dopo 12 giorni esatti, un frammento mai votato non entra
-  ok(await p.evaluate(() => { const t = todayStr(), u = k => ({ d: dayAdd(t, -k), v: 10 });
-    return !daRivedere(u(16)) && daRivedere(u(17)) && giorniAllaSoglia({ d: t, v: 10 }) === 17 && !daRivedere({ d: t, v: 6 }) && daRivedere({ d: t, v: 5.5 }) && !daRivedere({ d: dayAdd(t, -1), v: 6.5 }) && votoAttuale({ d: dayAdd(t, -40), v: 10 }) === 0; }), '3.6: da ripassare solo sotto 6 (un 10 dopo 17 giorni); il voto non scende sotto 0');
+  // 4.2: pause per stato al posto del calo; i voti in decimi valgono lo stato della loro fascia; un frammento mai votato non entra
+  ok(await p.evaluate(() => { const t = todayStr(), u = (k, v, s) => ({ d: dayAdd(t, -k), v, s });
+    return !daRivedere(u(13, 8.5, 'quasi')) && daRivedere(u(14, 8.5, 'quasi')) && giorniAllaSoglia(u(0, 10)) === 21 && !daRivedere(u(5, 7)) && daRivedere(u(6, 7.5))
+      && !daRivedere(u(2, 6)) && daRivedere(u(3, 5)) && daRivedere(u(1, 3)) && !daRivedere(u(0, 3, 'non_regge')) && ritardo(u(40, 10)) === 19
+      && ['pronto', 'quasi', 'quasi', 'lento', 'inciampa', 'inciampa', 'non_regge'].join() === [9.5, 9, 8, 7.5, 6.5, 4.5, 4].map(v => statoVoto({ v }).id).join(); }),
+    '4.2: pause Pronto 21, Quasi 14, Pulito lento 6, Inciampa 3, Non regge 1; voti in decimi per fasce');
   ok(await p.evaluate(() => !daRipassare().some(f => f.id === 'op111-11-15') && !daRipassare().some(f => f.brano === 'nabucco')), 'mai votati e brani nuovi restano fuori');
   // pausa tra frammenti simili: X da ripassare, Y della stessa famiglia studiato ieri → X in fondo
   await p.evaluate(() => { const t = todayStr(), e = (fid, extra) => Object.assign({ circuito: 1, andata: 1, etichetta: 'A1', frammento: fid, brano: 'op111', secondi: 600, rep_completate: 4 }, extra);
@@ -147,16 +152,16 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await rep1(8);
   ok(!(await p.locator('.sheet.on .vbox').count()), 'il giorno dopo nessuna coppia di vincoli predefinita');
   await p.click('#r1ok'); await w();
-  ok((await iv(B)).v === 8 && (await iv(B)).a === 8, 'nuovo test: 8, conta il voto di oggi');
+  ok((await iv(B)).s === 'quasi' && (await iv(B)).rit === -14, 'nuovo test: Quasi, conta il voto di oggi');
   ok(/nessuna/i.test(await txt('.vrow')), 'le varianti ripartono da «nessuna» in una sessione nuova');
   await finoAllaFine();
   await rep1(5); await p.click('#r1ok'); await w();
-  ok((await iv(A)).v === 5, 'A ritestato: voto 5');
+  ok((await iv(A)).s === 'inciampa', 'A ritestato: Inciampa');
   await p.click('[data-act="repback"]'); await w();
-  ok((await D()).sessione_aperta.cur.voto === 5 && (await txt('.repnum')).startsWith('Rep 1'), 'tornando indietro il voto resta');
+  ok((await D()).sessione_aperta.cur.stato === 'inciampa' && (await txt('.repnum')).startsWith('Rep 1'), 'tornando indietro il voto resta');
   // scartare la sessione toglie i voti dati in quella sessione
   await p.click('[data-act="runmenu"]'); await w(); await p.click('[data-act="discard"]'); await w(); await p.click('#ask-ok'); await w(700);
-  ok((await iv(A)).v === 9 && (await iv(B)).v === 4, 'sessione scartata: i voti tornano com\'erano');
+  ok((await iv(A)).s === 'quasi' && (await iv(B)).s === 'non_regge', 'sessione scartata: i voti tornano com\'erano');
 
   /* --- 3. condizioni reali, resistenza, drop-out immediato, circuito modificabile --- */
   await p.evaluate(a => { const t = todayStr(); D.sessioni.push({ id: 'oggi1', data: t, inizio: t + 'T08:00:00', tipo: 'circuito', log: [{ circuito: 1, andata: 1, etichetta: 'A1', frammento: a, brano: 'op111', secondi: 300, rep_completate: 4, test: { g: t }, voto: 7.5 }] }); save(); }, A);
@@ -179,7 +184,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.click('#ask-ok'); await w(600);
   d = await D();
   ok((await txt('.l1')).includes('Andata 1/4 · Slot B1') && Object.values(d.sessione_aperta.dropout).includes(1), 'drop-out immediato: si passa subito a B1, fuori già dall\'andata 1');
-  ok(d.sessione_aperta.log[0].drop_out === true && d.sessione_aperta.log[0].rep_completate === 1 && d.sessione_aperta.log[0].voto === 8, 'drop-out registrato con la Rep fatta e il voto');
+  ok(d.sessione_aperta.log[0].drop_out === true && d.sessione_aperta.log[0].rep_completate === 1 && d.sessione_aperta.log[0].stato === 'quasi', 'drop-out registrato con la Rep fatta e il voto');
   await fatto(); if (await p.locator('.sheet.on #r1ok').count()) { await p.click('#r1ok'); await w(); }
   await finoAllaFine();
   ok((await txt('.l1')).includes('Andata 2/4 · Slot B1'), 'andata 2: il frammento in drop-out non c\'è più');
@@ -223,7 +228,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.click('#spok'); await w(700);
   d = await D();
   const sp = await iv('scriabin fantasie-5-12');
-  ok(sp && sp.v === 5 && sp.fonte === 'prova' && !(await iv('scriabin fantasie-1-4')), 'punto sporco: il frammento prende 5, da ripassare oggi');
+  ok(sp && sp.s === 'inciampa' && sp.rit === 0 && sp.fonte === 'prova' && !(await iv('scriabin fantasie-1-4')), 'punto sporco: il frammento passa a Inciampa, da ripassare oggi');
   ok((await txt('.card:has([data-h^="#prova/"])')).includes('5-12'), 'riepilogo: punti sporchi segnati');
   await p.goto(U + '#home'); await w();
   ok((await txt('.tile[data-act="ripasso"] .tn')) === '2', 'home: ora 2 passaggi da ripassare');
@@ -236,25 +241,25 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(!(await p.locator('[data-h="#lezione"]').count()) && !/dopo la lezione/i.test(await txt('main')), 'home: nessuna azione «Dopo la lezione»');
   await p.goto(U + '#frag/' + encodeURIComponent(A)); await w();
   const fp = await p.locator('main').innerText();
-  ok(/Voto attuale/i.test(fp) && /Varianti usate/i.test(fp) && !/riascolto/i.test(fp) && /Ultimi bpm/i.test(fp) && !/Rep 4 a|Ultimo Rep 4/i.test(fp) && /voto al test successivo/i.test(fp), 'pagina del frammento: voto, varianti usate e bpm; niente riascolto né Rep 4: ' + fp.replace(/\n/g, ' | '));
+  ok(/Voto/.test(fp) && /Varianti usate/i.test(fp) && !/riascolto/i.test(fp) && /Ultimi bpm/i.test(fp) && !/Rep 4 a|Ultimo Rep 4/i.test(fp) && /al test successivo/i.test(fp) && /stati in media/.test(fp), 'pagina del frammento: voto, varianti usate e bpm; niente riascolto né Rep 4: ' + fp.replace(/\n/g, ' | '));
   await shot('frammento');
-  await p.click('[data-act="votomano"]'); await w(); await p.fill('.sheet.on #vm', '10'); await shot('voto-a-mano'); await p.click('#vmok'); await w();
-  ok((await iv(A)).v === 10 && (await iv(A)).fonte === 'mano' && (await p.evaluate(a => votoTesto(a), A)) === 'Voto 10 oggi', 'voto a mano: 10');
+  await p.click('[data-act="votomano"]'); await w(); await p.click('.sheet.on [data-sk="pronto"]'); await shot('voto-a-mano'); await p.click('#vmok'); await w();
+  ok((await iv(A)).s === 'pronto' && (await iv(A)).fonte === 'mano' && (await p.evaluate(a => votoTesto(a), A)) === 'Pronto · oggi · tocca fra 21 giorni', 'voto a mano: Pronto');
   // verifica a due settimane: il voto non sale
   await p.evaluate(() => { const f = 'scriabin fantasie-1-4', t = todayStr(), e = g => ({ circuito: 1, andata: 1, etichetta: 'A1', frammento: f, brano: 'scriabin28', secondi: 300, rep_completate: 4, test: { g }, voto: 6 });
     D.sessioni.push({ id: 'sc1', data: dayAdd(t, -15), inizio: dayAdd(t, -15) + 'T09:00:00', tipo: 'circuito', log: [e(dayAdd(t, -15))] }, { id: 'sc2', data: t, inizio: t + 'T07:00:00', tipo: 'circuito', log: [e(t)] }); save(); });
   await p.goto(U + '#frag/' + encodeURIComponent('scriabin fantasie-1-4')); await w();
   const fs = await p.locator('main').innerText();
-  ok(/Voto attuale/i.test(fs) && fs.includes('il voto del test a freddo non sale'), 'verifica a due settimane sul voto del test a freddo');
+  ok(/Inciampa/.test(fs) && fs.includes('il voto del test a freddo non sale'), 'verifica a due settimane sul voto del test a freddo');
   await shot('frammento-suono');
-  // 3.5: la verifica vale anche per i brani «tempo», ma solo sotto 8,5
+  // 3.5: la verifica vale anche per i brani «tempo», ma solo sotto Quasi (fino alla 4.1 sotto 8,5)
   await p.evaluate(() => { const t = todayStr(), e = (f, b, g, v) => ({ circuito: 1, andata: 1, etichetta: 'A1', frammento: f, brano: b, secondi: 300, rep_completate: 4, test: { g }, voto: v });
     D.sessioni.push({ id: 'vt1', data: dayAdd(t, -15), inizio: dayAdd(t, -15) + 'T09:00:00', tipo: 'circuito', log: [e('op111-20-23', 'op111', dayAdd(t, -15), 6), e('mephisto-202-206', 'mephisto', dayAdd(t, -15), 9)] },
                     { id: 'vt2', data: t, inizio: t + 'T06:00:00', tipo: 'circuito', log: [e('op111-20-23', 'op111', t, 6), e('mephisto-202-206', 'mephisto', t, 9)] }); save(); });
   await p.goto(U + '#frag/op111-20-23'); await w();
-  ok((await txt('main')).includes('il voto del test a freddo non sale'), 'brano «tempo», voto fermo a 6: avviso della verifica');
+  ok((await txt('main')).includes('il voto del test a freddo non sale'), 'voto fermo a 6 (Inciampa): avviso della verifica');
   await p.goto(U + '#frag/mephisto-202-206'); await w();
-  ok(!(await txt('main')).includes('il voto del test a freddo non sale'), 'voto fermo a 9 (sopra 8,5): nessun avviso');
+  ok(!(await txt('main')).includes('il voto del test a freddo non sale'), 'voto fermo a 9 (Quasi): nessun avviso');
   await p.goto(U + '#frag/' + encodeURIComponent(B)); await w();
   ok(/Ultimi bpm\s*88/i.test(await txt('main')), 'pagina del frammento: ultimi bpm di MET (88): ' + (await txt('main')).replace(/\n/g, ' | ').slice(0, 500));
   await shot('frammento-bpm');
@@ -266,7 +271,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   /* --- 7. regole --- */
   await p.evaluate(() => { D.sessione_aperta = null; save(); }); await p.goto(U + '#rules/metodo'); await w();
   const rg = await txt('#metodo');
-  ok(await p.locator('#metodo[open]').count() === 1 && !rg.includes('La diagnosi sceglie il vincolo') && rg.includes('Varianti scelte da te') && rg.includes('Rep di contesto') && rg.includes('Metronomo e bpm') && rg.includes('Le mani non vanno insieme') && rg.includes('Voto in decimi') && rg.includes('famiglia studiata di recente') && !/dopo la lezione/i.test(rg) && !/livell/i.test(rg) && !/Riascolto settimanale:/.test(rg), 'regole: metodo con il voto in decimi e tabella degli errori');
+  ok(await p.locator('#metodo[open]').count() === 1 && !rg.includes('La diagnosi sceglie il vincolo') && rg.includes('Varianti scelte da te') && rg.includes('Rep di contesto') && rg.includes('Metronomo e bpm') && rg.includes('Le mani non vanno insieme') && rg.includes('Voto in cinque stati') && rg.includes('Pronto 21 giorni') && rg.includes('famiglia studiata di recente') && !/dopo la lezione/i.test(rg) && !/livell/i.test(rg) && !/Riascolto settimanale:/.test(rg), 'regole: metodo con il voto in cinque stati e tabella degli errori');
   await shot('regole-metodo');
   ok(await p.evaluate(() => C.S.has('MET') && C.S.get('MET').nome === 'Metronomo' && (M3.errori.find(e => e.id === 'pulsazione').sigle[0] === 'MET')), 'sigla MET nell\'indice e tra i suggerimenti per la pulsazione');
   ok(await p.locator('summary', { hasText: 'superato dalla 3.5' }).count() === 6, 'regole dello slot: sei testi del catalogo segnati come superati');
@@ -279,13 +284,13 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(await p.locator('.sheet.on').count() === 1 && (await txt('.sheet.on h2')).includes('versione 4'), 'chi arriva dalla 2.2 vede le novità');
   await shot('novita');
   d = await D();
-  ok(d.sessioni.length === nPrima && d.impostazioni.visto_versione === '4.1.2' && d.livelli && Array.isArray(d.riascolti), 'dati della 2.2 mantenuti e completati');
+  ok(d.sessioni.length === nPrima && d.impostazioni.visto_versione === await p.evaluate(() => APP_VERSION) && d.livelli && Array.isArray(d.riascolti), 'dati della 2.2 mantenuti e completati');
   ok(d.riascolti.length === 1 && d.riascolti[0].voto === 10 && d.riascolti[0].da3 === 3 && d.riascolti[0].scala === 10, 'voto di riascolto 1-3 convertito in decimi (3 → 10)');
   ok((await txt('.sheet.on')).includes('3.2 · Voto in decimi') && (await txt('.sheet.on')).includes('3.3 · Niente riascolto settimanale') && (await txt('.sheet.on')).includes('3.5 · Varianti scelte da te'), 'novità: voci della 3.2, 3.3 e 3.5');
   await p.click('.sheet.on [data-act="closesheet"]'); await w();
   await avvia([A]);
   await rep1(7); await p.click('#r1ok'); await w(); ok(/nessuna/i.test(await txt('.vrow')), 'storico senza varianti registrate: si parte da «nessuna»');
-  ok((await iv(A)).v === 7, 'primo test dopo l\'aggiornamento: voto 7');
+  ok((await iv(A)).s === 'lento', 'primo test dopo l\'aggiornamento: Pulito lento');
   await p.evaluate(() => { D.sessione_aperta = null; save(); });
   // chi arriva dalla 3.1 con dei livelli: restano nei dati, non si usano
   await p.evaluate(() => { const x = D; x.impostazioni.visto_versione = '3.1.0'; x.livelli = { 'op111-40-43': { l: 3, data: todayStr(), prossimo: todayStr(), visto: todayStr() } }; localStorage.setItem('circuiti_studio_v2', JSON.stringify(x)); });

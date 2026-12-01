@@ -6,6 +6,7 @@ const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
 const U = 'file://' + path.resolve(__dirname, '../docs/index.html');
 const out = process.argv[2] || null;
+const APPV = (fs.readFileSync(path.resolve(__dirname, '../src/js/10-base.js'), 'utf8').match(/APP_VERSION = '([^']+)'/) || [])[1];
 let n = 0, fails = 0;
 const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else console.log('ok  ', msg); };
 
@@ -50,7 +51,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   // doppio tocco: il secondo non deve saltare
   await p.click('[data-act="fatto"]'); await w(); await shot('rep1-esito');
   ok(!(await p.locator('#diag').count()), '3.5: nessuna riga di diagnosi dopo Rep 1');
-  await p.fill('#r1voto', '8');
+  await p.click('.sheet.on [data-sk="quasi"]');
   await p.click('#r1ok'); await w();
   ok((await txt('.repnum')).startsWith('Rep 2'), 'Rep 2');
   ok(/nessuna/i.test(await txt('.vrow')), '3.5: si parte senza variante: ' + await txt('.vrow'));
@@ -92,8 +93,8 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await shot('riepilogo');
   let d = await D();
   { const l0 = d.sessioni[0].log[0];
-    ok(d.sessioni.length === 1 && l0.bpm_rep2 === 96 && l0.vincolo_rep2 === 'MET' && l0.tempo_rep4 == null && l0.voto === 8 && l0.test && !l0.diagnosi, 'dati salvati (bpm di MET, voto del test, niente Rep 4): ' + JSON.stringify(l0)); }
-  ok(d.versione === 3 && d.impostazioni.visto_versione === '4.1.2', 'versione dei dati');
+    ok(d.sessioni.length === 1 && l0.bpm_rep2 === 96 && l0.vincolo_rep2 === 'MET' && l0.tempo_rep4 == null && l0.voto === 8.5 && l0.stato === 'quasi' && l0.cieco === true && l0.app === APPV && l0.test && !l0.diagnosi, 'dati salvati (bpm di MET, voto del test, niente Rep 4): ' + JSON.stringify(l0)); }
+  ok(d.versione === 3 && d.impostazioni.visto_versione === APPV, 'versione dei dati');
 
   /* --- ripeti la sessione --- */
   await p.click('[data-act="repeat"]'); await w(700);

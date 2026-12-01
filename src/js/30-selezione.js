@@ -3,30 +3,26 @@ const openBrani = new Set(['op111']);
 let LAST = new Map(); // ultimo studio per frammento, ricalcolato quando si apre la selezione
 let VMAP = null;      // voti per frammento, ricalcolati insieme
 let openVoto = false; // 3.8: sezione «Per voto» aperta o chiusa (chiusa all'inizio)
-/* 3.8: «Per voto», tutti i frammenti consolidati dal voto attuale più basso al più alto; in fondo quelli mai votati. */
+/* 3.8: «Per voto», tutti i frammenti consolidati dallo stato più indietro al migliore (4.2; a parità, chi aspetta da più tempo);
+   in fondo quelli mai votati. */
 function perVotoHtml(sel) {
   const ord = new Map(C.brani.map((b, i) => [b.id, i]));
   const tutti = C.frammenti.filter(f => !C.hidden.has(f.brano) && !eNuovo(f.id)).map(f => ({ f, i: infoVoto(f.id, VMAP) }));
   if (!tutti.length) return '';
   const pos = x => ord.get(x.f.brano) - 0, bat = x => primaBattuta(x.f);
-  const conV = tutti.filter(x => x.i).sort((a, b) => a.i.a - b.i.a || pos(a) - pos(b) || bat(a) - bat(b)), senza = tutti.filter(x => !x.i);
+  const conV = tutti.filter(x => x.i).sort((a, b) => a.i.liv - b.i.liv || b.i.rit - a.i.rit || pos(a) - pos(b) || bat(a) - bat(b)), senza = tutti.filter(x => !x.i);
   return `<details class="sez" id="pervoto" ${openVoto ? 'open' : ''}><summary><span class="grow">Per voto</span><span class="pill">${conV.length} con voto</span></summary>
-    <div class="accbody"><p class="small muted" style="margin:0 0 6px">Dal voto più basso al più alto.</p>${conV.map(x => fragRow(x.f, sel, true)).join('')}
+    <div class="accbody"><p class="small muted" style="margin:0 0 6px">Dallo stato più indietro al migliore; a parità, prima chi aspetta da più tempo.</p>${conV.map(x => fragRow(x.f, sel, true)).join('')}
     ${senza.length ? `<div class="famrec">Mai votati · ${senza.length}</div>${senza.sort((a, b) => pos(a) - pos(b) || bat(a) - bat(b)).map(x => fragRow(x.f, sel, true)).join('')}` : ''}</div></details>`;
 }
-/* 4.1: colore del voto attuale, rosso sotto 6 e poi un gradiente continuo fino al verde del 10 (tinta HSL 0 → 130). */
-function votoTinta(v) {
-  if (v == null || isNaN(v)) return null;
-  const t = Math.max(0, Math.min(1, (v - VOTO.ripasso) / (10 - VOTO.ripasso)));
-  return Math.round(130 * t);
-}
+/* 4.1: colore del voto; 4.2: una tinta per stato, dal rosso di Non regge al verde di Pronto (tintaLiv). */
+const vcVars = h => `--vc:hsl(${h} 72% 48%);--vcb:hsla(${h},72%,48%,.13);--vt:${h >= 30 && h <= 110 ? '#111' : '#fff'}`;
 function votoStyle(fid, M) {
   const i = infoVoto(fid, M); if (!i) return '';
-  const h = votoTinta(i.a);
-  return ` data-vc style="--vc:hsl(${h} 72% 48%);--vcb:hsla(${h},72%,48%,.13);--vt:${h >= 30 && h <= 110 ? '#111' : '#fff'}"`;
+  return ` data-vc style="${vcVars(tintaLiv(i.liv))}"`;
 }
 function votoChip(fid, M) {
-  const i = infoVoto(fid, M); return i ? `<span class="vchip">${fmtV(i.a)}</span>` : '';
+  const i = infoVoto(fid, M); return i ? `<span class="vchip" style="${vcVars(tintaLiv(i.liv))}">${esc(i.s.breve || i.s.nome)}</span>` : '';
 }
 function fragMeta(f) {
   const x = LAST.get(f.id), liv = votoTesto(f.id, VMAP), p = [];
@@ -55,7 +51,7 @@ SCREENS.select = () => {
   D.bozza.selezionati = D.bozza.selezionati.filter(id => fr(id) && !eNuovo(id));
   const sel = new Set(D.bozza.selezionati);
   LAST = lastStudied(); VMAP = mappaVoti();
-  /* In cima i frammenti con voto attuale sotto 6, dal voto più basso (3.6: un solo elenco, col brano su ogni riga);
+  /* In cima i frammenti con la pausa finita, dal ritardo più grande (4.2; un solo elenco, col brano su ogni riga);
      in fondo quelli la cui famiglia è stata studiata negli ultimi giorni. */
   const due = daRipassare(), dueN = due.filter(f => !RIP.get(f.id).rec), dueR = due.filter(f => RIP.get(f.id).rec);
   const dueHtml = due.length ? `<section class="card due"><div class="cardh"><span class="label">Da ripassare oggi · ${due.length}</span>${dueN.every(f => sel.has(f.id)) ? '' : '<button class="link" data-act="seldue">Seleziona tutti</button>'}</div>
@@ -170,6 +166,9 @@ function saveFrag(brano, fid) {
   if (g('note')) obj.note = g('note'); else delete obj.note;
   if (g('trillo')) obj.trillo_3_5 = true; else delete obj.trillo_3_5;
   if (!fid) D.stato_frammenti[obj.id] = 'nuovo';   // 3.7: un frammento aggiunto a mano parte nuovo
+  const prima = fid ? fr(fid) : null;   // 4.2: storia dei frammenti
+  if (!fid) segnaStoria('aggiunta', { brano, in: [frRif(obj)] });
+  else if (prima && prima.battute !== obj.battute) segnaStoria('modifica', { brano, frammento: frRif(obj), battute_prima: prima.battute });
   const i = D.frammenti_utente.findIndex(x => x.id === obj.id);
   if (i >= 0) D.frammenti_utente[i] = obj; else D.frammenti_utente.push(obj);
   D.famiglie_utente.forEach(x => { x.frammenti = (x.frammenti || []).filter(id => id !== obj.id); if (x.id === fam) x.frammenti.push(obj.id); });
