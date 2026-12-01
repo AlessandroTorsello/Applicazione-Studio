@@ -79,7 +79,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   /* pagina del frammento */
   await p.evaluate(A => { location.hash = '#frag/' + encodeURIComponent(A); }, A); await w();
   const fp = await txt('main');
-  ok(fp.includes('Pronto · oggi · tocca fra 21 giorni') && fp.includes('pausa di 21 giorni dopo «Pronto»') && fp.includes('Quasi (8,5)'), 'pagina del frammento: stato, pausa e voti di prima col numero');
+  ok(fp.includes('Pronto · oggi · tocca fra 21 giorni') && !fp.includes('pausa di 21 giorni') && fp.includes('Quasi (8,5)'), 'pagina del frammento: stato e pausa in una riga, voti di prima col numero');
   ok(await p.locator('main svg.chart text', { hasText: 'Pronto' }).count() === 1, 'grafico del voto per stati');
   await shot('v42-frammento');
   /* voto a mano */

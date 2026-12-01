@@ -208,7 +208,7 @@ SCREENS.frammenti = () => {
 function chartSvg(points, target, label, tlab, fmtY) {
   const fy = fmtY || (v => v);
   if (!points.length) return '';
-  const W = 340, H = 150, L = 34, R = 10, T = 12, Bm = 24;
+  const W = 340, H = 150, L = fmtY ? 64 : 34, R = 10, T = 12, Bm = 24;   // 4.2: con i nomi degli stati serve più margine a sinistra
   const xs = points.map(p => dparse(p.d).getTime()), ys = points.map(p => p.v);
   let x0 = Math.min(...xs), x1 = Math.max(...xs); if (x0 === x1) { x0 -= 864e5; x1 += 864e5; }
   let y0 = Math.min(...ys, target || Infinity), y1 = Math.max(...ys, target || -Infinity); if (y0 === y1) { y0 -= 4; y1 += 4; } const py = (y1 - y0) * .1; y0 -= py; y1 += py;
@@ -256,7 +256,7 @@ SCREENS.frag = fid => {
     <section class="card"><div class="row stat3"><div><div class="label">Minuti totali</div><div class="statv">${fmtMinRound(tot)}</div></div>
       <div><div class="label">Voto</div><div class="statv">${iv ? esc(iv.s.breve || iv.s.nome) : '—'}</div></div>
       <div><div class="label">Ultimi bpm</div><div class="statv">${points.length ? points[points.length - 1].v : '—'}</div></div></div>
-      ${f ? `<div class="optrow" style="border-top:1px solid var(--line);margin-top:10px;padding-bottom:0"><span><b>${nuovo ? 'Frammento nuovo: niente voto' : iv ? esc(votoTesto(fid)) : 'Ancora nessun voto'}</b><br><span class="small muted">${nuovo ? (e => e && e.esito === 'non_regge' ? 'non reggeva · ' + fmtDayMonth(e.data) : D.da_testare.some(x => x.frammento === fid) ? 'in «Nuovi da testare»' : 'il voto parte quando passa ai consolidati')(ultimoEsito(fid)) : iv ? `pausa di ${fmtGiorni(pausaDi(iv.u))} dopo «${esc(iv.s.nome)}»${isResistenza(f) ? ' · frammento di resistenza' : ''}` : 'arriva con il test della prima Rep 1 del giorno'}</span></span>${nuovo ? `<button class="btn primary inline" style="margin:0" data-act="consolida" data-id="${esc(fid)}">Passa ai consolidati</button>` : `<button class="btn inline" style="margin:0" data-act="votomano" data-id="${esc(fid)}">Voto a mano</button>`}</div>` : ''}</section>
+      ${f ? `<div class="optrow" style="border-top:1px solid var(--line);margin-top:10px;padding-bottom:0"><span><b>${nuovo ? 'Frammento nuovo: niente voto' : iv ? esc(votoTesto(fid)) : 'Ancora nessun voto'}</b>${(sub => sub ? `<br><span class="small muted">${sub}</span>` : '')(nuovo ? (e => e && e.esito === 'non_regge' ? 'non reggeva · ' + fmtDayMonth(e.data) : D.da_testare.some(x => x.frammento === fid) ? 'in «Nuovi da testare»' : 'il voto parte quando passa ai consolidati')(ultimoEsito(fid)) : iv ? (isResistenza(f) ? 'frammento di resistenza' : '') : 'arriva con il test della prima Rep 1 del giorno')}</span>${nuovo ? `<button class="btn primary inline" style="margin:0" data-act="consolida" data-id="${esc(fid)}">Passa ai consolidati</button>` : `<button class="btn inline" style="margin:0" data-act="votomano" data-id="${esc(fid)}">Voto a mano</button>`}</div>` : ''}</section>
     ${f ? statoRiga(fid, true) : ''}
     ${fermo ? `<div class="hint">${fmtText(AVV.due_settimane || CATALOGO.regole_slot.verifica_2_settimane)}</div>` : ''}
     ${votoCard + tempoCard}
