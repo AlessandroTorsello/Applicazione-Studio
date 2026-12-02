@@ -44,7 +44,9 @@ const scoreOpen = f => haPartitura(f) ? `<div class="score" data-scorebox="open:
 function bindScores(root) {
   $$('[data-score]', root || document).forEach(b => b.addEventListener('click', e => {
     e.stopPropagation(); e.preventDefault();
-    const k = b.dataset.score, box = $(`[data-scorebox="${CSS.escape(k)}"]`, root || document), on = !openScores.has(k);
+    /* il ritaglio è il primo con la stessa chiave che viene dopo la freccetta (4.2.1: prima era il primo della pagina) */
+    const k = b.dataset.score, boxes = $$(`[data-scorebox="${CSS.escape(k)}"]`, root || document), on = !openScores.has(k);
+    const box = boxes.find(x => b.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING) || boxes[0];
     on ? openScores.add(k) : openScores.delete(k);
     b.classList.toggle('open', on); b.setAttribute('aria-expanded', on);
     if (box) { if (on && !box.innerHTML) box.innerHTML = scoreImgs(fr(box.dataset.fid)); box.hidden = !on; bindZoom(box); }

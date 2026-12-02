@@ -115,7 +115,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await avvia([C1]);
   ok((await txt('.diag')).includes('è il test'), 'ripasso dopo un test senza voto: il voto viene chiesto di nuovo');
   await rep1(6.5); await p.click('#r1ok'); await w();
-  ok((await iv(C1)).s === 'inciampa', 'voto del ripasso registrato: Inciampa');
+  ok((await iv(C1)).s === 'inciampa', 'voto del ripasso registrato: Sufficiente');
   await p.evaluate(() => { D.sessione_aperta = null; save(); });
 
   /* --- 2. il giorno dopo: da ripassare, coppia successiva --- */
@@ -134,9 +134,9 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   // 4.2: pause per stato al posto del calo; i voti in decimi valgono lo stato della loro fascia; un frammento mai votato non entra
   ok(await p.evaluate(() => { const t = todayStr(), u = (k, v, s) => ({ d: dayAdd(t, -k), v, s });
     return !daRivedere(u(13, 8.5, 'quasi')) && daRivedere(u(14, 8.5, 'quasi')) && giorniAllaSoglia(u(0, 10)) === 21 && !daRivedere(u(5, 7)) && daRivedere(u(6, 7.5))
-      && !daRivedere(u(2, 6)) && daRivedere(u(3, 5)) && daRivedere(u(1, 3)) && !daRivedere(u(0, 3, 'non_regge')) && ritardo(u(40, 10)) === 19
+      && !daRivedere(u(1, 6)) && daRivedere(u(2, 5)) && daRivedere(u(1, 3)) && !daRivedere(u(0, 3, 'non_regge')) && ritardo(u(40, 10)) === 19
       && ['pronto', 'quasi', 'quasi', 'lento', 'inciampa', 'inciampa', 'non_regge'].join() === [9.5, 9, 8, 7.5, 6.5, 4.5, 4].map(v => statoVoto({ v }).id).join(); }),
-    '4.2: pause Pronto 21, Quasi 14, Pulito lento 6, Inciampa 3, Non regge 1; voti in decimi per fasce');
+    '4.2: pause Pronto 21, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1; voti in decimi per fasce');
   ok(await p.evaluate(() => !daRipassare().some(f => f.id === 'op111-11-15') && !daRipassare().some(f => f.brano === 'nabucco')), 'mai votati e brani nuovi restano fuori');
   // pausa tra frammenti simili: X da ripassare, Y della stessa famiglia studiato ieri → X in fondo
   await p.evaluate(() => { const t = todayStr(), e = (fid, extra) => Object.assign({ circuito: 1, andata: 1, etichetta: 'A1', frammento: fid, brano: 'op111', secondi: 600, rep_completate: 4 }, extra);
@@ -156,7 +156,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(/nessuna/i.test(await txt('.vrow')), 'le varianti ripartono da «nessuna» in una sessione nuova');
   await finoAllaFine();
   await rep1(5); await p.click('#r1ok'); await w();
-  ok((await iv(A)).s === 'inciampa', 'A ritestato: Inciampa');
+  ok((await iv(A)).s === 'inciampa', 'A ritestato: Sufficiente');
   await p.click('[data-act="repback"]'); await w();
   ok((await D()).sessione_aperta.cur.stato === 'inciampa' && (await txt('.repnum')).startsWith('Rep 1'), 'tornando indietro il voto resta');
   // scartare la sessione toglie i voti dati in quella sessione
@@ -228,10 +228,10 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.click('#spok'); await w(700);
   d = await D();
   const sp = await iv('scriabin fantasie-5-12');
-  ok(sp && sp.s === 'inciampa' && sp.rit === 0 && sp.fonte === 'prova' && !(await iv('scriabin fantasie-1-4')), 'punto sporco: il frammento passa a Inciampa, da ripassare oggi');
+  ok(sp && sp.s === 'inciampa' && sp.rit === -2 && sp.fonte === 'prova' && !(await iv('scriabin fantasie-1-4')), 'punto sporco: il frammento passa a Sufficiente, torna fra 2 giorni (4.2.1)');
   ok((await txt('.card:has([data-h^="#prova/"])')).includes('5-12'), 'riepilogo: punti sporchi segnati');
   await p.goto(U + '#home'); await w();
-  ok((await txt('.tile[data-act="ripasso"] .tn')) === '2', 'home: ora 2 passaggi da ripassare');
+  ok((await txt('.tile[data-act="ripasso"] .tn')) === '1', 'home: il punto sporco della prova non è ancora da ripassare (torna fra 2 giorni)');
 
   /* --- 6. metrica, niente riascolto --- */
   await p.goto(U + '#history'); await w();
@@ -250,14 +250,14 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
     D.sessioni.push({ id: 'sc1', data: dayAdd(t, -15), inizio: dayAdd(t, -15) + 'T09:00:00', tipo: 'circuito', log: [e(dayAdd(t, -15))] }, { id: 'sc2', data: t, inizio: t + 'T07:00:00', tipo: 'circuito', log: [e(t)] }); save(); });
   await p.goto(U + '#frag/' + encodeURIComponent('scriabin fantasie-1-4')); await w();
   const fs = await p.locator('main').innerText();
-  ok(/Inciampa/.test(fs) && fs.includes('il voto del test a freddo non sale'), 'verifica a due settimane sul voto del test a freddo');
+  ok(/Sufficiente/.test(fs) && fs.includes('il voto del test a freddo non sale'), 'verifica a due settimane sul voto del test a freddo');
   await shot('frammento-suono');
   // 3.5: la verifica vale anche per i brani «tempo», ma solo sotto Quasi (fino alla 4.1 sotto 8,5)
   await p.evaluate(() => { const t = todayStr(), e = (f, b, g, v) => ({ circuito: 1, andata: 1, etichetta: 'A1', frammento: f, brano: b, secondi: 300, rep_completate: 4, test: { g }, voto: v });
     D.sessioni.push({ id: 'vt1', data: dayAdd(t, -15), inizio: dayAdd(t, -15) + 'T09:00:00', tipo: 'circuito', log: [e('op111-20-23', 'op111', dayAdd(t, -15), 6), e('mephisto-202-206', 'mephisto', dayAdd(t, -15), 9)] },
                     { id: 'vt2', data: t, inizio: t + 'T06:00:00', tipo: 'circuito', log: [e('op111-20-23', 'op111', t, 6), e('mephisto-202-206', 'mephisto', t, 9)] }); save(); });
   await p.goto(U + '#frag/op111-20-23'); await w();
-  ok((await txt('main')).includes('il voto del test a freddo non sale'), 'voto fermo a 6 (Inciampa): avviso della verifica');
+  ok((await txt('main')).includes('il voto del test a freddo non sale'), 'voto fermo a 6 (Sufficiente): avviso della verifica');
   await p.goto(U + '#frag/mephisto-202-206'); await w();
   ok(!(await txt('main')).includes('il voto del test a freddo non sale'), 'voto fermo a 9 (Quasi): nessun avviso');
   await p.goto(U + '#frag/' + encodeURIComponent(B)); await w();

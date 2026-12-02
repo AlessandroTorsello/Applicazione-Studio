@@ -295,7 +295,7 @@ function rep1Sheet(S) {
     $('#r1ok', sh).addEventListener('click', () => {
       if (scelto) {
         const st = STATO.get(scelto);
-        S.cur.voto = st.valore; S.cur.stato = st.id; S.cur.cieco = true; S.cur.test = { g: todayStr() };
+        S.cur.voto = st.valore; S.cur.stato = st.id; S.cur.cieco = true; S.cur.test = { g: todayStr() }; chiudiRinvio(fid, 'voto');
         setTimeout(() => toast(`${st.nome}${prima ? ` · prima: ${nomeVoto(prima)}, ${giorniTra(prima.d, todayStr()) === 1 ? 'ieri' : giorniTra(prima.d, todayStr()) + ' giorni fa'}` : ''}`, 4000), 60);
       } else { S.cur.voto = null; delete S.cur.stato; delete S.cur.cieco; delete S.cur.test; }
       S.pos.r = 2; save(); render();

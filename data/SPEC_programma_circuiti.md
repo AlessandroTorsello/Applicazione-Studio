@@ -399,3 +399,13 @@ Chiesto da Alessandro il 1/12/2026 (thread «Ripensare il calo del voto e i rite
 - Spunta facoltativa dei brani suonati a lezione e campione casuale di frammenti fermi da 15-30 giorni: proposti, non approvati.
 - Calo per frammento e FSRS: sconsigliati finché i dati non coprono intervalli oltre i 14 giorni. Le pause vanno ricontrollate sui dati a metà gennaio 2027.
 - **Test**: `tests/v42.js`.
+
+### 17.5 Sufficiente, rinvii, freccetta della partitura (app 4.2.1)
+
+Chiesto da Alessandro il 2/12/2026.
+
+- **Inciampa si chiama Sufficiente** e ha una pausa di **2 giorni** (prima 3). Valore nel registro 6 (prima 5,5). L'id resta `inciampa`, così i voti già salvati non cambiano; la fascia dei voti in decimi resta 4,5-6,5.
+- **Prova senza eccezione**: un punto sporco porta il frammento a Sufficiente (se era più avanti) e torna dopo 2 giorni come ogni Sufficiente. Fino alla 4.2.0 tornava subito (pausa 0 per la fonte `prova`).
+- **Rinvio** di uno o più passaggi di un numero di giorni a scelta (1-120), anche se sono in ritardo: «Rinvia…» nella scheda «Da ripassare oggi» della scelta dei passaggi (si spuntano i passaggi), «Rinvia» nella pagina del frammento (lì anche «Togli il rinvio»). Dati in `rinvii`: `{ frammento, il, ora, giorni, fino, app, tolto?, tolto_il? }`, con `tolto` = `mano` o `voto`. Vale l'ultimo rinvio del frammento non tolto e non più vecchio dell'ultimo voto; un voto nuovo (test, a mano, prova) lo chiude. Il ritardo è il minore tra quello della pausa e quello dal giorno `fino`: un rinvio sposta solo più in là, mai prima. Testo: «rinviato, torna fra N giorni». Funzioni `rinvioDi`, `rinvia`, `chiudiRinvio`, `rinviaSheet` in `45-metodo.js`.
+- **Freccetta della partitura**: nella scelta dei passaggi lo stesso frammento compare in «Da ripassare oggi», in «Per voto» e nell'elenco del brano, tutti con la chiave `sel:`. La freccetta apriva il ritaglio della prima copia della pagina, spesso dentro «Per voto» chiuso, quindi sembrava non aprirsi (succedeva per i frammenti votati, non per i nuovi). Ora ogni sezione ha la sua chiave (`rip:`, `pv:`, `sel:`) e `bindScores` apre il primo ritaglio con quella chiave che segue la freccetta.
+- **Test**: `tests/v421.js`.

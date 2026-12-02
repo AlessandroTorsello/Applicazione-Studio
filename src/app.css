@@ -80,7 +80,7 @@ details.grp>summary .grow{flex:1}
 .chk{display:grid;place-items:center;padding:0 6px}
 .chk input{width:26px;height:26px;accent-color:var(--accent)}
 .fbody{flex:1;text-align:left;background:none;border:0;padding:10px 4px}
-.bat{color:var(--bb);margin-right:6px}
+.bat{color:var(--bb);margin-right:6px;white-space:nowrap}
 .todo{border-top:1px solid var(--line);padding:12px 4px}
 details.sub2{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--bg2)}
 details.sub2>summary{padding:10px 12px;font-weight:600;cursor:pointer}
@@ -470,3 +470,11 @@ details.avv>summary{color:var(--accent);font-weight:600}
 .vchip{flex:0 0 auto;align-self:center;min-width:34px;text-align:center;font-weight:600;font-size:var(--t-sm);color:var(--vt,#fff);background:var(--vc,var(--muted));border-radius:999px;padding:2px 8px;font-variant-numeric:tabular-nums}
 .slot .chev{flex:0 0 auto}
 .slot+.score{margin:0 0 8px}
+/* 4.2.1: rinvio dei passaggi */
+.cardl{display:flex;gap:14px;align-items:center}
+.obtns{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.rvlist{display:flex;flex-direction:column;margin:4px 0 10px;max-height:46vh;overflow:auto}
+.rvrow{display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid var(--line);cursor:pointer}
+.rvrow:first-child{border-top:0}
+.rvrow input{width:20px;height:20px;flex:0 0 auto;margin:0;accent-color:var(--accent)}
+.rvrow .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

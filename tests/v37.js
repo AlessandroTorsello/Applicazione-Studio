@@ -121,7 +121,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.goto(U + '#prova/pv'); await w();
   ok(await p.locator('input[data-sp]').count() === 1 && (await txt('main')).includes('3 frammenti nuovi non compaiono'), 'prova: si segnano solo i consolidati (1 su 4)');
   await p.check('input[data-sp]'); await p.click('#spok'); await w();
-  ok(await p.evaluate(N1 => { const i = infoVoto(N1); return i && i.s.id === 'inciampa' && i.rit === 0 && daRipassare().some(f => f.id === N1); }, N1), 'il consolidato passa a Inciampa ed è subito da ripassare (4.2)');
+  ok(await p.evaluate(N1 => { const i = infoVoto(N1); return i && i.s.id === 'inciampa' && i.rit === -2 && !daRipassare().some(f => f.id === N1); }, N1), 'il consolidato passa a Sufficiente e torna fra 2 giorni (4.2.1)');
 
   /* --- 6. frammento aggiunto a mano: nasce nuovo; brano aggiunto: tutti nuovi --- */
   await p.evaluate(() => { location.hash = '#form/op111'; }); await w(700);

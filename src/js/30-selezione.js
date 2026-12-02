@@ -12,8 +12,8 @@ function perVotoHtml(sel) {
   const pos = x => ord.get(x.f.brano) - 0, bat = x => primaBattuta(x.f);
   const conV = tutti.filter(x => x.i).sort((a, b) => a.i.liv - b.i.liv || b.i.rit - a.i.rit || pos(a) - pos(b) || bat(a) - bat(b)), senza = tutti.filter(x => !x.i);
   return `<details class="sez" id="pervoto" ${openVoto ? 'open' : ''}><summary><span class="grow">Per voto</span><span class="pill">${conV.length} con voto</span></summary>
-    <div class="accbody"><p class="small muted" style="margin:0 0 6px">Dallo stato più indietro al migliore; a parità, prima chi aspetta da più tempo.</p>${conV.map(x => fragRow(x.f, sel, true)).join('')}
-    ${senza.length ? `<div class="famrec">Mai votati · ${senza.length}</div>${senza.sort((a, b) => pos(a) - pos(b) || bat(a) - bat(b)).map(x => fragRow(x.f, sel, true)).join('')}` : ''}</div></details>`;
+    <div class="accbody"><p class="small muted" style="margin:0 0 6px">Dallo stato più indietro al migliore; a parità, prima chi aspetta da più tempo.</p>${conV.map(x => fragRow(x.f, sel, true, 'pv:')).join('')}
+    ${senza.length ? `<div class="famrec">Mai votati · ${senza.length}</div>${senza.sort((a, b) => pos(a) - pos(b) || bat(a) - bat(b)).map(x => fragRow(x.f, sel, true, 'pv:')).join('')}` : ''}</div></details>`;
 }
 /* 4.1: colore del voto; 4.2: una tinta per stato, dal rosso di Non regge al verde di Pronto (tintaLiv). */
 const vcVars = h => `--vc:hsl(${h} 72% 48%);--vcb:hsla(${h},72%,48%,.13);--vt:${h >= 30 && h <= 110 ? '#111' : '#fff'}`;
@@ -30,9 +30,12 @@ function fragMeta(f) {
   if (liv) p.push(esc(liv));
   return p.length ? `<span class="fmeta">${p.join(' · ')}</span>` : '';
 }
-function fragRow(f, sel, conBrano) {
+/* 4.2.1: ogni sezione ha la sua chiave per la partitura (rip:, pv:, sel:). Con la stessa chiave la freccetta di un
+   frammento presente in più sezioni apriva il ritaglio della prima copia, spesso dentro «Per voto» chiuso. */
+function fragRow(f, sel, conBrano, key) {
+  const k = key || 'sel:';
   return `<div class="frow"${votoStyle(f.id, VMAP)}><label class="chk"><input type="checkbox" data-sel="${esc(f.id)}" ${sel.has(f.id) ? 'checked' : ''} aria-label="Seleziona ${esc(f.battute)}"></label>
-  <button class="fbody" data-act="preview" data-id="${esc(f.id)}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}${f.trillo_3_5 ? '<span class="tag">trillo 3-5</span>' : ''}${C.userIds.has(f.id) ? '<span class="tag">aggiunto</span>' : ''}${conBrano ? `<span class="fmeta">${esc(branoBreve(f.brano))}</span>` : ''}${fragMeta(f)}</button>${votoChip(f.id, VMAP)}${scoreBtn(f, 'sel:')}</div>${scoreBox(f, 'sel:')}`;
+  <button class="fbody" data-act="preview" data-id="${esc(f.id)}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}${f.trillo_3_5 ? '<span class="tag">trillo 3-5</span>' : ''}${C.userIds.has(f.id) ? '<span class="tag">aggiunto</span>' : ''}${conBrano ? `<span class="fmeta">${esc(branoBreve(f.brano))}</span>` : ''}${fragMeta(f)}</button>${votoChip(f.id, VMAP)}${scoreBtn(f, k)}</div>${scoreBox(f, k)}`;
 }
 /* 3.5: i frammenti in ordine di battuta, dall'inizio alla fine del brano (per estratto, se il brano ne ha più d'uno);
    la famiglia resta nella scheda del frammento e in Sigle e regole (3.7.1: niente più priorità). */
@@ -54,8 +57,8 @@ SCREENS.select = () => {
   /* In cima i frammenti con la pausa finita, dal ritardo più grande (4.2; un solo elenco, col brano su ogni riga);
      in fondo quelli la cui famiglia è stata studiata negli ultimi giorni. */
   const due = daRipassare(), dueN = due.filter(f => !RIP.get(f.id).rec), dueR = due.filter(f => RIP.get(f.id).rec);
-  const dueHtml = due.length ? `<section class="card due"><div class="cardh"><span class="label">Da ripassare oggi · ${due.length}</span>${dueN.every(f => sel.has(f.id)) ? '' : '<button class="link" data-act="seldue">Seleziona tutti</button>'}</div>
-    <div class="fam">${dueN.map(f => fragRow(f, sel, true)).join('')}${dueR.length ? `<div class="famrec">Famiglia studiata di recente</div>${dueR.map(f => fragRow(f, sel, true)).join('')}` : ''}</div></section>` : '';
+  const dueHtml = due.length ? `<section class="card due"><div class="cardh"><span class="label">Da ripassare oggi · ${due.length}</span><span class="cardl"><button class="link" data-act="rinviadue">Rinvia…</button>${dueN.every(f => sel.has(f.id)) ? '' : '<button class="link" data-act="seldue">Seleziona tutti</button>'}</span></div>
+    <div class="fam">${dueN.map(f => fragRow(f, sel, true, 'rip:')).join('')}${dueR.length ? `<div class="famrec">Famiglia studiata di recente</div>${dueR.map(f => fragRow(f, sel, true, 'rip:')).join('')}` : ''}</div></section>` : '';
   const body = perGruppo(C.braniVis.filter(b => !b.solo_tempo), b => {   // «Altro» non ha frammenti: serve solo per il tempo
     const tutti = C.frammenti.filter(f => f.brano === b.id), list = tutti.filter(f => !eNuovo(f.id)), nN = tutti.length - list.length;
     const nSel = list.filter(f => sel.has(f.id)).length;

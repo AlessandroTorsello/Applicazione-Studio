@@ -85,7 +85,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await avvia([N1]);
   ok(/Rep 1/.test(await txt('.repnum')) && (await txt('.diag')).includes('è il test'), 'consolidato: slot da 4 Rep con il test del giorno');
   await fatto(); await p.click('.sheet.on [data-sk="inciampa"]'); await p.click('#r1ok'); await w();
-  ok((await D()).sessione_aperta.cur.stato === 'inciampa' && (await p.evaluate(id => infoVoto(id).rit === -3 && !daRipassare().some(f => f.id === id), N1)) && /nessuna/i.test(await txt('.vrow')), 'consolidato: Inciampa lo rimette in «Da ripassare» fra 3 giorni (4.2); Rep 2 parte senza variante');
+  ok((await D()).sessione_aperta.cur.stato === 'inciampa' && (await p.evaluate(id => infoVoto(id).rit === -2 && !daRipassare().some(f => f.id === id), N1)) && /nessuna/i.test(await txt('.vrow')), 'consolidato: Inciampa lo rimette in «Da ripassare» fra 3 giorni (4.2); Rep 2 parte senza variante');
   await p.evaluate(N1 => { D.sessione_aperta = null; setStatoFr(N1, 'nuovo'); }, N1);
 
   /* --- 3. editor: brano nuovo, divisione in frammenti --- */

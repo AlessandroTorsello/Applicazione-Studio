@@ -68,7 +68,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.evaluate(() => { const t = todayStr(), e = (fid, v, g) => ({ circuito: 1, andata: 1, etichetta: 'A1', frammento: fid, brano: fid.split('-')[0], secondi: 300, rep_completate: 4, test: { g }, voto: v });
     D.sessioni.push({ id: 'v1', data: dayAdd(t, -3), inizio: dayAdd(t, -3) + 'T09:00:00', tipo: 'circuito', log: [e('op111-6-10', 6.5, dayAdd(t, -3)), e('mephisto-202-206', 5.5, dayAdd(t, -3)), e('op111-11-15', 4, dayAdd(t, -3)), e('op111-20-23', 9, dayAdd(t, -3))] }); save(); });
   const due = await p.evaluate(() => daRipassare().map(f => f.id + ':' + RIP.get(f.id).s.id + ':' + RIP.get(f.id).rit));
-  ok(due.join() === 'op111-11-15:non_regge:2,op111-6-10:inciampa:0,mephisto-202-206:inciampa:0', 'da ripassare: pausa finita, dal ritardo più grande, poi brano (' + due.join(' ') + ')');
+  ok(due.join() === 'op111-11-15:non_regge:2,op111-6-10:inciampa:1,mephisto-202-206:inciampa:1', 'da ripassare: pausa finita, dal ritardo più grande, poi brano (' + due.join(' ') + ')');
   ok(await p.evaluate(() => votoTesto('op111-20-23')) === 'Quasi (9) · 3 giorni fa · tocca fra 11 giorni', 'un Quasi di 3 giorni fa non è da ripassare: tocca fra 11 giorni');
   await p.goto(U + '#home'); await p.reload(); await w();
   ok((await txt('.tile[data-act="ripasso"] .tn')) === '3', 'home: 3 passaggi da ripassare');

@@ -8024,7 +8024,7 @@
    "pausa_famiglia": 2,
    "passo": 0.5,
    "prova_sporco": 5,
-   "nota": "Revisione del 12/11/2026, chiesta da Alessandro: voto in decimi al posto dei livelli 0-4 e di «Rep 1 pulita sì/no». Calo di 0,25 al giorno (un 10 torna da ripassare dopo 12 giorni), soglia 7, pausa di famiglia di 2 giorni: scelte di lavoro da correggere con l'uso. Dal 12/11/2026 (3.3) niente riascolto settimanale: basta il voto del test. Dalla 3.5 la verifica a due settimane avvisa solo se il voto del test a freddo non sale e resta sotto 8,5. Dalla 3.6 (18/11/2026, chiesto da Alessandro) «Da ripassare» solo sotto 6, in ordine di voto crescente; la soglia 7 resta per la Rep 3 reale. Dalla 4.2 (1/12/2026, chiesto da Alessandro) il voto è uno di cinque stati (Pronto, Quasi, Pulito lento, Inciampa, Non regge) e non cala più: ogni stato fissa una pausa in giorni prima del ritest (21, 14, 6, 3, 1), «Da ripassare» elenca le pause finite per giorni di ritardo, il voto si dà alla cieca. I voti in decimi già dati valgono lo stato della loro fascia (campo «da»). Le pause sono scelte di lavoro: 14 giorni è il limite dei dati del 1/12/2026 (nessun calo misurabile fino a 13 giorni), da ricalibrare a metà gennaio 2027. decadimento, soglia, ripasso e verifica_sotto restano solo per i dati vecchi.",
+   "nota": "Revisione del 12/11/2026, chiesta da Alessandro: voto in decimi al posto dei livelli 0-4 e di «Rep 1 pulita sì/no». Calo di 0,25 al giorno (un 10 torna da ripassare dopo 12 giorni), soglia 7, pausa di famiglia di 2 giorni: scelte di lavoro da correggere con l'uso. Dal 12/11/2026 (3.3) niente riascolto settimanale: basta il voto del test. Dalla 3.5 la verifica a due settimane avvisa solo se il voto del test a freddo non sale e resta sotto 8,5. Dalla 3.6 (18/11/2026, chiesto da Alessandro) «Da ripassare» solo sotto 6, in ordine di voto crescente; la soglia 7 resta per la Rep 3 reale. Dalla 4.2 (1/12/2026, chiesto da Alessandro) il voto è uno di cinque stati (Pronto, Quasi, Pulito lento, Sufficiente, Non regge) e non cala più: ogni stato fissa una pausa in giorni prima del ritest (21, 14, 6, 2, 1), «Da ripassare» elenca le pause finite per giorni di ritardo, il voto si dà alla cieca. I voti in decimi già dati valgono lo stato della loro fascia (campo «da»). Le pause sono scelte di lavoro: 14 giorni è il limite dei dati del 1/12/2026 (nessun calo misurabile fino a 13 giorni), da ricalibrare a metà gennaio 2027. decadimento, soglia, ripasso e verifica_sotto restano solo per i dati vecchi. Dalla 4.2.1 (2/12/2026, chiesto da Alessandro) Inciampa si chiama Sufficiente e ha una pausa di 2 giorni (prima 3); la Prova non fa più eccezione: un frammento sporco torna dopo 2 giorni come ogni Sufficiente. L'id resta «inciampa» per non toccare i voti salvati.",
    "riferimenti": [
     [
      "10",
@@ -8083,12 +8083,12 @@
     },
     {
      "id": "inciampa",
-     "nome": "Inciampa",
-     "breve": "Inciampa",
+     "nome": "Sufficiente",
+     "breve": "Sufficiente",
      "desc": "un errore o un'esitazione in un punto",
-     "valore": 5.5,
+     "valore": 6,
      "da": 4.5,
-     "pausa": 3
+     "pausa": 2
     },
     {
      "id": "non_regge",
@@ -8134,15 +8134,15 @@
    },
    {
     "titolo": "Voto in cinque stati",
-    "testo": "Il test vero è la prima Rep 1 del giorno per quel frammento. Subito dopo scegli uno stato, che tiene insieme pulizia al tempo e suono, per tutti i brani. Le altre Rep 1 dello stesso giorno non contano. Se il test resta senza stato non conta: al ripasso successivo viene chiesto di nuovo.\nPronto = al tempo, pulito, suono giusto e con brio; Quasi = da buono a molto buono, un piccolo difetto o manca un po' di brio; Pulito lento = pulito ma sotto tempo, o suono non ancora giusto; Inciampa = un errore o un'esitazione in un punto; Non regge = errori in più punti o fermate.\nIl voto si dà alla cieca: il voto precedente compare solo dopo, nel messaggio di conferma.\nIl voto non cala. Ogni stato fissa una pausa prima del ritest: Pronto 21 giorni, Quasi 14, Pulito lento 6, Inciampa 3, Non regge 1. Un frammento mai votato non entra nella lista.\n«Da ripassare oggi», in cima alla scelta dei passaggi: i frammenti con la pausa finita, dal ritardo più grande. Non ci sono date fisse: le pause dicono quando un frammento torna disponibile, il resto lo scegli tu.\nI voti in decimi dati fino alla 4.1 valgono lo stato della loro fascia: 9,5-10 Pronto, 8-9 Quasi, 7-7,5 Pulito lento, 4,5-6,5 Inciampa, sotto Non regge.\nPausa tra frammenti simili: se un frammento della stessa famiglia è stato studiato negli ultimi 2 giorni, il frammento scende in fondo con la scritta «famiglia studiata di recente».\nIl drop-out dentro la sessione non cambia il voto. Un voto si può anche dare a mano dalla pagina del frammento."
+    "testo": "Il test vero è la prima Rep 1 del giorno per quel frammento. Subito dopo scegli uno stato, che tiene insieme pulizia al tempo e suono, per tutti i brani. Le altre Rep 1 dello stesso giorno non contano. Se il test resta senza stato non conta: al ripasso successivo viene chiesto di nuovo.\nPronto = al tempo, pulito, suono giusto e con brio; Quasi = da buono a molto buono, un piccolo difetto o manca un po' di brio; Pulito lento = pulito ma sotto tempo, o suono non ancora giusto; Sufficiente = un errore o un'esitazione in un punto; Non regge = errori in più punti o fermate.\nIl voto si dà alla cieca: il voto precedente compare solo dopo, nel messaggio di conferma.\nIl voto non cala. Ogni stato fissa una pausa prima del ritest: Pronto 21 giorni, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1. Un frammento mai votato non entra nella lista.\n«Da ripassare oggi», in cima alla scelta dei passaggi: i frammenti con la pausa finita, dal ritardo più grande. Non ci sono date fisse: le pause dicono quando un frammento torna disponibile, il resto lo scegli tu.\nI voti in decimi dati fino alla 4.1 valgono lo stato della loro fascia: 9,5-10 Pronto, 8-9 Quasi, 7-7,5 Pulito lento, 4,5-6,5 Sufficiente, sotto Non regge.\nPausa tra frammenti simili: se un frammento della stessa famiglia è stato studiato negli ultimi 2 giorni, il frammento scende in fondo con la scritta «famiglia studiata di recente».\nIl drop-out dentro la sessione non cambia il voto. Un voto si può anche dare a mano dalla pagina del frammento."
    },
    {
     "titolo": "Condizioni reali più spesso",
-    "testo": "Voto del test di oggi Inciampa o Non regge: Rep 2-3 a mp e senza pedale.\nVoto del test di oggi da Pulito lento in su: Rep 3 con dinamica e pedale reali, mantenendo la variante. Due Rep su quattro sono in condizioni reali.\nFrammenti di resistenza del Mephisto (ottave e accordi ribattuti in f e ff): Rep 2-3 sempre nella dinamica scritta, con il test di PESO (polso mobile durante lo stop). Se l'avambraccio si indurisce, ci si ferma."
+    "testo": "Voto del test di oggi Sufficiente o Non regge: Rep 2-3 a mp e senza pedale.\nVoto del test di oggi da Pulito lento in su: Rep 3 con dinamica e pedale reali, mantenendo la variante. Due Rep su quattro sono in condizioni reali.\nFrammenti di resistenza del Mephisto (ottave e accordi ribattuti in f e ff): Rep 2-3 sempre nella dinamica scritta, con il test di PESO (polso mobile durante lo stop). Se l'avambraccio si indurisce, ci si ferma."
    },
    {
     "titolo": "Prova",
-    "testo": "Una sezione o il brano intero, una sola volta, senza fermarsi, registrata. Dopo, al riascolto, si segnano i punti sporchi: i frammenti che li contengono passano a Inciampa per oggi (se erano più avanti) e finiscono subito in «Da ripassare»."
+    "testo": "Una sezione o il brano intero, una sola volta, senza fermarsi, registrata. Dopo, al riascolto, si segnano i punti sporchi: i frammenti che li contengono passano a Sufficiente (se erano più avanti) e tornano in «Da ripassare» dopo 2 giorni, come ogni Sufficiente."
    },
    {
     "titolo": "Verifica a due settimane",
