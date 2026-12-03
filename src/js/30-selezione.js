@@ -2,18 +2,20 @@
 const openBrani = new Set(['op111']);
 let LAST = new Map(); // ultimo studio per frammento, ricalcolato quando si apre la selezione
 let VMAP = null;      // voti per frammento, ricalcolati insieme
-let openVoto = false; // 3.8: sezione «Per voto» aperta o chiusa (chiusa all'inizio)
-/* 3.8: «Per voto», tutti i frammenti consolidati dallo stato più indietro al migliore (4.2; a parità, chi aspetta da più tempo);
-   in fondo quelli mai votati. */
-function perVotoHtml(sel) {
+let openVoto = false; // 3.8: sezione richiudibile (chiusa all'inizio); dalla 4.3 «Per scadenza», prima «Per voto»
+let GMAP = null;      // 4.3: giorni di studio per frammento (per i cicli)
+/* 4.3: «Per scadenza», tutti i frammenti consolidati dalla scadenza più vecchia alla più lontana (ritardo, poi stato più
+   indietro); scadenza dalla pausa dello stato o dal ciclo, rinvii compresi. In fondo quelli senza voto né ciclo. */
+function perScadenzaHtml(sel) {
   const ord = new Map(C.brani.map((b, i) => [b.id, i]));
-  const tutti = C.frammenti.filter(f => !C.hidden.has(f.brano) && !eNuovo(f.id)).map(f => ({ f, i: infoVoto(f.id, VMAP) }));
+  const tutti = C.frammenti.filter(f => !C.hidden.has(f.brano) && !eNuovo(f.id)).map(f => ({ f, x: scadenza(f.id, VMAP, GMAP) }));
   if (!tutti.length) return '';
-  const pos = x => ord.get(x.f.brano) - 0, bat = x => primaBattuta(x.f);
-  const conV = tutti.filter(x => x.i).sort((a, b) => a.i.liv - b.i.liv || b.i.rit - a.i.rit || pos(a) - pos(b) || bat(a) - bat(b)), senza = tutti.filter(x => !x.i);
-  return `<details class="sez" id="pervoto" ${openVoto ? 'open' : ''}><summary><span class="grow">Per voto</span><span class="pill">${conV.length} con voto</span></summary>
-    <div class="accbody"><p class="small muted" style="margin:0 0 6px">Dallo stato più indietro al migliore; a parità, prima chi aspetta da più tempo.</p>${conV.map(x => fragRow(x.f, sel, true, 'pv:')).join('')}
-    ${senza.length ? `<div class="famrec">Mai votati · ${senza.length}</div>${senza.sort((a, b) => pos(a) - pos(b) || bat(a) - bat(b)).map(x => fragRow(x.f, sel, true, 'pv:')).join('')}` : ''}</div></details>`;
+  const pos = x => ord.get(x.f.brano) - 0, bat = x => primaBattuta(x.f), liv = x => x.x.i ? x.x.i.liv : -1;
+  const conS = tutti.filter(x => x.x).sort((a, b) => b.x.rit - a.x.rit || liv(a) - liv(b) || pos(a) - pos(b) || bat(a) - bat(b)), senza = tutti.filter(x => !x.x);
+  const scad = conS.filter(x => x.x.rit >= 0), dopo = conS.filter(x => x.x.rit < 0), riga = x => fragRow(x.f, sel, true, 'pv:');
+  return `<details class="sez" id="pervoto" ${openVoto ? 'open' : ''}><summary><span class="grow">Per scadenza</span><span class="pill">${scad.length} scaduti</span></summary>
+    <div class="accbody">${scad.map(riga).join('')}${dopo.length ? `<div class="famrec">In pausa · ${dopo.length}</div>${dopo.map(riga).join('')}` : ''}
+    ${senza.length ? `<div class="famrec">Mai votati · ${senza.length}</div>${senza.sort((a, b) => pos(a) - pos(b) || bat(a) - bat(b)).map(riga).join('')}` : ''}</div></details>`;
 }
 /* 4.1: colore del voto; 4.2: una tinta per stato, dal rosso di Non regge al verde di Pronto (tintaLiv). */
 const vcVars = h => `--vc:hsl(${h} 72% 48%);--vcb:hsla(${h},72%,48%,.13);--vt:${h >= 30 && h <= 110 ? '#111' : '#fff'}`;
@@ -25,17 +27,17 @@ function votoChip(fid, M) {
   const i = infoVoto(fid, M); return i ? `<span class="vchip" style="${vcVars(tintaLiv(i.liv))}">${esc(i.s.breve || i.s.nome)}</span>` : '';
 }
 function fragMeta(f) {
-  const x = LAST.get(f.id), liv = votoTesto(f.id, VMAP), p = [];
+  const x = LAST.get(f.id), liv = votoTesto(f.id, VMAP, GMAP), p = [];
   if (x && x.data) p.push(`Studiato ${esc(fmtAgo(x.data))}${x.bpm != null ? ' · ' + esc(x.bpm) + ' bpm' : ''}`);
   if (liv) p.push(esc(liv));
   return p.length ? `<span class="fmeta">${p.join(' · ')}</span>` : '';
 }
 /* 4.2.1: ogni sezione ha la sua chiave per la partitura (rip:, pv:, sel:). Con la stessa chiave la freccetta di un
-   frammento presente in più sezioni apriva il ritaglio della prima copia, spesso dentro «Per voto» chiuso. */
+   frammento presente in più sezioni apriva il ritaglio della prima copia, spesso dentro «Per voto» (ora «Per scadenza») chiuso. */
 function fragRow(f, sel, conBrano, key) {
   const k = key || 'sel:';
   return `<div class="frow"${votoStyle(f.id, VMAP)}><label class="chk"><input type="checkbox" data-sel="${esc(f.id)}" ${sel.has(f.id) ? 'checked' : ''} aria-label="Seleziona ${esc(f.battute)}"></label>
-  <button class="fbody" data-act="preview" data-id="${esc(f.id)}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}${f.trillo_3_5 ? '<span class="tag">trillo 3-5</span>' : ''}${C.userIds.has(f.id) ? '<span class="tag">aggiunto</span>' : ''}${conBrano ? `<span class="fmeta">${esc(branoBreve(f.brano))}</span>` : ''}${fragMeta(f)}</button>${votoChip(f.id, VMAP)}${scoreBtn(f, k)}</div>${scoreBox(f, k)}`;
+  <button class="fbody" data-act="preview" data-id="${esc(f.id)}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}${f.trillo_3_5 ? '<span class="tag">trillo 3-5</span>' : ''}${C.userIds.has(f.id) ? '<span class="tag">aggiunto</span>' : ''}${D.cicli[f.id] ? '<span class="tag">ciclo</span>' : ''}${conBrano ? `<span class="fmeta">${esc(branoBreve(f.brano))}</span>` : ''}${fragMeta(f)}</button>${votoChip(f.id, VMAP)}${scoreBtn(f, k)}</div>${scoreBox(f, k)}`;
 }
 /* 3.5: i frammenti in ordine di battuta, dall'inizio alla fine del brano (per estratto, se il brano ne ha più d'uno);
    la famiglia resta nella scheda del frammento e in Sigle e regole (3.7.1: niente più priorità). */
@@ -53,7 +55,7 @@ function prioritaHtml(list, sel, bid) {
 SCREENS.select = () => {
   D.bozza.selezionati = D.bozza.selezionati.filter(id => fr(id) && !eNuovo(id));
   const sel = new Set(D.bozza.selezionati);
-  LAST = lastStudied(); VMAP = mappaVoti();
+  LAST = lastStudied(); VMAP = mappaVoti(); GMAP = giorniStudio();
   /* In cima i frammenti con la pausa finita, dal ritardo più grande (4.2; un solo elenco, col brano su ogni riga);
      in fondo quelli la cui famiglia è stata studiata negli ultimi giorni. */
   const due = daRipassare(), dueN = due.filter(f => !RIP.get(f.id).rec), dueR = due.filter(f => RIP.get(f.id).rec);
@@ -70,7 +72,7 @@ SCREENS.select = () => {
   });
   app.innerHTML = header('Scegli i passaggi', `Circuito a ${D.bozza.cfg.slot} slot`, '#new') +
     `<main class="wrap" style="padding-bottom:calc(150px + env(safe-area-inset-bottom))">${steps(['Tipo', 'Passaggi', 'Circuiti'], 1)}
-    <p class="lead">Spunta per scegliere, tocca il titolo per la scheda.</p>${dueHtml}${perVotoHtml(sel)}${body}
+    <p class="lead">Spunta per scegliere, tocca il titolo per la scheda.</p>${dueHtml}${perScadenzaHtml(sel)}${body}
     <button class="btn" data-act="newbrano" data-then="brano">+ Nuovo brano</button></main>
     <div class="bar"><div class="inner"><p class="barnote" id="selnote">${esc(selNote(sel.size))}</p><div class="row"><button class="btn" data-act="deselall" style="flex:0 0 auto;width:auto">Azzera</button><button class="btn primary" data-act="go" data-h="#compose" id="gocompose" ${sel.size ? '' : 'disabled'}>Avanti: componi i circuiti</button></div></div></div>`;
   $$('details.acc').forEach(d => d.addEventListener('toggle', () => { d.open ? openBrani.add(d.dataset.brano) : openBrani.delete(d.dataset.brano); })); gruppiToggle();

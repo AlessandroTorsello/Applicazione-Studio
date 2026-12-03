@@ -693,7 +693,7 @@ const PARTITURE_DATI = {"op111":{"s":[["s001.webp",1,2,1100,285,null],["s002.web
 <script>
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '4.2.1';
+const APP_VERSION = '4.3.0';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -735,6 +735,7 @@ function defaultData() {
     stato: {}, frammenti_nascosti: [],         // stato di partenza del brano (nuovo o consolidato); frammenti tolti dagli elenchi
     stato_frammenti: {}, da_testare: [], esiti_nuovi: [],   // 3.7: stato del singolo frammento, coda «Nuovi da testare», esiti Regge/Non regge
     storia_frammenti: [],   // 4.2: divisioni, unioni, modifiche di battute, frammenti aggiunti, nascosti o ripristinati
+    cicli: {},    // 4.3: cicli di studio per frammento { fid: { n, m, dal, ora, app } }
     rinvii: [],   // 4.2.1: passaggi rinviati a mano { frammento, il, ora, giorni, fino, app, tolto? }
     livelli: {}, riascolti: [], metrica: {},   // livelli: dati della 3.0-3.1, conservati ma non più usati (dalla 3.2 il voto in decimi si calcola dal registro e da riascolti)
     sessione_aperta: null, sessioni: [],
@@ -752,7 +753,7 @@ function normalize(d) {
   ['frammenti_utente', 'brani_utente', 'famiglie_utente', 'sessioni', 'brani_nascosti', 'frammenti_nascosti', 'da_testare', 'esiti_nuovi', 'storia_frammenti', 'rinvii'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
   delete out.esportato;   // 4.2: parte solo del file di backup (elenco dei frammenti, rinomine, stati), si ricalcola a ogni backup
   ['selezionati', 'circuiti', 'circuiti_lib', 'brani_liberi'].forEach(k => { if (!Array.isArray(out.bozza[k])) out.bozza[k] = []; });
-  ['target', 'livelli', 'metrica', 'stato', 'stato_frammenti'].forEach(k => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
+  ['target', 'livelli', 'metrica', 'stato', 'stato_frammenti', 'cicli'].forEach(k => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
   if (!Array.isArray(out.riascolti)) out.riascolti = [];
   out.riascolti = out.riascolti.filter(v => v && v.frammento && v.data);
   out.da_testare = out.da_testare.filter(x => x && x.frammento && /^\d{4}-\d{2}-\d{2}$/.test(x.data || ''));
@@ -787,7 +788,7 @@ function rinominaFrammenti(out) {
     if (x && typeof x === 'object') { const o = {}; Object.keys(x).forEach(k => { o[map(k)] = walk(x[k]); }); return o; }
     return map(x);
   };
-  ['riascolti', 'sessioni', 'da_testare', 'esiti_nuovi', 'famiglie_utente', 'livelli', 'metrica', 'target', 'bozza', 'sessione_aperta', 'frammenti_utente']
+  ['riascolti', 'sessioni', 'da_testare', 'esiti_nuovi', 'famiglie_utente', 'livelli', 'metrica', 'target', 'bozza', 'sessione_aperta', 'frammenti_utente', 'rinvii', 'cicli']
     .forEach(k => { if (out[k] != null) out[k] = walk(out[k]); });
   const uniq = a => [...new Set(a)];
   out.frammenti_nascosti = out.frammenti_nascosti.filter(id => !R[id]);   // un vecchio pezzo nascosto non nasconde il frammento lungo
@@ -1507,18 +1508,20 @@ function lezioneSheet(o) {
 const openBrani = new Set(['op111']);
 let LAST = new Map(); // ultimo studio per frammento, ricalcolato quando si apre la selezione
 let VMAP = null;      // voti per frammento, ricalcolati insieme
-let openVoto = false; // 3.8: sezione «Per voto» aperta o chiusa (chiusa all'inizio)
-/* 3.8: «Per voto», tutti i frammenti consolidati dallo stato più indietro al migliore (4.2; a parità, chi aspetta da più tempo);
-   in fondo quelli mai votati. */
-function perVotoHtml(sel) {
+let openVoto = false; // 3.8: sezione richiudibile (chiusa all'inizio); dalla 4.3 «Per scadenza», prima «Per voto»
+let GMAP = null;      // 4.3: giorni di studio per frammento (per i cicli)
+/* 4.3: «Per scadenza», tutti i frammenti consolidati dalla scadenza più vecchia alla più lontana (ritardo, poi stato più
+   indietro); scadenza dalla pausa dello stato o dal ciclo, rinvii compresi. In fondo quelli senza voto né ciclo. */
+function perScadenzaHtml(sel) {
   const ord = new Map(C.brani.map((b, i) => [b.id, i]));
-  const tutti = C.frammenti.filter(f => !C.hidden.has(f.brano) && !eNuovo(f.id)).map(f => ({ f, i: infoVoto(f.id, VMAP) }));
+  const tutti = C.frammenti.filter(f => !C.hidden.has(f.brano) && !eNuovo(f.id)).map(f => ({ f, x: scadenza(f.id, VMAP, GMAP) }));
   if (!tutti.length) return '';
-  const pos = x => ord.get(x.f.brano) - 0, bat = x => primaBattuta(x.f);
-  const conV = tutti.filter(x => x.i).sort((a, b) => a.i.liv - b.i.liv || b.i.rit - a.i.rit || pos(a) - pos(b) || bat(a) - bat(b)), senza = tutti.filter(x => !x.i);
-  return `<details class="sez" id="pervoto" ${openVoto ? 'open' : ''}><summary><span class="grow">Per voto</span><span class="pill">${conV.length} con voto</span></summary>
-    <div class="accbody"><p class="small muted" style="margin:0 0 6px">Dallo stato più indietro al migliore; a parità, prima chi aspetta da più tempo.</p>${conV.map(x => fragRow(x.f, sel, true, 'pv:')).join('')}
-    ${senza.length ? `<div class="famrec">Mai votati · ${senza.length}</div>${senza.sort((a, b) => pos(a) - pos(b) || bat(a) - bat(b)).map(x => fragRow(x.f, sel, true, 'pv:')).join('')}` : ''}</div></details>`;
+  const pos = x => ord.get(x.f.brano) - 0, bat = x => primaBattuta(x.f), liv = x => x.x.i ? x.x.i.liv : -1;
+  const conS = tutti.filter(x => x.x).sort((a, b) => b.x.rit - a.x.rit || liv(a) - liv(b) || pos(a) - pos(b) || bat(a) - bat(b)), senza = tutti.filter(x => !x.x);
+  const scad = conS.filter(x => x.x.rit >= 0), dopo = conS.filter(x => x.x.rit < 0), riga = x => fragRow(x.f, sel, true, 'pv:');
+  return `<details class="sez" id="pervoto" ${openVoto ? 'open' : ''}><summary><span class="grow">Per scadenza</span><span class="pill">${scad.length} scaduti</span></summary>
+    <div class="accbody">${scad.map(riga).join('')}${dopo.length ? `<div class="famrec">In pausa · ${dopo.length}</div>${dopo.map(riga).join('')}` : ''}
+    ${senza.length ? `<div class="famrec">Mai votati · ${senza.length}</div>${senza.sort((a, b) => pos(a) - pos(b) || bat(a) - bat(b)).map(riga).join('')}` : ''}</div></details>`;
 }
 /* 4.1: colore del voto; 4.2: una tinta per stato, dal rosso di Non regge al verde di Pronto (tintaLiv). */
 const vcVars = h => `--vc:hsl(${h} 72% 48%);--vcb:hsla(${h},72%,48%,.13);--vt:${h >= 30 && h <= 110 ? '#111' : '#fff'}`;
@@ -1530,17 +1533,17 @@ function votoChip(fid, M) {
   const i = infoVoto(fid, M); return i ? `<span class="vchip" style="${vcVars(tintaLiv(i.liv))}">${esc(i.s.breve || i.s.nome)}</span>` : '';
 }
 function fragMeta(f) {
-  const x = LAST.get(f.id), liv = votoTesto(f.id, VMAP), p = [];
+  const x = LAST.get(f.id), liv = votoTesto(f.id, VMAP, GMAP), p = [];
   if (x && x.data) p.push(`Studiato ${esc(fmtAgo(x.data))}${x.bpm != null ? ' · ' + esc(x.bpm) + ' bpm' : ''}`);
   if (liv) p.push(esc(liv));
   return p.length ? `<span class="fmeta">${p.join(' · ')}</span>` : '';
 }
 /* 4.2.1: ogni sezione ha la sua chiave per la partitura (rip:, pv:, sel:). Con la stessa chiave la freccetta di un
-   frammento presente in più sezioni apriva il ritaglio della prima copia, spesso dentro «Per voto» chiuso. */
+   frammento presente in più sezioni apriva il ritaglio della prima copia, spesso dentro «Per voto» (ora «Per scadenza») chiuso. */
 function fragRow(f, sel, conBrano, key) {
   const k = key || 'sel:';
   return `<div class="frow"${votoStyle(f.id, VMAP)}><label class="chk"><input type="checkbox" data-sel="${esc(f.id)}" ${sel.has(f.id) ? 'checked' : ''} aria-label="Seleziona ${esc(f.battute)}"></label>
-  <button class="fbody" data-act="preview" data-id="${esc(f.id)}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}${f.trillo_3_5 ? '<span class="tag">trillo 3-5</span>' : ''}${C.userIds.has(f.id) ? '<span class="tag">aggiunto</span>' : ''}${conBrano ? `<span class="fmeta">${esc(branoBreve(f.brano))}</span>` : ''}${fragMeta(f)}</button>${votoChip(f.id, VMAP)}${scoreBtn(f, k)}</div>${scoreBox(f, k)}`;
+  <button class="fbody" data-act="preview" data-id="${esc(f.id)}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}${f.trillo_3_5 ? '<span class="tag">trillo 3-5</span>' : ''}${C.userIds.has(f.id) ? '<span class="tag">aggiunto</span>' : ''}${D.cicli[f.id] ? '<span class="tag">ciclo</span>' : ''}${conBrano ? `<span class="fmeta">${esc(branoBreve(f.brano))}</span>` : ''}${fragMeta(f)}</button>${votoChip(f.id, VMAP)}${scoreBtn(f, k)}</div>${scoreBox(f, k)}`;
 }
 /* 3.5: i frammenti in ordine di battuta, dall'inizio alla fine del brano (per estratto, se il brano ne ha più d'uno);
    la famiglia resta nella scheda del frammento e in Sigle e regole (3.7.1: niente più priorità). */
@@ -1558,7 +1561,7 @@ function prioritaHtml(list, sel, bid) {
 SCREENS.select = () => {
   D.bozza.selezionati = D.bozza.selezionati.filter(id => fr(id) && !eNuovo(id));
   const sel = new Set(D.bozza.selezionati);
-  LAST = lastStudied(); VMAP = mappaVoti();
+  LAST = lastStudied(); VMAP = mappaVoti(); GMAP = giorniStudio();
   /* In cima i frammenti con la pausa finita, dal ritardo più grande (4.2; un solo elenco, col brano su ogni riga);
      in fondo quelli la cui famiglia è stata studiata negli ultimi giorni. */
   const due = daRipassare(), dueN = due.filter(f => !RIP.get(f.id).rec), dueR = due.filter(f => RIP.get(f.id).rec);
@@ -1575,7 +1578,7 @@ SCREENS.select = () => {
   });
   app.innerHTML = header('Scegli i passaggi', `Circuito a ${D.bozza.cfg.slot} slot`, '#new') +
     `<main class="wrap" style="padding-bottom:calc(150px + env(safe-area-inset-bottom))">${steps(['Tipo', 'Passaggi', 'Circuiti'], 1)}
-    <p class="lead">Spunta per scegliere, tocca il titolo per la scheda.</p>${dueHtml}${perVotoHtml(sel)}${body}
+    <p class="lead">Spunta per scegliere, tocca il titolo per la scheda.</p>${dueHtml}${perScadenzaHtml(sel)}${body}
     <button class="btn" data-act="newbrano" data-then="brano">+ Nuovo brano</button></main>
     <div class="bar"><div class="inner"><p class="barnote" id="selnote">${esc(selNote(sel.size))}</p><div class="row"><button class="btn" data-act="deselall" style="flex:0 0 auto;width:auto">Azzera</button><button class="btn primary" data-act="go" data-h="#compose" id="gocompose" ${sel.size ? '' : 'disabled'}>Avanti: componi i circuiti</button></div></div></div>`;
   $$('details.acc').forEach(d => d.addEventListener('toggle', () => { d.open ? openBrani.add(d.dataset.brano) : openBrani.delete(d.dataset.brano); })); gruppiToggle();
@@ -2233,14 +2236,80 @@ function chiudiRinvio(fid, perche) {
 const daRivedere = u => !u || ritardo(u) >= 0;
 /* Fra quanti giorni finisce la pausa (0 = è già finita). */
 const giorniAllaSoglia = u => daRivedere(u) ? 0 : -ritardo(u);
+/* 4.3: ciclo di studio per frammento. Studi il passaggio n giorni (giorni di studio contati dalle sessioni, anche non
+   di fila), poi pausa di m giorni interi senza studiarlo; poi un nuovo blocco. Finché il ciclo è attivo decide lui
+   quando il frammento è da ripassare: la pausa dello stato non conta (il voto resta e si vede). Un rinvio sposta
+   anche il ciclo; un giorno di studio durante la pausa non la cambia; un vuoto più lungo della pausa a metà blocco
+   ricomincia il blocco. D.cicli[fid] = { n, m, dal, ora, app }. */
+const CICLO_DEF = { n: 3, m: 6 };
+const cicloDef = () => Object.assign({}, CICLO_DEF, D.impostazioni.ciclo_default || {});
+/* Giorni di studio per frammento (sessioni chiuse e aperta, slot in corso compreso), in ordine. */
+function giorniStudio() {
+  const m = new Map(), add = (fid, d) => { if (!fid || !d) return; const x = m.get(fid) || new Set(); x.add(d); m.set(fid, x); };
+  allSessions().forEach(s => { (s.log || []).forEach(l => add(l.frammento, s.data)); (s.studiati || []).forEach(fid => add(fid, s.data)); });
+  const out = new Map(); m.forEach((x, fid) => out.set(fid, [...x].sort())); return out;
+}
+function statoCiclo(fid, G) {
+  const c = D.cicli[fid]; if (!c) return null;
+  const t = todayStr(), giorni = ((G || giorniStudio()).get(fid) || []).filter(d => d >= c.dal && d <= t);
+  let k = 0, ultimo = null, fine = null;
+  giorni.forEach(d => {
+    if (k >= c.n) { if (giorniTra(fine, d) <= c.m) return; k = 0; }
+    else if (ultimo && giorniTra(ultimo, d) > c.m) k = 0;   // m giorni senza studio a metà blocco valgono una pausa
+    k++; ultimo = d; if (k >= c.n) fine = d;
+  });
+  if (k >= c.n) { const torna = dayAdd(fine, c.m + 1); return { c, k, fase: 'pausa', torna, oggi: ultimo === t, rit: giorniTra(torna, t) }; }
+  return { c, k, fase: 'studio', oggi: ultimo === t, rit: ultimo === t ? -1 : ultimo ? giorniTra(ultimo, t) - 1 : 0 };
+}
+/* Scadenza di un frammento: dal ciclo se attivo, altrimenti dalla pausa dello stato; un rinvio vale per entrambi.
+   null se non ha né voto né ciclo. */
+function scadenza(fid, M, G) {
+  const i = infoVoto(fid, M), z = statoCiclo(fid, G);
+  if (!z) return i ? { rit: i.rit, i, rinvio: i.rinvio, z: null } : null;
+  const r = rinvioDi(fid, i && i.u), ritR = r ? giorniTra(r.fino, todayStr()) : z.rit;
+  return { rit: Math.min(z.rit, ritR), i, rinvio: r && ritR < z.rit ? r : null, z };
+}
+function cicloTesto(x) {
+  const z = x.z, c = z.c;
+  if (x.rinvio) return `ciclo ${c.n}+${c.m} · rinviato, torna fra ${fmtGiorni(-x.rit)}`;
+  if (z.fase === 'pausa') return x.rit < 0 ? `ciclo ${c.n}+${c.m} · pausa, torna fra ${fmtGiorni(-x.rit)}` : `ciclo ${c.n}+${c.m} · pausa finita${x.rit ? `, ${fmtGiorni(x.rit)} di ritardo` : ''}`;
+  return `ciclo ${c.n}+${c.m} · giorno ${z.oggi ? z.k : z.k + 1} di ${c.n}${z.oggi ? ' fatto' : ''}`;
+}
+function setCiclo(fid, n, m) {
+  const prima = D.cicli[fid];
+  if (n == null) { if (prima) { delete D.cicli[fid]; segnaStoria('ciclo_tolto', { id: fid, n: prima.n, m: prima.m, dal: prima.dal }); } }
+  else {
+    D.cicli[fid] = Object.assign({}, prima || { dal: todayStr(), ora: new Date().toISOString() }, { n, m, app: APP_VERSION });
+    D.impostazioni.ciclo_default = { n, m };
+    segnaStoria(prima ? 'ciclo_cambiato' : 'ciclo_attivato', { id: fid, n, m });
+  }
+  save();
+}
+function cicloSheet(fid) {
+  const f = fr(fid), c = D.cicli[fid], d = c || cicloDef();
+  openSheet(`<h2>Ciclo · bb. ${esc(f ? f.battute : fid)}</h2>
+    <p class="small muted" style="margin:-6px 0 4px">${c ? esc(cicloTesto(scadenza(fid))) : 'Giorni di studio, poi pausa. La pausa dello stato non conta.'}</p>
+    <div class="row"><div class="field"><label for="cyn">Giorni di studio</label><input type="number" id="cyn" inputmode="numeric" min="1" max="14" value="${d.n}"></div>
+    <div class="field"><label for="cym">Giorni di pausa</label><input type="number" id="cym" inputmode="numeric" min="1" max="60" value="${d.m}"></div></div>
+    <button class="btn primary xl" id="cyok">${c ? 'Salva' : 'Attiva'}</button>
+    ${c ? '<button class="btn" id="cyno">Togli il ciclo</button>' : ''}<button class="btn" data-act="closesheet">Annulla</button>`, sh => {
+    $('#cyok', sh).addEventListener('click', () => {
+      const n = Math.round(Number($('#cyn', sh).value)), m = Math.round(Number($('#cym', sh).value));
+      if (!(n >= 1 && n <= 14 && m >= 1 && m <= 60)) { toast('Studio 1-14 giorni, pausa 1-60'); return; }
+      setCiclo(fid, n, m); closeSheet(); toast(`Ciclo ${n}+${m}`); render();
+    });
+    const no = $('#cyno', sh); if (no) no.addEventListener('click', () => { setCiclo(fid, null); closeSheet(); toast('Ciclo tolto'); render(); });
+  });
+}
 function quandoTesto(i) {
   const q = i.g === 0 ? 'oggi' : i.g === 1 ? 'ieri' : i.g + ' giorni fa';
   const p = i.rinvio ? `rinviato, torna fra ${fmtGiorni(-i.rit)}` : i.rit < 0 ? `tocca fra ${fmtGiorni(-i.rit)}` : i.rit === 0 ? 'da ripassare' : `da ripassare, ${fmtGiorni(i.rit)} di ritardo`;
   return `${q} · ${p}`;
 }
-function votoTesto(fid, M) {
-  const i = infoVoto(fid, M); if (!i) return '';
-  return `${nomeVoto(i.u)} · ${quandoTesto(i)}`;
+function votoTesto(fid, M, G) {
+  const x = scadenza(fid, M, G); if (!x) return '';
+  if (x.z) return (x.i ? nomeVoto(x.i.u) + ' · ' : '') + cicloTesto(x);
+  return `${nomeVoto(x.i.u)} · ${quandoTesto(x.i)}`;
 }
 /* Il frammento ha già fatto il test oggi (in questa sessione o in un'altra)? */
 /* Conta solo un test con il voto: fino alla 3.4 un test lasciato senza voto «consumava» il test del giorno e nei
@@ -2273,14 +2342,14 @@ function famiglieRecenti() {
   return { rec, studiato };
 }
 function daRipassare() {
-  const M = mappaVoti(), { rec, studiato } = famiglieRecenti(), ord = new Map(C.brani.map((b, i) => [b.id, i]));
+  const M = mappaVoti(), G = giorniStudio(), { rec, studiato } = famiglieRecenti(), ord = new Map(C.brani.map((b, i) => [b.id, i]));
   RIP = new Map();
   const famDi = f => f.famiglia || (C.famiglie.find(g => (g.frammenti || []).includes(f.id)) || {}).id || null;
   C.frammenti.forEach(f => {
     if (C.hidden.has(f.brano) || eNuovo(f.id)) return;   // 3.7: i nuovi stanno in «Nuovi da testare»
-    const i = infoVoto(f.id, M); if (!i || i.rit < 0) return;   // 4.2.1: rit tiene conto dei rinvii
-    const fam = famDi(f), r = !!(fam && rec.has(fam) && [...C.frammenti].some(g => g.id !== f.id && famDi(g) === fam && studiato.has(g.id)));
-    RIP.set(f.id, { liv: i.liv, rit: i.rit, s: i.s, rec: r });
+    const x = scadenza(f.id, M, G); if (!x || x.rit < 0) return;   // 4.2.1: rit tiene conto dei rinvii; 4.3: e del ciclo
+    const fam = famDi(f), r = !x.z && !!(fam && rec.has(fam) && [...C.frammenti].some(g => g.id !== f.id && famDi(g) === fam && studiato.has(g.id)));   // 4.3: il ciclo non aspetta la famiglia
+    RIP.set(f.id, { liv: x.i ? x.i.liv : -1, rit: x.rit, s: x.i && x.i.s, rec: r, ciclo: !!x.z });
   });
   const R = id => RIP.get(id);
   return C.frammenti.filter(f => RIP.has(f.id)).sort((a, b) => R(a.id).rec - R(b.id).rec || R(b.id).rit - R(a.id).rit || R(a.id).liv - R(b.id).liv || ord.get(a.brano) - ord.get(b.brano) || primaBattuta(a) - primaBattuta(b));
@@ -3219,7 +3288,7 @@ SCREENS.frag = fid => {
   const tot = h.reduce((a, l) => a + (l.secondi || 0), 0);
   /* 4.2: i punti sono gli stati (1 = il più indietro), anche per i voti in decimi dati prima. */
   const iv = infoVoto(fid), lv = x => statoVoto(x).liv + 1, vpoints = iv ? iv.storia.map(x => ({ d: x.d, v: lv(x) })) : [], tpoints = iv ? iv.storia.filter(x => x.fonte === 'test').map(x => ({ d: x.d, v: lv(x) })) : [];
-  const nuovo = !!f && eNuovo(fid);
+  const nuovo = !!f && eNuovo(fid), sc = scadenza(fid);
   /* Verifica a 2 settimane (3.5): per tutti i brani sul voto del test a freddo; avviso solo se non sale e resta sotto Quasi (4.2; prima sotto 8,5). */
   const fermo = twoWeekCheck(tpoints) && tpoints[tpoints.length - 1].v < LIV(VOTO.verifica_sotto_stato) + 1;
   const vst = vincoliStats(h);
@@ -3235,7 +3304,7 @@ SCREENS.frag = fid => {
     <section class="card"><div class="row stat3"><div><div class="label">Minuti totali</div><div class="statv">${fmtMinRound(tot)}</div></div>
       <div><div class="label">Voto</div><div class="statv">${iv ? esc(iv.s.breve || iv.s.nome) : '—'}</div></div>
       <div><div class="label">Ultimi bpm</div><div class="statv">${points.length ? points[points.length - 1].v : '—'}</div></div></div>
-      ${f ? `<div class="optrow" style="border-top:1px solid var(--line);margin-top:10px;padding-bottom:0"><span><b>${nuovo ? 'Frammento nuovo: niente voto' : iv ? esc(votoTesto(fid)) : 'Ancora nessun voto'}</b>${(sub => sub ? `<br><span class="small muted">${sub}</span>` : '')(nuovo ? (e => e && e.esito === 'non_regge' ? 'non reggeva · ' + fmtDayMonth(e.data) : D.da_testare.some(x => x.frammento === fid) ? 'in «Nuovi da testare»' : 'il voto parte quando passa ai consolidati')(ultimoEsito(fid)) : iv ? (isResistenza(f) ? 'frammento di resistenza' : '') : 'arriva con il test della prima Rep 1 del giorno')}</span>${nuovo ? `<button class="btn primary inline" style="margin:0" data-act="consolida" data-id="${esc(fid)}">Passa ai consolidati</button>` : `<span class="obtns"><button class="btn inline" style="margin:0" data-act="votomano" data-id="${esc(fid)}">Voto a mano</button>${iv ? `<button class="btn inline" style="margin:0" data-act="rinvia" data-id="${esc(fid)}">${iv.rinvio ? 'Rinvio' : 'Rinvia'}</button>` : ''}</span>`}</div>` : ''}</section>
+      ${f ? `<div class="optrow" style="border-top:1px solid var(--line);margin-top:10px;padding-bottom:0"><span><b>${nuovo ? 'Frammento nuovo: niente voto' : sc ? esc(votoTesto(fid)) : 'Ancora nessun voto'}</b>${(sub => sub ? `<br><span class="small muted">${sub}</span>` : '')(nuovo ? (e => e && e.esito === 'non_regge' ? 'non reggeva · ' + fmtDayMonth(e.data) : D.da_testare.some(x => x.frammento === fid) ? 'in «Nuovi da testare»' : 'il voto parte quando passa ai consolidati')(ultimoEsito(fid)) : iv ? (isResistenza(f) ? 'frammento di resistenza' : '') : 'arriva con il test della prima Rep 1 del giorno')}</span>${nuovo ? `<button class="btn primary inline" style="margin:0" data-act="consolida" data-id="${esc(fid)}">Passa ai consolidati</button>` : `<span class="obtns"><button class="btn inline" style="margin:0" data-act="votomano" data-id="${esc(fid)}">Voto a mano</button>${sc ? `<button class="btn inline" style="margin:0" data-act="rinvia" data-id="${esc(fid)}">${sc.rinvio ? 'Rinvio' : 'Rinvia'}</button>` : ''}<button class="btn inline" style="margin:0" data-act="ciclo" data-id="${esc(fid)}">${D.cicli[fid] ? `Ciclo ${D.cicli[fid].n}+${D.cicli[fid].m}` : 'Ciclo'}</button></span>`}</div>` : ''}</section>
     ${f ? statoRiga(fid, true) : ''}
     ${fermo ? `<div class="hint">${fmtText(AVV.due_settimane || CATALOGO.regole_slot.verifica_2_settimane)}</div>` : ''}
     ${votoCard + tempoCard}
@@ -3458,6 +3527,7 @@ function newsSheet() {
   openSheet(`<h2>Novità della versione 4</h2>
     <p class="small muted" style="margin-top:-6px">Le novità più recenti in cima. Il metodo è cambiato più volte (3.0, 3.2, 3.3, 3.5, 3.6, 3.7); le regole di composizione dei circuiti restano quelle di prima. Tutti i dati sono stati mantenuti.</p>
     <ul class="news">
+      <li><b>4.3 · Per scadenza e cicli</b>: nella scelta dei passaggi «Per voto» diventa «Per scadenza»: prima i passaggi scaduti, dal ritardo più grande, poi quelli in pausa, dal più vicino. Nella pagina di un frammento «Ciclo» lo fa studiare per alcuni giorni (3 di partenza) e poi lo mette in pausa (6 di partenza): finché il ciclo è attivo è lui a decidere quando torna in «Da ripassare», non lo stato.</li>
       <li><b>4.2.1 · Sufficiente, rinvii, partiture</b>: Inciampa si chiama Sufficiente e torna dopo 2 giorni, anche quando viene da una prova. Un passaggio da ripassare si può rinviare di quanti giorni vuoi: «Rinvia…» in «Da ripassare oggi» o «Rinvia» nella pagina del frammento; un voto nuovo chiude il rinvio. Nella scelta dei passaggi la freccetta della partitura apre sempre il ritaglio sotto la sua riga.</li>
       <li><b>4.2 · Cinque stati al posto del voto in decimi</b>: al test scegli Pronto, Quasi, Pulito lento, Sufficiente o Non regge. Il voto non cala più: ogni stato ha una pausa prima del ritest (Pronto 21 giorni, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1). «Da ripassare» elenca i passaggi con la pausa finita, dal ritardo più grande. I voti in decimi già dati valgono lo stato della loro fascia (9,5-10 Pronto, 8-9 Quasi, 7-7,5 Pulito lento, 4,5-6,5 Sufficiente, sotto Non regge) e restano nello storico col numero.</li>
       <li><b>4.2 · Voto alla cieca</b>: mentre scegli lo stato non vedi il voto precedente; compare dopo, nel messaggio di conferma.</li>
@@ -3596,6 +3666,7 @@ const ACT = {
   circedit: () => circEditSheet(),
   votomano: el => votoSheet(el.dataset.id),
   rinvia: el => rinviaSheet([el.dataset.id]),
+  ciclo: el => cicloSheet(el.dataset.id),
   rinviadue: () => rinviaSheet(daRipassare().map(f => f.id)),
   ripasso: () => { const B = D.bozza; B.cfg.tipo = 'circuito'; B.cfg.modo = 'scritti'; B.circuiti = []; save(); go('#select'); },
   seldue: () => { const B = D.bozza, s = new Set(B.selezionati); daRipassare().filter(f => !RIP.get(f.id).rec).forEach(f => s.add(f.id)); B.selezionati = [...s]; B.circuiti = []; save(); render(); },

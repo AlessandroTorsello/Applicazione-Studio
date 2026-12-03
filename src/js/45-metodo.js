@@ -129,14 +129,80 @@ function chiudiRinvio(fid, perche) {
 const daRivedere = u => !u || ritardo(u) >= 0;
 /* Fra quanti giorni finisce la pausa (0 = è già finita). */
 const giorniAllaSoglia = u => daRivedere(u) ? 0 : -ritardo(u);
+/* 4.3: ciclo di studio per frammento. Studi il passaggio n giorni (giorni di studio contati dalle sessioni, anche non
+   di fila), poi pausa di m giorni interi senza studiarlo; poi un nuovo blocco. Finché il ciclo è attivo decide lui
+   quando il frammento è da ripassare: la pausa dello stato non conta (il voto resta e si vede). Un rinvio sposta
+   anche il ciclo; un giorno di studio durante la pausa non la cambia; un vuoto più lungo della pausa a metà blocco
+   ricomincia il blocco. D.cicli[fid] = { n, m, dal, ora, app }. */
+const CICLO_DEF = { n: 3, m: 6 };
+const cicloDef = () => Object.assign({}, CICLO_DEF, D.impostazioni.ciclo_default || {});
+/* Giorni di studio per frammento (sessioni chiuse e aperta, slot in corso compreso), in ordine. */
+function giorniStudio() {
+  const m = new Map(), add = (fid, d) => { if (!fid || !d) return; const x = m.get(fid) || new Set(); x.add(d); m.set(fid, x); };
+  allSessions().forEach(s => { (s.log || []).forEach(l => add(l.frammento, s.data)); (s.studiati || []).forEach(fid => add(fid, s.data)); });
+  const out = new Map(); m.forEach((x, fid) => out.set(fid, [...x].sort())); return out;
+}
+function statoCiclo(fid, G) {
+  const c = D.cicli[fid]; if (!c) return null;
+  const t = todayStr(), giorni = ((G || giorniStudio()).get(fid) || []).filter(d => d >= c.dal && d <= t);
+  let k = 0, ultimo = null, fine = null;
+  giorni.forEach(d => {
+    if (k >= c.n) { if (giorniTra(fine, d) <= c.m) return; k = 0; }
+    else if (ultimo && giorniTra(ultimo, d) > c.m) k = 0;   // m giorni senza studio a metà blocco valgono una pausa
+    k++; ultimo = d; if (k >= c.n) fine = d;
+  });
+  if (k >= c.n) { const torna = dayAdd(fine, c.m + 1); return { c, k, fase: 'pausa', torna, oggi: ultimo === t, rit: giorniTra(torna, t) }; }
+  return { c, k, fase: 'studio', oggi: ultimo === t, rit: ultimo === t ? -1 : ultimo ? giorniTra(ultimo, t) - 1 : 0 };
+}
+/* Scadenza di un frammento: dal ciclo se attivo, altrimenti dalla pausa dello stato; un rinvio vale per entrambi.
+   null se non ha né voto né ciclo. */
+function scadenza(fid, M, G) {
+  const i = infoVoto(fid, M), z = statoCiclo(fid, G);
+  if (!z) return i ? { rit: i.rit, i, rinvio: i.rinvio, z: null } : null;
+  const r = rinvioDi(fid, i && i.u), ritR = r ? giorniTra(r.fino, todayStr()) : z.rit;
+  return { rit: Math.min(z.rit, ritR), i, rinvio: r && ritR < z.rit ? r : null, z };
+}
+function cicloTesto(x) {
+  const z = x.z, c = z.c;
+  if (x.rinvio) return `ciclo ${c.n}+${c.m} · rinviato, torna fra ${fmtGiorni(-x.rit)}`;
+  if (z.fase === 'pausa') return x.rit < 0 ? `ciclo ${c.n}+${c.m} · pausa, torna fra ${fmtGiorni(-x.rit)}` : `ciclo ${c.n}+${c.m} · pausa finita${x.rit ? `, ${fmtGiorni(x.rit)} di ritardo` : ''}`;
+  return `ciclo ${c.n}+${c.m} · giorno ${z.oggi ? z.k : z.k + 1} di ${c.n}${z.oggi ? ' fatto' : ''}`;
+}
+function setCiclo(fid, n, m) {
+  const prima = D.cicli[fid];
+  if (n == null) { if (prima) { delete D.cicli[fid]; segnaStoria('ciclo_tolto', { id: fid, n: prima.n, m: prima.m, dal: prima.dal }); } }
+  else {
+    D.cicli[fid] = Object.assign({}, prima || { dal: todayStr(), ora: new Date().toISOString() }, { n, m, app: APP_VERSION });
+    D.impostazioni.ciclo_default = { n, m };
+    segnaStoria(prima ? 'ciclo_cambiato' : 'ciclo_attivato', { id: fid, n, m });
+  }
+  save();
+}
+function cicloSheet(fid) {
+  const f = fr(fid), c = D.cicli[fid], d = c || cicloDef();
+  openSheet(`<h2>Ciclo · bb. ${esc(f ? f.battute : fid)}</h2>
+    <p class="small muted" style="margin:-6px 0 4px">${c ? esc(cicloTesto(scadenza(fid))) : 'Giorni di studio, poi pausa. La pausa dello stato non conta.'}</p>
+    <div class="row"><div class="field"><label for="cyn">Giorni di studio</label><input type="number" id="cyn" inputmode="numeric" min="1" max="14" value="${d.n}"></div>
+    <div class="field"><label for="cym">Giorni di pausa</label><input type="number" id="cym" inputmode="numeric" min="1" max="60" value="${d.m}"></div></div>
+    <button class="btn primary xl" id="cyok">${c ? 'Salva' : 'Attiva'}</button>
+    ${c ? '<button class="btn" id="cyno">Togli il ciclo</button>' : ''}<button class="btn" data-act="closesheet">Annulla</button>`, sh => {
+    $('#cyok', sh).addEventListener('click', () => {
+      const n = Math.round(Number($('#cyn', sh).value)), m = Math.round(Number($('#cym', sh).value));
+      if (!(n >= 1 && n <= 14 && m >= 1 && m <= 60)) { toast('Studio 1-14 giorni, pausa 1-60'); return; }
+      setCiclo(fid, n, m); closeSheet(); toast(`Ciclo ${n}+${m}`); render();
+    });
+    const no = $('#cyno', sh); if (no) no.addEventListener('click', () => { setCiclo(fid, null); closeSheet(); toast('Ciclo tolto'); render(); });
+  });
+}
 function quandoTesto(i) {
   const q = i.g === 0 ? 'oggi' : i.g === 1 ? 'ieri' : i.g + ' giorni fa';
   const p = i.rinvio ? `rinviato, torna fra ${fmtGiorni(-i.rit)}` : i.rit < 0 ? `tocca fra ${fmtGiorni(-i.rit)}` : i.rit === 0 ? 'da ripassare' : `da ripassare, ${fmtGiorni(i.rit)} di ritardo`;
   return `${q} · ${p}`;
 }
-function votoTesto(fid, M) {
-  const i = infoVoto(fid, M); if (!i) return '';
-  return `${nomeVoto(i.u)} · ${quandoTesto(i)}`;
+function votoTesto(fid, M, G) {
+  const x = scadenza(fid, M, G); if (!x) return '';
+  if (x.z) return (x.i ? nomeVoto(x.i.u) + ' · ' : '') + cicloTesto(x);
+  return `${nomeVoto(x.i.u)} · ${quandoTesto(x.i)}`;
 }
 /* Il frammento ha già fatto il test oggi (in questa sessione o in un'altra)? */
 /* Conta solo un test con il voto: fino alla 3.4 un test lasciato senza voto «consumava» il test del giorno e nei
@@ -169,14 +235,14 @@ function famiglieRecenti() {
   return { rec, studiato };
 }
 function daRipassare() {
-  const M = mappaVoti(), { rec, studiato } = famiglieRecenti(), ord = new Map(C.brani.map((b, i) => [b.id, i]));
+  const M = mappaVoti(), G = giorniStudio(), { rec, studiato } = famiglieRecenti(), ord = new Map(C.brani.map((b, i) => [b.id, i]));
   RIP = new Map();
   const famDi = f => f.famiglia || (C.famiglie.find(g => (g.frammenti || []).includes(f.id)) || {}).id || null;
   C.frammenti.forEach(f => {
     if (C.hidden.has(f.brano) || eNuovo(f.id)) return;   // 3.7: i nuovi stanno in «Nuovi da testare»
-    const i = infoVoto(f.id, M); if (!i || i.rit < 0) return;   // 4.2.1: rit tiene conto dei rinvii
-    const fam = famDi(f), r = !!(fam && rec.has(fam) && [...C.frammenti].some(g => g.id !== f.id && famDi(g) === fam && studiato.has(g.id)));
-    RIP.set(f.id, { liv: i.liv, rit: i.rit, s: i.s, rec: r });
+    const x = scadenza(f.id, M, G); if (!x || x.rit < 0) return;   // 4.2.1: rit tiene conto dei rinvii; 4.3: e del ciclo
+    const fam = famDi(f), r = !x.z && !!(fam && rec.has(fam) && [...C.frammenti].some(g => g.id !== f.id && famDi(g) === fam && studiato.has(g.id)));   // 4.3: il ciclo non aspetta la famiglia
+    RIP.set(f.id, { liv: x.i ? x.i.liv : -1, rit: x.rit, s: x.i && x.i.s, rec: r, ciclo: !!x.z });
   });
   const R = id => RIP.get(id);
   return C.frammenti.filter(f => RIP.has(f.id)).sort((a, b) => R(a.id).rec - R(b.id).rec || R(b.id).rit - R(a.id).rit || R(a.id).liv - R(b.id).liv || ord.get(a.brano) - ord.get(b.brano) || primaBattuta(a) - primaBattuta(b));

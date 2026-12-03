@@ -82,6 +82,7 @@ const ACT = {
   circedit: () => circEditSheet(),
   votomano: el => votoSheet(el.dataset.id),
   rinvia: el => rinviaSheet([el.dataset.id]),
+  ciclo: el => cicloSheet(el.dataset.id),
   rinviadue: () => rinviaSheet(daRipassare().map(f => f.id)),
   ripasso: () => { const B = D.bozza; B.cfg.tipo = 'circuito'; B.cfg.modo = 'scritti'; B.circuiti = []; save(); go('#select'); },
   seldue: () => { const B = D.bozza, s = new Set(B.selezionati); daRipassare().filter(f => !RIP.get(f.id).rec).forEach(f => s.add(f.id)); B.selezionati = [...s]; B.circuiti = []; save(); render(); },

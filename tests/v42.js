@@ -15,7 +15,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const txt = sel => p.locator(sel).first().innerText();
   const shot = async name => { if (shots) { await w(250); await p.screenshot({ path: `${shots}/${name}.png` }); } };
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '4.2.1', 'versione 4.2.1');
+  ok(await p.evaluate(() => APP_VERSION) === '4.3.0', 'versione 4.3.0');
   ok(await p.evaluate(() => STATI.map(s => s.id + ':' + s.pausa).join()) === 'non_regge:1,inciampa:2,lento:6,quasi:14,pronto:21', 'cinque stati con le pause (dal più indietro)');
 
   /* dati come li lascia la 4.1.2: voti in decimi, di giorni diversi */
@@ -58,7 +58,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   for (let i = 0; i < 3; i++) { await p.click('[data-act="fatto"]'); await w(300); }
   await p.evaluate(() => closeSession()); await w(600);
   const l = await p.evaluate(() => D.sessioni.find(s => s.log.some(x => x.stato)).log.find(x => x.stato));
-  ok(l.stato === 'pronto' && l.voto === 10 && l.cieco === true && l.app === '4.2.1' && l.test, 'registro: stato, valore, alla cieca, versione dell\'app');
+  ok(l.stato === 'pronto' && l.voto === 10 && l.cieco === true && l.app === '4.3.0' && l.test, 'registro: stato, valore, alla cieca, versione dell\'app');
   ok(await p.evaluate(A => infoVoto(A).s.id === 'pronto' && infoVoto(A).rit === -21, A), 'Pronto: torna fra 21 giorni');
 
   /* condizioni reali in Rep 3: da Pulito lento in su */
@@ -86,7 +86,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.click('[data-act="votomano"]'); await w();
   ok(await p.locator('.sheet.on [data-sk]').count() === 5, 'voto a mano: cinque stati');
   await p.click('.sheet.on [data-sk="inciampa"]'); await p.click('#vmok'); await w();
-  ok(await p.evaluate(A => { const v = D.riascolti.find(x => x.frammento === A && x.fonte === 'mano'); return v && v.stato === 'inciampa' && v.cieco === false && v.app === '4.2.1' && infoVoto(A).s.id === 'inciampa'; }, A), 'voto a mano salvato come stato (non alla cieca)');
+  ok(await p.evaluate(A => { const v = D.riascolti.find(x => x.frammento === A && x.fonte === 'mano'); return v && v.stato === 'inciampa' && v.cieco === false && v.app === '4.3.0' && infoVoto(A).s.id === 'inciampa'; }, A), 'voto a mano salvato come stato (non alla cieca)');
 
   /* backup: divisione dei frammenti, rinomine, stati, storia delle divisioni */
   await p.evaluate(() => { dividiFrammento('op111-40-43'); }); await w();
@@ -97,7 +97,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(st.length === 3 && st[0].startsWith('divisione:{"id":"op111-40-43","battute":"40-43"}') && st[1].startsWith('unione:') && st[2].startsWith('nascosto:'), 'storia dei frammenti: divisione, unione, nascosto: ' + st.join(' | '));
   const bk = await p.evaluate(() => { const x = datiBackup(); return { e: x.esportato, storia: x.storia_frammenti.length }; });
   const fr = id => bk.e.frammenti.find(f => f.id === id);
-  ok(bk.e.app === '4.2.1' && bk.e.frammenti.length > 300 && fr('op111-40-43').battute === '40-41' && fr('op111-40-43').origine === 'modificato' && fr('op111-2-4').nascosto === true && bk.e.frammenti.some(f => f.battute === '42-43' && f.origine === 'aggiunto'),
+  ok(bk.e.app === '4.3.0' && bk.e.frammenti.length > 300 && fr('op111-40-43').battute === '40-41' && fr('op111-40-43').origine === 'modificato' && fr('op111-2-4').nascosto === true && bk.e.frammenti.some(f => f.battute === '42-43' && f.origine === 'aggiunto'),
     'backup: divisione dei frammenti com\'è oggi (modificati, aggiunti, nascosti)');
   ok(Object.keys(bk.e.rinomine_catalogo).length > 50 && bk.e.stati_voto.length === 5 && bk.e.brani.some(x => x.id === 'nabucco' && x.stato === 'nuovo') && bk.storia === 3, 'backup: rinomine del catalogo, stati con le pause, brani, storia');
   ok(await p.evaluate(() => { const x = normalize(JSON.parse(JSON.stringify(datiBackup()))); return !('esportato' in x) && x.storia_frammenti.length === 3; }), 'importando il backup l\'elenco esportato non entra nei dati');

@@ -1,6 +1,6 @@
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '4.2.1';
+const APP_VERSION = '4.3.0';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -42,6 +42,7 @@ function defaultData() {
     stato: {}, frammenti_nascosti: [],         // stato di partenza del brano (nuovo o consolidato); frammenti tolti dagli elenchi
     stato_frammenti: {}, da_testare: [], esiti_nuovi: [],   // 3.7: stato del singolo frammento, coda «Nuovi da testare», esiti Regge/Non regge
     storia_frammenti: [],   // 4.2: divisioni, unioni, modifiche di battute, frammenti aggiunti, nascosti o ripristinati
+    cicli: {},    // 4.3: cicli di studio per frammento { fid: { n, m, dal, ora, app } }
     rinvii: [],   // 4.2.1: passaggi rinviati a mano { frammento, il, ora, giorni, fino, app, tolto? }
     livelli: {}, riascolti: [], metrica: {},   // livelli: dati della 3.0-3.1, conservati ma non più usati (dalla 3.2 il voto in decimi si calcola dal registro e da riascolti)
     sessione_aperta: null, sessioni: [],
@@ -59,7 +60,7 @@ function normalize(d) {
   ['frammenti_utente', 'brani_utente', 'famiglie_utente', 'sessioni', 'brani_nascosti', 'frammenti_nascosti', 'da_testare', 'esiti_nuovi', 'storia_frammenti', 'rinvii'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
   delete out.esportato;   // 4.2: parte solo del file di backup (elenco dei frammenti, rinomine, stati), si ricalcola a ogni backup
   ['selezionati', 'circuiti', 'circuiti_lib', 'brani_liberi'].forEach(k => { if (!Array.isArray(out.bozza[k])) out.bozza[k] = []; });
-  ['target', 'livelli', 'metrica', 'stato', 'stato_frammenti'].forEach(k => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
+  ['target', 'livelli', 'metrica', 'stato', 'stato_frammenti', 'cicli'].forEach(k => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
   if (!Array.isArray(out.riascolti)) out.riascolti = [];
   out.riascolti = out.riascolti.filter(v => v && v.frammento && v.data);
   out.da_testare = out.da_testare.filter(x => x && x.frammento && /^\d{4}-\d{2}-\d{2}$/.test(x.data || ''));
@@ -94,7 +95,7 @@ function rinominaFrammenti(out) {
     if (x && typeof x === 'object') { const o = {}; Object.keys(x).forEach(k => { o[map(k)] = walk(x[k]); }); return o; }
     return map(x);
   };
-  ['riascolti', 'sessioni', 'da_testare', 'esiti_nuovi', 'famiglie_utente', 'livelli', 'metrica', 'target', 'bozza', 'sessione_aperta', 'frammenti_utente']
+  ['riascolti', 'sessioni', 'da_testare', 'esiti_nuovi', 'famiglie_utente', 'livelli', 'metrica', 'target', 'bozza', 'sessione_aperta', 'frammenti_utente', 'rinvii', 'cicli']
     .forEach(k => { if (out[k] != null) out[k] = walk(out[k]); });
   const uniq = a => [...new Set(a)];
   out.frammenti_nascosti = out.frammenti_nascosti.filter(id => !R[id]);   // un vecchio pezzo nascosto non nasconde il frammento lungo
