@@ -4,7 +4,7 @@
 
 App per guidare e registrare lo studio al pianoforte a micro-circuiti (in catalogo: Beethoven op. 111 I e II movimento, Liszt Mephisto Valzer n. 1, Scriabin Fantasia op. 28, Verdi Nabucco, Sinfonia e concertato). È una web app in un solo file, installabile come PWA e distribuita anche come APK Android.
 
-Versione attuale: **4.3.0** («Per scadenza» al posto di «Per voto» e cicli di studio per frammento, § 18; cinque stati con pause in giorni al posto del voto in decimi e del calo, voto alla cieca, backup con la divisione dei frammenti, § 17; Sufficiente al posto di Inciampa, rinvio dei passaggi, freccetta della partitura corretta, § 17.5; nuovo design Quadrante e battute in partitura, vedi sotto; voto in decimi al posto dei livelli, § 11, superato dal § 17; niente riascolto settimanale, § 12; Rep 2-3 libere o con una tecnica scritta a mano, § 13; varianti scelte da te, Rep di contesto, sigla MET, drop-out immediato e circuito modificabile, § 14; slot e andate a scelta, ripasso sotto 6, lezione pratica, istruzioni chiuse, § 15; frammenti nuovi e consolidati, nuovi da testare, § 16). Metodo versione 3: regole in `data/metodo_v3.json`, codice in `src/js/45-metodo.js`, specifica al § 9 di `data/SPEC_programma_circuiti.md`. Brani nuovi e consolidati, editor di brani e frammenti: `src/js/47-editor.js`, specifica al § 10.
+Versione attuale: **4.3.0** («Per scadenza» al posto di «Per voto» e ciclo intensivo per frammento, § 18; cinque stati con pause in giorni al posto del voto in decimi e del calo, voto alla cieca, backup con la divisione dei frammenti, § 17; Sufficiente al posto di Inciampa, rinvio dei passaggi, freccetta della partitura corretta, § 17.5; nuovo design Quadrante e battute in partitura, vedi sotto; voto in decimi al posto dei livelli, § 11, superato dal § 17; niente riascolto settimanale, § 12; Rep 2-3 libere o con una tecnica scritta a mano, § 13; varianti scelte da te, Rep di contesto, sigla MET, drop-out immediato e circuito modificabile, § 14; slot e andate a scelta, ripasso sotto 6, lezione pratica, istruzioni chiuse, § 15; frammenti nuovi e consolidati, nuovi da testare, § 16). Metodo versione 3: regole in `data/metodo_v3.json`, codice in `src/js/45-metodo.js`, specifica al § 9 di `data/SPEC_programma_circuiti.md`. Brani nuovi e consolidati, editor di brani e frammenti: `src/js/47-editor.js`, specifica al § 10.
 
 ## Struttura
 
@@ -33,7 +33,7 @@ node tests/v37.js           # 3.7: frammenti nuovi e consolidati, passaggi segna
 node tests/v412.js          # 4.1.2: «Nuovi da testare» senza scadenza, recupero dallo storico
 node tests/v42.js           # 4.2: cinque stati con pause in giorni, voto alla cieca, backup con la divisione dei frammenti
 node tests/v421.js          # 4.2.1: Sufficiente con 2 giorni, rinvio dei passaggi, freccetta della partitura in ogni sezione
-node tests/v43.js           # 4.3: «Per scadenza», cicli di studio per frammento
+node tests/v43.js           # 4.3: «Per scadenza», ciclo intensivo per frammento
 ```
 
 ## APK Android

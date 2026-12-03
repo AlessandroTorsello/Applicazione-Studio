@@ -37,7 +37,7 @@ function fragMeta(f) {
 function fragRow(f, sel, conBrano, key) {
   const k = key || 'sel:';
   return `<div class="frow"${votoStyle(f.id, VMAP)}><label class="chk"><input type="checkbox" data-sel="${esc(f.id)}" ${sel.has(f.id) ? 'checked' : ''} aria-label="Seleziona ${esc(f.battute)}"></label>
-  <button class="fbody" data-act="preview" data-id="${esc(f.id)}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}${f.trillo_3_5 ? '<span class="tag">trillo 3-5</span>' : ''}${C.userIds.has(f.id) ? '<span class="tag">aggiunto</span>' : ''}${D.cicli[f.id] ? '<span class="tag">ciclo</span>' : ''}${conBrano ? `<span class="fmeta">${esc(branoBreve(f.brano))}</span>` : ''}${fragMeta(f)}</button>${votoChip(f.id, VMAP)}${scoreBtn(f, k)}</div>${scoreBox(f, k)}`;
+  <button class="fbody" data-act="preview" data-id="${esc(f.id)}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}${f.trillo_3_5 ? '<span class="tag">trillo 3-5</span>' : ''}${C.userIds.has(f.id) ? '<span class="tag">aggiunto</span>' : ''}${D.cicli[f.id] ? '<span class="tag">intensivo</span>' : ''}${conBrano ? `<span class="fmeta">${esc(branoBreve(f.brano))}</span>` : ''}${fragMeta(f)}</button>${votoChip(f.id, VMAP)}${scoreBtn(f, k)}</div>${scoreBox(f, k)}`;
 }
 /* 3.5: i frammenti in ordine di battuta, dall'inizio alla fine del brano (per estratto, se il brano ne ha più d'uno);
    la famiglia resta nella scheda del frammento e in Sigle e regole (3.7.1: niente più priorità). */
@@ -112,6 +112,7 @@ function openPreview(id) {
   const on = D.bozza.selezionati.includes(id);
   openSheet(previewHtml(f) + `
     <button class="btn ${on ? '' : 'primary'}" data-act="presel" data-id="${esc(id)}">${on ? 'Togli dalla selezione' : 'Seleziona'}</button>
+    ${eNuovo(id) ? '' : `<button class="btn" data-act="ciclo" data-id="${esc(id)}">${D.cicli[id] ? `Ciclo intensivo ${D.cicli[id].n}+${D.cicli[id].m}` : 'Ciclo intensivo'}</button>`}
     <button class="btn" data-act="go" data-h="#frag/${encodeURIComponent(id)}">Cronologia del frammento</button>
     <button class="btn" data-act="go" data-h="#form/${encodeURIComponent(f.brano)}/${encodeURIComponent(id)}">Modifica${eModificato(id) ? ' (già modificato)' : ''}</button>
     <button class="btn" data-act="closesheet">Chiudi</button>`);

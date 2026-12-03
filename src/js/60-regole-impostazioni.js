@@ -74,7 +74,7 @@ SCREENS.settings = () => {
       <p class="small muted" style="margin:0">Frammenti nel catalogo: ${C.frammenti.length} (${D.catalogo_importato.frammenti.length} importati, ${D.frammenti_utente.length} aggiunti a mano).</p>
     </section>
     <section class="card"><div class="label">Informazioni</div>
-      <button class="btn" style="margin-top:8px" data-act="news">Novità della versione 3</button>
+      <button class="btn" style="margin-top:8px" data-act="news">Novità della versione 4</button>
       <p class="small muted" style="margin:0">Summum Studium ${APP_VERSION} · catalogo: ${CATALOGO.brani.filter(b => b.completo).length} brani, ${CATALOGO.frammenti.length} frammenti. Le fonti sono in Sigle e regole, alla voce Famiglie.</p>
     </section>
     <section class="card"><div class="label">Zona pericolosa</div>
@@ -207,7 +207,7 @@ function newsSheet() {
   openSheet(`<h2>Novità della versione 4</h2>
     <p class="small muted" style="margin-top:-6px">Le novità più recenti in cima. Il metodo è cambiato più volte (3.0, 3.2, 3.3, 3.5, 3.6, 3.7); le regole di composizione dei circuiti restano quelle di prima. Tutti i dati sono stati mantenuti.</p>
     <ul class="news">
-      <li><b>4.3 · Per scadenza e cicli</b>: nella scelta dei passaggi «Per voto» diventa «Per scadenza»: prima i passaggi scaduti, dal ritardo più grande, poi quelli in pausa, dal più vicino. Nella pagina di un frammento «Ciclo» lo fa studiare per alcuni giorni (3 di partenza) e poi lo mette in pausa (6 di partenza): finché il ciclo è attivo è lui a decidere quando torna in «Da ripassare», non lo stato.</li>
+      <li><b>4.3 · Per scadenza e ciclo intensivo</b>: nella scelta dei passaggi «Per voto» diventa «Per scadenza»: prima i passaggi scaduti, dal ritardo più grande, poi quelli in pausa, dal più vicino. «Ciclo intensivo» (pagina del frammento o sua scheda) lo fa studiare per alcuni giorni (3 di partenza) e poi lo mette in pausa (6 di partenza); se salti un giorno si sposta tutto. Finché è attivo decide lui quando torna in «Da ripassare», non lo stato. «Togli dal ciclo intensivo» lo riporta alla pausa dello stato.</li>
       <li><b>4.2.1 · Sufficiente, rinvii, partiture</b>: Inciampa si chiama Sufficiente e torna dopo 2 giorni, anche quando viene da una prova. Un passaggio da ripassare si può rinviare di quanti giorni vuoi: «Rinvia…» in «Da ripassare oggi» o «Rinvia» nella pagina del frammento; un voto nuovo chiude il rinvio. Nella scelta dei passaggi la freccetta della partitura apre sempre il ritaglio sotto la sua riga.</li>
       <li><b>4.2 · Cinque stati al posto del voto in decimi</b>: al test scegli Pronto, Quasi, Pulito lento, Sufficiente o Non regge. Il voto non cala più: ogni stato ha una pausa prima del ritest (Pronto 21 giorni, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1). «Da ripassare» elenca i passaggi con la pausa finita, dal ritardo più grande. I voti in decimi già dati valgono lo stato della loro fascia (9,5-10 Pronto, 8-9 Quasi, 7-7,5 Pulito lento, 4,5-6,5 Sufficiente, sotto Non regge) e restano nello storico col numero.</li>
       <li><b>4.2 · Voto alla cieca</b>: mentre scegli lo stato non vedi il voto precedente; compare dopo, nel messaggio di conferma.</li>

@@ -41,15 +41,15 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
 
   /* ciclo dalla pagina del frammento, su un frammento mai votato */
   await p.evaluate(E => { location.hash = '#frag/' + E; }, E); await w(700);
-  ok((await txt('[data-act="ciclo"]')) === 'Ciclo', 'pagina del frammento: tasto Ciclo');
+  ok((await txt('[data-act="ciclo"]')) === 'Ciclo intensivo', 'pagina del frammento: tasto Ciclo intensivo');
   await p.click('[data-act="ciclo"]'); await w();
   ok(await p.inputValue('#cyn') === '3' && await p.inputValue('#cym') === '6' && (await txt('#cyok')) === 'Attiva' && !(await p.locator('#cyno').count()), 'foglio: 3 giorni di studio e 6 di pausa di partenza');
   await shot('v43-ciclo-foglio');
   await p.click('#cyok'); await w(600);
   const c1 = await p.evaluate(E => ({ c: D.cicli[E], s: D.storia_frammenti.pop(), x: scadenza(E), t: votoTesto(E), due: daRipassare().map(f => f.id) }), E);
   ok(c1.c && c1.c.n === 3 && c1.c.m === 6 && c1.c.dal === await p.evaluate(() => todayStr()) && c1.s.tipo === 'ciclo_attivato', 'ciclo salvato con data di inizio e nella storia dei frammenti');
-  ok(c1.x.rit === 0 && c1.t === 'ciclo 3+6 · giorno 1 di 3' && c1.due.includes(E), 'senza voto: da ripassare oggi, giorno 1 di 3');
-  ok((await txt('[data-act="ciclo"]')) === 'Ciclo 3+6' && (await txt('main')).includes('ciclo 3+6 · giorno 1 di 3'), 'la pagina mostra il ciclo');
+  ok(c1.x.rit === 0 && c1.t === 'ciclo intensivo 3+6 · giorno 1 di 3' && c1.due.includes(E), 'senza voto: da ripassare oggi, giorno 1 di 3');
+  ok((await txt('[data-act="ciclo"]')) === 'Ciclo intensivo 3+6' && (await txt('main')).includes('ciclo intensivo 3+6 · giorno 1 di 3'), 'la pagina mostra il ciclo');
   await shot('v43-ciclo-pagina');
 
   /* regola dei giorni: sessioni finte con E nel registro */
@@ -60,24 +60,26 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
     save(); const x = scadenza(fid); return { rit: x.rit, t: votoTesto(fid), due: daRipassare().some(f => f.id === fid) };
   }, [fid, giorni, dal]);
   let r = await conGiorni(E, [0], 0);
-  ok(r.rit === -1 && r.t === 'ciclo 3+6 · giorno 1 di 3 fatto' && !r.due, 'studiato oggi: fatto, torna domani');
+  ok(r.rit === -1 && r.t === 'ciclo intensivo 3+6 · giorno 1 di 3 fatto' && !r.due, 'studiato oggi: fatto, torna domani');
   r = await conGiorni(E, [1], 1);
-  ok(r.rit === 0 && r.t === 'ciclo 3+6 · giorno 2 di 3' && r.due, 'studiato ieri: oggi il giorno 2');
+  ok(r.rit === 0 && r.t === 'ciclo intensivo 3+6 · giorno 2 di 3' && r.due, 'studiato ieri: oggi il giorno 2');
   r = await conGiorni(E, [3], 3);
   ok(r.rit === 2 && r.due, 'due giorni saltati a metà blocco: in ritardo di 2, il conto non si azzera');
   r = await conGiorni(E, [2, 1, 0], 2);
-  ok(r.rit === -7 && r.t === 'ciclo 3+6 · pausa, torna fra 7 giorni' && !r.due, 'tre giorni di studio: 6 giorni interi di pausa, torna fra 7');
+  ok(r.rit === -7 && r.t === 'ciclo intensivo 3+6 · pausa, torna fra 7 giorni' && !r.due, 'tre giorni di studio: 6 giorni interi di pausa, torna fra 7');
   r = await conGiorni(E, [9, 8, 7], 10);
-  ok(r.rit === 0 && r.t === 'ciclo 3+6 · pausa finita' && r.due, 'pausa finita: torna da ripassare');
+  ok(r.rit === 0 && r.t === 'ciclo intensivo 3+6 · pausa finita' && r.due, 'pausa finita: torna da ripassare');
   r = await conGiorni(E, [5, 4, 3, 1], 6);
   ok(r.rit === -4 && !r.due, 'un giorno di studio durante la pausa non la cambia');
   r = await conGiorni(E, [12, 11, 4], 13);
-  ok(r.rit === 3 && r.t.includes('giorno 2 di 3'), 'a metà blocco, 6 giorni senza studio ricominciano il blocco');
+  ok(r.rit === -3 && r.t.includes('pausa, torna fra 3 giorni'), 'giorni saltati a metà blocco traslano tutto: il terzo giorno chiude il blocco anche dopo 6 giorni fermo');
+  r = await conGiorni(E, [12, 11], 13);
+  ok(r.rit === 10 && r.t.includes('giorno 3 di 3') && r.due, 'fermo da 11 giorni a metà blocco: tocca il giorno 3');
 
   /* con i cinque stati: il ciclo decide */
   ok(await p.evaluate(B => { setCiclo(B, 3, 6); const t = todayStr(); D.sessioni.push({ id: 'oggiB', tipo: 'circuito', modo: 'scritti', data: t, inizio: t + 'T11:00:00', circuiti: [], log: [{ circuito: 1, andata: 1, etichetta: 'A1', frammento: B, brano: 'op111', secondi: 100, rep_completate: 4 }] }); save();
-    return infoVoto(B).rit === 2 && !daRipassare().some(f => f.id === B) && votoTesto(B) === 'Sufficiente · ciclo 3+6 · giorno 1 di 3 fatto'; }, B), 'stato scaduto ma studiato oggi nel ciclo: non è da ripassare; il voto resta visibile');
-  ok(await p.evaluate(Cp => { setCiclo(Cp, 3, 6); return !daRipassare().some(f => f.id === Cp) && votoTesto(Cp) === 'Pronto · ciclo 3+6 · giorno 1 di 3 fatto' && (D.sessioni = D.sessioni.filter(s => s.id !== 's3'), setVotoStato(Cp, 'pronto', 'mano', { cieco: false }), daRipassare().some(f => f.id === Cp)); }, Cp), 'Pronto (pausa 21) col ciclo: lo studio di oggi conta come giorno 1; con il solo voto a mano, è da studiare');
+    return infoVoto(B).rit === 2 && !daRipassare().some(f => f.id === B) && votoTesto(B) === 'Sufficiente · ciclo intensivo 3+6 · giorno 1 di 3 fatto'; }, B), 'stato scaduto ma studiato oggi nel ciclo: non è da ripassare; il voto resta visibile');
+  ok(await p.evaluate(Cp => { setCiclo(Cp, 3, 6); return !daRipassare().some(f => f.id === Cp) && votoTesto(Cp) === 'Pronto · ciclo intensivo 3+6 · giorno 1 di 3 fatto' && (D.sessioni = D.sessioni.filter(s => s.id !== 's3'), setVotoStato(Cp, 'pronto', 'mano', { cieco: false }), daRipassare().some(f => f.id === Cp)); }, Cp), 'Pronto (pausa 21) col ciclo: lo studio di oggi conta come giorno 1; con il solo voto a mano, è da studiare');
   ok(await p.evaluate(Cp => { setCiclo(Cp, null); return !D.cicli[Cp] && !daRipassare().some(f => f.id === Cp) && infoVoto(Cp).rit === -21 && D.storia_frammenti.pop().tipo === 'ciclo_tolto'; }, Cp), 'tolto il ciclo torna la pausa dello stato');
   ok(await p.evaluate(Dl => { setCiclo(Dl, 3, 6); rinvia([Dl], 3); const x = scadenza(Dl); const a = x.rit === -3 && !!x.rinvio && votoTesto(Dl).endsWith('rinviato, torna fra 3 giorni'); setVotoStato(Dl, 'quasi', 'mano', { cieco: false }); return a && scadenza(Dl).rit === 0; }, Dl), 'un rinvio sposta anche il ciclo; un voto nuovo lo chiude');
   ok(await p.evaluate(() => { const { rec } = famiglieRecenti(); return [...RIP.values()].filter(x => x.ciclo).every(x => !x.rec); }), 'i frammenti in ciclo non finiscono in fondo per la famiglia');
@@ -91,15 +93,26 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.click('[data-act="ciclo"]'); await w(); await p.fill('#cym', '0'); await p.click('#cyok'); await w(300);
   ok(await p.locator('.sheet.on #cyok').count() === 1 && await p.evaluate(E => D.cicli[E].m === 5, E), 'pausa 0 rifiutata');
   await p.click('#cyno'); await w(600);
-  ok(await p.evaluate(E => !D.cicli[E], E) && (await txt('[data-act="ciclo"]')) === 'Ciclo', 'ciclo tolto dal foglio');
+  ok(await p.evaluate(E => !D.cicli[E], E) && (await txt('[data-act="ciclo"]')) === 'Ciclo intensivo' && (await txt('#cyno').catch(() => '')) === '', 'tolto dal ciclo intensivo dal foglio');
   await p.evaluate(() => { location.hash = '#frag/op111-32-33'; }); await w(600);
   await p.click('[data-act="ciclo"]'); await w();
   ok(await p.inputValue('#cyn') === '4' && await p.inputValue('#cym') === '5', 'un nuovo ciclo parte dagli ultimi numeri usati');
   await p.click('.sheet.on [data-act="closesheet"]'); await w();
 
-  /* scelta dei passaggi: etichetta «ciclo»; backup; rinomine del catalogo */
+  /* dalla scheda del frammento nella scelta dei passaggi: attivare e togliere */
+  await p.evaluate(() => { location.hash = '#select'; }); await w(700);
+  await p.evaluate(Dl => openPreview(Dl), Dl); await w();
+  ok((await txt('.sheet.on [data-act="ciclo"]')) === 'Ciclo intensivo 3+6', 'scheda del frammento: tasto del ciclo intensivo');
+  await p.click('.sheet.on [data-act="ciclo"]'); await w();
+  await p.click('#cyno'); await w(600);
+  ok(await p.evaluate(Dl => !D.cicli[Dl], Dl), 'tolto dal ciclo intensivo dalla scheda');
+  await p.evaluate(Dl => setCiclo(Dl, 3, 6), Dl);
+  /* tasto delle novità */
+  await p.evaluate(() => { location.hash = '#settings'; }); await w(600);
+  ok(await p.evaluate(() => { const b = document.querySelector('[data-act="news"]'); return !b || b.textContent === 'Novità della versione 4'; }), 'tasto: Novità della versione 4');
+  /* scelta dei passaggi: etichetta «intensivo»; backup; rinomine del catalogo */
   await p.evaluate(B => { location.hash = '#select'; }, B); await w(700);
-  ok(await p.locator(`.frow:has([data-score="sel:${B}"]) .tag:text("ciclo")`).count() >= 1 || await p.evaluate(B => [...document.querySelectorAll('.frow')].some(r => r.innerHTML.includes(B) && r.querySelector('.tag') && [...r.querySelectorAll('.tag')].some(t => t.textContent === 'ciclo')), B), 'etichetta «ciclo» sulle righe');
+  ok(await p.locator(`.frow:has([data-score="sel:${B}"]) .tag:text("intensivo")`).count() >= 1 || await p.evaluate(B => [...document.querySelectorAll('.frow')].some(r => r.innerHTML.includes(B) && r.querySelector('.tag') && [...r.querySelectorAll('.tag')].some(t => t.textContent === 'intensivo')), B), 'etichetta «intensivo» sulle righe');
   await shot('v43-scelta');
   ok(await p.evaluate(B => !!datiBackup().cicli[B], B), 'i cicli sono nel backup');
   ok(await p.evaluate(() => { const R = CATALOGO.rinomina_frammenti || {}, o = Object.keys(R)[0]; if (!o) return true; const x = normalize({ cicli: { [o]: { n: 3, m: 6, dal: '2026-11-01' } } }); return !!x.cicli[R[o]] && !x.cicli[o]; }), 'cicli passano ai frammenti rinominati del catalogo');

@@ -1543,7 +1543,7 @@ function fragMeta(f) {
 function fragRow(f, sel, conBrano, key) {
   const k = key || 'sel:';
   return `<div class="frow"${votoStyle(f.id, VMAP)}><label class="chk"><input type="checkbox" data-sel="${esc(f.id)}" ${sel.has(f.id) ? 'checked' : ''} aria-label="Seleziona ${esc(f.battute)}"></label>
-  <button class="fbody" data-act="preview" data-id="${esc(f.id)}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}${f.trillo_3_5 ? '<span class="tag">trillo 3-5</span>' : ''}${C.userIds.has(f.id) ? '<span class="tag">aggiunto</span>' : ''}${D.cicli[f.id] ? '<span class="tag">ciclo</span>' : ''}${conBrano ? `<span class="fmeta">${esc(branoBreve(f.brano))}</span>` : ''}${fragMeta(f)}</button>${votoChip(f.id, VMAP)}${scoreBtn(f, k)}</div>${scoreBox(f, k)}`;
+  <button class="fbody" data-act="preview" data-id="${esc(f.id)}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}${f.trillo_3_5 ? '<span class="tag">trillo 3-5</span>' : ''}${C.userIds.has(f.id) ? '<span class="tag">aggiunto</span>' : ''}${D.cicli[f.id] ? '<span class="tag">intensivo</span>' : ''}${conBrano ? `<span class="fmeta">${esc(branoBreve(f.brano))}</span>` : ''}${fragMeta(f)}</button>${votoChip(f.id, VMAP)}${scoreBtn(f, k)}</div>${scoreBox(f, k)}`;
 }
 /* 3.5: i frammenti in ordine di battuta, dall'inizio alla fine del brano (per estratto, se il brano ne ha più d'uno);
    la famiglia resta nella scheda del frammento e in Sigle e regole (3.7.1: niente più priorità). */
@@ -1618,6 +1618,7 @@ function openPreview(id) {
   const on = D.bozza.selezionati.includes(id);
   openSheet(previewHtml(f) + `
     <button class="btn ${on ? '' : 'primary'}" data-act="presel" data-id="${esc(id)}">${on ? 'Togli dalla selezione' : 'Seleziona'}</button>
+    ${eNuovo(id) ? '' : `<button class="btn" data-act="ciclo" data-id="${esc(id)}">${D.cicli[id] ? `Ciclo intensivo ${D.cicli[id].n}+${D.cicli[id].m}` : 'Ciclo intensivo'}</button>`}
     <button class="btn" data-act="go" data-h="#frag/${encodeURIComponent(id)}">Cronologia del frammento</button>
     <button class="btn" data-act="go" data-h="#form/${encodeURIComponent(f.brano)}/${encodeURIComponent(id)}">Modifica${eModificato(id) ? ' (già modificato)' : ''}</button>
     <button class="btn" data-act="closesheet">Chiudi</button>`);
@@ -2239,8 +2240,8 @@ const giorniAllaSoglia = u => daRivedere(u) ? 0 : -ritardo(u);
 /* 4.3: ciclo di studio per frammento. Studi il passaggio n giorni (giorni di studio contati dalle sessioni, anche non
    di fila), poi pausa di m giorni interi senza studiarlo; poi un nuovo blocco. Finché il ciclo è attivo decide lui
    quando il frammento è da ripassare: la pausa dello stato non conta (il voto resta e si vede). Un rinvio sposta
-   anche il ciclo; un giorno di studio durante la pausa non la cambia; un vuoto più lungo della pausa a metà blocco
-   ricomincia il blocco. D.cicli[fid] = { n, m, dal, ora, app }. */
+   anche il ciclo; un giorno di studio durante la pausa non la cambia; un giorno saltato trasla tutto (il blocco
+   riprende il giorno in cui torni a studiarlo, la pausa parte dall'ultimo giorno del blocco). Nome nell'app: «Ciclo intensivo». D.cicli[fid] = { n, m, dal, ora, app }. */
 const CICLO_DEF = { n: 3, m: 6 };
 const cicloDef = () => Object.assign({}, CICLO_DEF, D.impostazioni.ciclo_default || {});
 /* Giorni di studio per frammento (sessioni chiuse e aperta, slot in corso compreso), in ordine. */
@@ -2254,8 +2255,7 @@ function statoCiclo(fid, G) {
   const t = todayStr(), giorni = ((G || giorniStudio()).get(fid) || []).filter(d => d >= c.dal && d <= t);
   let k = 0, ultimo = null, fine = null;
   giorni.forEach(d => {
-    if (k >= c.n) { if (giorniTra(fine, d) <= c.m) return; k = 0; }
-    else if (ultimo && giorniTra(ultimo, d) > c.m) k = 0;   // m giorni senza studio a metà blocco valgono una pausa
+    if (k >= c.n) { if (giorniTra(fine, d) <= c.m) return; k = 0; }   // 4.3: un giorno saltato a metà blocco trasla tutto, non azzera
     k++; ultimo = d; if (k >= c.n) fine = d;
   });
   if (k >= c.n) { const torna = dayAdd(fine, c.m + 1); return { c, k, fase: 'pausa', torna, oggi: ultimo === t, rit: giorniTra(torna, t) }; }
@@ -2270,10 +2270,10 @@ function scadenza(fid, M, G) {
   return { rit: Math.min(z.rit, ritR), i, rinvio: r && ritR < z.rit ? r : null, z };
 }
 function cicloTesto(x) {
-  const z = x.z, c = z.c;
-  if (x.rinvio) return `ciclo ${c.n}+${c.m} · rinviato, torna fra ${fmtGiorni(-x.rit)}`;
-  if (z.fase === 'pausa') return x.rit < 0 ? `ciclo ${c.n}+${c.m} · pausa, torna fra ${fmtGiorni(-x.rit)}` : `ciclo ${c.n}+${c.m} · pausa finita${x.rit ? `, ${fmtGiorni(x.rit)} di ritardo` : ''}`;
-  return `ciclo ${c.n}+${c.m} · giorno ${z.oggi ? z.k : z.k + 1} di ${c.n}${z.oggi ? ' fatto' : ''}`;
+  const z = x.z, c = z.c, cc = `ciclo intensivo ${c.n}+${c.m}`;
+  if (x.rinvio) return `${cc} · rinviato, torna fra ${fmtGiorni(-x.rit)}`;
+  if (z.fase === 'pausa') return x.rit < 0 ? `${cc} · pausa, torna fra ${fmtGiorni(-x.rit)}` : `${cc} · pausa finita${x.rit ? `, ${fmtGiorni(x.rit)} di ritardo` : ''}`;
+  return `${cc} · giorno ${z.oggi ? z.k : z.k + 1} di ${c.n}${z.oggi ? ' fatto' : ''}`;
 }
 function setCiclo(fid, n, m) {
   const prima = D.cicli[fid];
@@ -2287,18 +2287,18 @@ function setCiclo(fid, n, m) {
 }
 function cicloSheet(fid) {
   const f = fr(fid), c = D.cicli[fid], d = c || cicloDef();
-  openSheet(`<h2>Ciclo · bb. ${esc(f ? f.battute : fid)}</h2>
+  openSheet(`<h2>Ciclo intensivo · bb. ${esc(f ? f.battute : fid)}</h2>
     <p class="small muted" style="margin:-6px 0 4px">${c ? esc(cicloTesto(scadenza(fid))) : 'Giorni di studio, poi pausa. La pausa dello stato non conta.'}</p>
     <div class="row"><div class="field"><label for="cyn">Giorni di studio</label><input type="number" id="cyn" inputmode="numeric" min="1" max="14" value="${d.n}"></div>
     <div class="field"><label for="cym">Giorni di pausa</label><input type="number" id="cym" inputmode="numeric" min="1" max="60" value="${d.m}"></div></div>
     <button class="btn primary xl" id="cyok">${c ? 'Salva' : 'Attiva'}</button>
-    ${c ? '<button class="btn" id="cyno">Togli il ciclo</button>' : ''}<button class="btn" data-act="closesheet">Annulla</button>`, sh => {
+    ${c ? '<button class="btn" id="cyno">Togli dal ciclo intensivo</button>' : ''}<button class="btn" data-act="closesheet">Annulla</button>`, sh => {
     $('#cyok', sh).addEventListener('click', () => {
       const n = Math.round(Number($('#cyn', sh).value)), m = Math.round(Number($('#cym', sh).value));
       if (!(n >= 1 && n <= 14 && m >= 1 && m <= 60)) { toast('Studio 1-14 giorni, pausa 1-60'); return; }
-      setCiclo(fid, n, m); closeSheet(); toast(`Ciclo ${n}+${m}`); render();
+      setCiclo(fid, n, m); closeSheet(); toast(`Ciclo intensivo ${n}+${m}`); render();
     });
-    const no = $('#cyno', sh); if (no) no.addEventListener('click', () => { setCiclo(fid, null); closeSheet(); toast('Ciclo tolto'); render(); });
+    const no = $('#cyno', sh); if (no) no.addEventListener('click', () => { setCiclo(fid, null); closeSheet(); toast('Tolto dal ciclo intensivo'); render(); });
   });
 }
 function quandoTesto(i) {
@@ -3304,7 +3304,7 @@ SCREENS.frag = fid => {
     <section class="card"><div class="row stat3"><div><div class="label">Minuti totali</div><div class="statv">${fmtMinRound(tot)}</div></div>
       <div><div class="label">Voto</div><div class="statv">${iv ? esc(iv.s.breve || iv.s.nome) : '—'}</div></div>
       <div><div class="label">Ultimi bpm</div><div class="statv">${points.length ? points[points.length - 1].v : '—'}</div></div></div>
-      ${f ? `<div class="optrow" style="border-top:1px solid var(--line);margin-top:10px;padding-bottom:0"><span><b>${nuovo ? 'Frammento nuovo: niente voto' : sc ? esc(votoTesto(fid)) : 'Ancora nessun voto'}</b>${(sub => sub ? `<br><span class="small muted">${sub}</span>` : '')(nuovo ? (e => e && e.esito === 'non_regge' ? 'non reggeva · ' + fmtDayMonth(e.data) : D.da_testare.some(x => x.frammento === fid) ? 'in «Nuovi da testare»' : 'il voto parte quando passa ai consolidati')(ultimoEsito(fid)) : iv ? (isResistenza(f) ? 'frammento di resistenza' : '') : 'arriva con il test della prima Rep 1 del giorno')}</span>${nuovo ? `<button class="btn primary inline" style="margin:0" data-act="consolida" data-id="${esc(fid)}">Passa ai consolidati</button>` : `<span class="obtns"><button class="btn inline" style="margin:0" data-act="votomano" data-id="${esc(fid)}">Voto a mano</button>${sc ? `<button class="btn inline" style="margin:0" data-act="rinvia" data-id="${esc(fid)}">${sc.rinvio ? 'Rinvio' : 'Rinvia'}</button>` : ''}<button class="btn inline" style="margin:0" data-act="ciclo" data-id="${esc(fid)}">${D.cicli[fid] ? `Ciclo ${D.cicli[fid].n}+${D.cicli[fid].m}` : 'Ciclo'}</button></span>`}</div>` : ''}</section>
+      ${f ? `<div class="optrow" style="border-top:1px solid var(--line);margin-top:10px;padding-bottom:0"><span><b>${nuovo ? 'Frammento nuovo: niente voto' : sc ? esc(votoTesto(fid)) : 'Ancora nessun voto'}</b>${(sub => sub ? `<br><span class="small muted">${sub}</span>` : '')(nuovo ? (e => e && e.esito === 'non_regge' ? 'non reggeva · ' + fmtDayMonth(e.data) : D.da_testare.some(x => x.frammento === fid) ? 'in «Nuovi da testare»' : 'il voto parte quando passa ai consolidati')(ultimoEsito(fid)) : iv ? (isResistenza(f) ? 'frammento di resistenza' : '') : 'arriva con il test della prima Rep 1 del giorno')}</span>${nuovo ? `<button class="btn primary inline" style="margin:0" data-act="consolida" data-id="${esc(fid)}">Passa ai consolidati</button>` : `<span class="obtns"><button class="btn inline" style="margin:0" data-act="votomano" data-id="${esc(fid)}">Voto a mano</button>${sc ? `<button class="btn inline" style="margin:0" data-act="rinvia" data-id="${esc(fid)}">${sc.rinvio ? 'Rinvio' : 'Rinvia'}</button>` : ''}<button class="btn inline" style="margin:0" data-act="ciclo" data-id="${esc(fid)}">${D.cicli[fid] ? `Ciclo intensivo ${D.cicli[fid].n}+${D.cicli[fid].m}` : 'Ciclo intensivo'}</button></span>`}</div>` : ''}</section>
     ${f ? statoRiga(fid, true) : ''}
     ${fermo ? `<div class="hint">${fmtText(AVV.due_settimane || CATALOGO.regole_slot.verifica_2_settimane)}</div>` : ''}
     ${votoCard + tempoCard}
@@ -3394,7 +3394,7 @@ SCREENS.settings = () => {
       <p class="small muted" style="margin:0">Frammenti nel catalogo: ${C.frammenti.length} (${D.catalogo_importato.frammenti.length} importati, ${D.frammenti_utente.length} aggiunti a mano).</p>
     </section>
     <section class="card"><div class="label">Informazioni</div>
-      <button class="btn" style="margin-top:8px" data-act="news">Novità della versione 3</button>
+      <button class="btn" style="margin-top:8px" data-act="news">Novità della versione 4</button>
       <p class="small muted" style="margin:0">Summum Studium ${APP_VERSION} · catalogo: ${CATALOGO.brani.filter(b => b.completo).length} brani, ${CATALOGO.frammenti.length} frammenti. Le fonti sono in Sigle e regole, alla voce Famiglie.</p>
     </section>
     <section class="card"><div class="label">Zona pericolosa</div>
@@ -3527,7 +3527,7 @@ function newsSheet() {
   openSheet(`<h2>Novità della versione 4</h2>
     <p class="small muted" style="margin-top:-6px">Le novità più recenti in cima. Il metodo è cambiato più volte (3.0, 3.2, 3.3, 3.5, 3.6, 3.7); le regole di composizione dei circuiti restano quelle di prima. Tutti i dati sono stati mantenuti.</p>
     <ul class="news">
-      <li><b>4.3 · Per scadenza e cicli</b>: nella scelta dei passaggi «Per voto» diventa «Per scadenza»: prima i passaggi scaduti, dal ritardo più grande, poi quelli in pausa, dal più vicino. Nella pagina di un frammento «Ciclo» lo fa studiare per alcuni giorni (3 di partenza) e poi lo mette in pausa (6 di partenza): finché il ciclo è attivo è lui a decidere quando torna in «Da ripassare», non lo stato.</li>
+      <li><b>4.3 · Per scadenza e ciclo intensivo</b>: nella scelta dei passaggi «Per voto» diventa «Per scadenza»: prima i passaggi scaduti, dal ritardo più grande, poi quelli in pausa, dal più vicino. «Ciclo intensivo» (pagina del frammento o sua scheda) lo fa studiare per alcuni giorni (3 di partenza) e poi lo mette in pausa (6 di partenza); se salti un giorno si sposta tutto. Finché è attivo decide lui quando torna in «Da ripassare», non lo stato. «Togli dal ciclo intensivo» lo riporta alla pausa dello stato.</li>
       <li><b>4.2.1 · Sufficiente, rinvii, partiture</b>: Inciampa si chiama Sufficiente e torna dopo 2 giorni, anche quando viene da una prova. Un passaggio da ripassare si può rinviare di quanti giorni vuoi: «Rinvia…» in «Da ripassare oggi» o «Rinvia» nella pagina del frammento; un voto nuovo chiude il rinvio. Nella scelta dei passaggi la freccetta della partitura apre sempre il ritaglio sotto la sua riga.</li>
       <li><b>4.2 · Cinque stati al posto del voto in decimi</b>: al test scegli Pronto, Quasi, Pulito lento, Sufficiente o Non regge. Il voto non cala più: ogni stato ha una pausa prima del ritest (Pronto 21 giorni, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1). «Da ripassare» elenca i passaggi con la pausa finita, dal ritardo più grande. I voti in decimi già dati valgono lo stato della loro fascia (9,5-10 Pronto, 8-9 Quasi, 7-7,5 Pulito lento, 4,5-6,5 Sufficiente, sotto Non regge) e restano nello storico col numero.</li>
       <li><b>4.2 · Voto alla cieca</b>: mentre scegli lo stato non vedi il voto precedente; compare dopo, nel messaggio di conferma.</li>

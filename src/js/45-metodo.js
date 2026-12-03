@@ -132,8 +132,8 @@ const giorniAllaSoglia = u => daRivedere(u) ? 0 : -ritardo(u);
 /* 4.3: ciclo di studio per frammento. Studi il passaggio n giorni (giorni di studio contati dalle sessioni, anche non
    di fila), poi pausa di m giorni interi senza studiarlo; poi un nuovo blocco. Finché il ciclo è attivo decide lui
    quando il frammento è da ripassare: la pausa dello stato non conta (il voto resta e si vede). Un rinvio sposta
-   anche il ciclo; un giorno di studio durante la pausa non la cambia; un vuoto più lungo della pausa a metà blocco
-   ricomincia il blocco. D.cicli[fid] = { n, m, dal, ora, app }. */
+   anche il ciclo; un giorno di studio durante la pausa non la cambia; un giorno saltato trasla tutto (il blocco
+   riprende il giorno in cui torni a studiarlo, la pausa parte dall'ultimo giorno del blocco). Nome nell'app: «Ciclo intensivo». D.cicli[fid] = { n, m, dal, ora, app }. */
 const CICLO_DEF = { n: 3, m: 6 };
 const cicloDef = () => Object.assign({}, CICLO_DEF, D.impostazioni.ciclo_default || {});
 /* Giorni di studio per frammento (sessioni chiuse e aperta, slot in corso compreso), in ordine. */
@@ -147,8 +147,7 @@ function statoCiclo(fid, G) {
   const t = todayStr(), giorni = ((G || giorniStudio()).get(fid) || []).filter(d => d >= c.dal && d <= t);
   let k = 0, ultimo = null, fine = null;
   giorni.forEach(d => {
-    if (k >= c.n) { if (giorniTra(fine, d) <= c.m) return; k = 0; }
-    else if (ultimo && giorniTra(ultimo, d) > c.m) k = 0;   // m giorni senza studio a metà blocco valgono una pausa
+    if (k >= c.n) { if (giorniTra(fine, d) <= c.m) return; k = 0; }   // 4.3: un giorno saltato a metà blocco trasla tutto, non azzera
     k++; ultimo = d; if (k >= c.n) fine = d;
   });
   if (k >= c.n) { const torna = dayAdd(fine, c.m + 1); return { c, k, fase: 'pausa', torna, oggi: ultimo === t, rit: giorniTra(torna, t) }; }
@@ -163,10 +162,10 @@ function scadenza(fid, M, G) {
   return { rit: Math.min(z.rit, ritR), i, rinvio: r && ritR < z.rit ? r : null, z };
 }
 function cicloTesto(x) {
-  const z = x.z, c = z.c;
-  if (x.rinvio) return `ciclo ${c.n}+${c.m} · rinviato, torna fra ${fmtGiorni(-x.rit)}`;
-  if (z.fase === 'pausa') return x.rit < 0 ? `ciclo ${c.n}+${c.m} · pausa, torna fra ${fmtGiorni(-x.rit)}` : `ciclo ${c.n}+${c.m} · pausa finita${x.rit ? `, ${fmtGiorni(x.rit)} di ritardo` : ''}`;
-  return `ciclo ${c.n}+${c.m} · giorno ${z.oggi ? z.k : z.k + 1} di ${c.n}${z.oggi ? ' fatto' : ''}`;
+  const z = x.z, c = z.c, cc = `ciclo intensivo ${c.n}+${c.m}`;
+  if (x.rinvio) return `${cc} · rinviato, torna fra ${fmtGiorni(-x.rit)}`;
+  if (z.fase === 'pausa') return x.rit < 0 ? `${cc} · pausa, torna fra ${fmtGiorni(-x.rit)}` : `${cc} · pausa finita${x.rit ? `, ${fmtGiorni(x.rit)} di ritardo` : ''}`;
+  return `${cc} · giorno ${z.oggi ? z.k : z.k + 1} di ${c.n}${z.oggi ? ' fatto' : ''}`;
 }
 function setCiclo(fid, n, m) {
   const prima = D.cicli[fid];
@@ -180,18 +179,18 @@ function setCiclo(fid, n, m) {
 }
 function cicloSheet(fid) {
   const f = fr(fid), c = D.cicli[fid], d = c || cicloDef();
-  openSheet(`<h2>Ciclo · bb. ${esc(f ? f.battute : fid)}</h2>
+  openSheet(`<h2>Ciclo intensivo · bb. ${esc(f ? f.battute : fid)}</h2>
     <p class="small muted" style="margin:-6px 0 4px">${c ? esc(cicloTesto(scadenza(fid))) : 'Giorni di studio, poi pausa. La pausa dello stato non conta.'}</p>
     <div class="row"><div class="field"><label for="cyn">Giorni di studio</label><input type="number" id="cyn" inputmode="numeric" min="1" max="14" value="${d.n}"></div>
     <div class="field"><label for="cym">Giorni di pausa</label><input type="number" id="cym" inputmode="numeric" min="1" max="60" value="${d.m}"></div></div>
     <button class="btn primary xl" id="cyok">${c ? 'Salva' : 'Attiva'}</button>
-    ${c ? '<button class="btn" id="cyno">Togli il ciclo</button>' : ''}<button class="btn" data-act="closesheet">Annulla</button>`, sh => {
+    ${c ? '<button class="btn" id="cyno">Togli dal ciclo intensivo</button>' : ''}<button class="btn" data-act="closesheet">Annulla</button>`, sh => {
     $('#cyok', sh).addEventListener('click', () => {
       const n = Math.round(Number($('#cyn', sh).value)), m = Math.round(Number($('#cym', sh).value));
       if (!(n >= 1 && n <= 14 && m >= 1 && m <= 60)) { toast('Studio 1-14 giorni, pausa 1-60'); return; }
-      setCiclo(fid, n, m); closeSheet(); toast(`Ciclo ${n}+${m}`); render();
+      setCiclo(fid, n, m); closeSheet(); toast(`Ciclo intensivo ${n}+${m}`); render();
     });
-    const no = $('#cyno', sh); if (no) no.addEventListener('click', () => { setCiclo(fid, null); closeSheet(); toast('Ciclo tolto'); render(); });
+    const no = $('#cyno', sh); if (no) no.addEventListener('click', () => { setCiclo(fid, null); closeSheet(); toast('Tolto dal ciclo intensivo'); render(); });
   });
 }
 function quandoTesto(i) {
