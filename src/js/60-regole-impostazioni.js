@@ -22,17 +22,6 @@ SCREENS.rules = anchor => {
       <div class="sigcard"><div class="label">Struttura</div><p style="margin:4px 0 0">${fmtText(RC.struttura)}</p></div>
       <div class="sigcard"><div class="label">Composizione</div><ol class="fable">${(RC.fable_composizione || []).map(x => `<li>${fmtText(x)}</li>`).join('')}</ol></div>
       <div class="sigcard"><p class="muted small" style="margin:0">${esc(RC.nota)}</p></div></div></details>
-    <details class="acc"><summary><span class="grow">Famiglie</span></summary><div class="accbody">
-      <p class="small muted" style="margin:0 0 10px">Ogni brano ha le sue famiglie.</p>
-      ${C.braniVis.filter(x => C.frammenti.some(f => f.brano === x.id)).map(x => {
-        const ids = new Set(C.frammenti.filter(f => f.brano === x.id).map(f => f.id));
-        const fams = C.famiglie.filter(g => (g.frammenti || []).some(id => ids.has(id)));
-        const def = x.definizioni || CATALOGO.definizioni || {};
-        return `<details class="sub2"><summary>${esc(x.nome)}</summary><div>
-        ${fams.length ? `<div class="sigcard"><div class="label">Famiglie</div><p style="margin:4px 0">${esc(def.famiglia || '')}</p>
-          ${fams.map(g => `<p style="margin:8px 0"><b>${esc(g.nome)}</b><br><span class="muted">${(g.frammenti || []).map(id => 'bb. ' + esc(frLabel(id))).join(' · ')}</span></p>`).join('')}</div>` : ''}
-        ${x.fonte ? `<p class="small muted" style="margin:8px 0 0">Fonte: ${esc(x.fonte)}</p>` : ''}</div></details>`;
-      }).join('')}</div></details>
   </main>` + tabs('rules');
   if (anchor === 'fable' || anchor === 'metodo') setTimeout(() => $('#' + anchor) && $('#' + anchor).scrollIntoView({ block: 'start' }), 30);
 };
@@ -207,6 +196,7 @@ function newsSheet() {
   openSheet(`<h2>Novità della versione 4</h2>
     <p class="small muted" style="margin-top:-6px">Le novità più recenti in cima. Il metodo è cambiato più volte (3.0, 3.2, 3.3, 3.5, 3.6, 3.7); le regole di composizione dei circuiti restano quelle di prima. Tutti i dati sono stati mantenuti.</p>
     <ul class="news">
+      <li><b>4.4 · Intensivo ovunque, elenco dei brani, meno cose</b>: il tasto «Intensivo» è anche nel circuito in corso, accanto al frammento, e in Storico › Brani, dove trovi tutti i brani con tutti i frammenti. «Per scadenza» mostra su ogni riga fra quanti giorni tocca. Famiglie e trillo 3-5 non compaiono più (restano nei dati) e non spostano più i frammenti in «Da ripassare».</li>
       <li><b>4.3 · Per scadenza e ciclo intensivo</b>: nella scelta dei passaggi «Per voto» diventa «Per scadenza»: prima i passaggi scaduti, dal ritardo più grande, poi quelli in pausa, dal più vicino. «Ciclo intensivo» (pagina del frammento o sua scheda) lo fa studiare per alcuni giorni (3 di partenza) e poi lo mette in pausa (6 di partenza); se salti un giorno si sposta tutto. Finché è attivo decide lui quando torna in «Da ripassare», non lo stato. «Togli dal ciclo intensivo» lo riporta alla pausa dello stato.</li>
       <li><b>4.2.1 · Sufficiente, rinvii, partiture</b>: Inciampa si chiama Sufficiente e torna dopo 2 giorni, anche quando viene da una prova. Un passaggio da ripassare si può rinviare di quanti giorni vuoi: «Rinvia…» in «Da ripassare oggi» o «Rinvia» nella pagina del frammento; un voto nuovo chiude il rinvio. Nella scelta dei passaggi la freccetta della partitura apre sempre il ritaglio sotto la sua riga.</li>
       <li><b>4.2 · Cinque stati al posto del voto in decimi</b>: al test scegli Pronto, Quasi, Pulito lento, Sufficiente o Non regge. Il voto non cala più: ogni stato ha una pausa prima del ritest (Pronto 21 giorni, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1). «Da ripassare» elenca i passaggi con la pausa finita, dal ritardo più grande. I voti in decimi già dati valgono lo stato della loro fascia (9,5-10 Pronto, 8-9 Quasi, 7-7,5 Pulito lento, 4,5-6,5 Sufficiente, sotto Non regge) e restano nello storico col numero.</li>

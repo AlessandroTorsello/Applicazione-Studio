@@ -177,6 +177,8 @@ function setCiclo(fid, n, m) {
   }
   save();
 }
+/* 4.4: ridisegna senza tornare in cima (elenco dei brani, circuito in corso). */
+function renderFermo() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 function cicloSheet(fid) {
   const f = fr(fid), c = D.cicli[fid], d = c || cicloDef();
   openSheet(`<h2>Ciclo intensivo · bb. ${esc(f ? f.battute : fid)}</h2>
@@ -188,9 +190,9 @@ function cicloSheet(fid) {
     $('#cyok', sh).addEventListener('click', () => {
       const n = Math.round(Number($('#cyn', sh).value)), m = Math.round(Number($('#cym', sh).value));
       if (!(n >= 1 && n <= 14 && m >= 1 && m <= 60)) { toast('Studio 1-14 giorni, pausa 1-60'); return; }
-      setCiclo(fid, n, m); closeSheet(); toast(`Ciclo intensivo ${n}+${m}`); render();
+      setCiclo(fid, n, m); closeSheet(); toast(`Ciclo intensivo ${n}+${m}`); renderFermo();
     });
-    const no = $('#cyno', sh); if (no) no.addEventListener('click', () => { setCiclo(fid, null); closeSheet(); toast('Tolto dal ciclo intensivo'); render(); });
+    const no = $('#cyno', sh); if (no) no.addEventListener('click', () => { setCiclo(fid, null); closeSheet(); toast('Tolto dal ciclo intensivo'); renderFermo(); });
   });
 }
 function quandoTesto(i) {
@@ -224,27 +226,18 @@ function votoPrima(fid) {
 }
 /* Da ripassare oggi: frammenti consolidati già votati con la pausa finita.
    Ordine (4.2): dal ritardo più grande, poi dallo stato più indietro, poi brano e battuta; in fondo quelli la cui
-   famiglia è stata studiata da poco. Fino alla 4.1 l'ordine era per voto calato, che equivale al ritardo in giorni. */
+   famiglia è stata studiata da poco (tolto nella 4.4: le famiglie non si usano più). Fino alla 4.1 l'ordine era per voto calato, che equivale al ritardo in giorni. */
 let RIP = new Map();
-function famiglieRecenti() {
-  const t = todayStr(), rec = new Set(), studiato = new Set();
-  [...D.sessioni, ...(D.sessione_aperta ? [D.sessione_aperta] : [])].forEach(s => { if (giorniTra(s.data, t) <= VOTO.pausa_famiglia) (s.log || []).forEach(l => { if (l.frammento) studiato.add(l.frammento); }); });
-  C.famiglie.forEach(g => (g.frammenti || []).forEach(id => { if (studiato.has(id)) rec.add(g.id); }));
-  C.frammenti.forEach(f => { if (f.famiglia && studiato.has(f.id)) rec.add(f.famiglia); });
-  return { rec, studiato };
-}
 function daRipassare() {
-  const M = mappaVoti(), G = giorniStudio(), { rec, studiato } = famiglieRecenti(), ord = new Map(C.brani.map((b, i) => [b.id, i]));
+  const M = mappaVoti(), G = giorniStudio(), ord = new Map(C.brani.map((b, i) => [b.id, i]));
   RIP = new Map();
-  const famDi = f => f.famiglia || (C.famiglie.find(g => (g.frammenti || []).includes(f.id)) || {}).id || null;
   C.frammenti.forEach(f => {
     if (C.hidden.has(f.brano) || eNuovo(f.id)) return;   // 3.7: i nuovi stanno in «Nuovi da testare»
     const x = scadenza(f.id, M, G); if (!x || x.rit < 0) return;   // 4.2.1: rit tiene conto dei rinvii; 4.3: e del ciclo
-    const fam = famDi(f), r = !x.z && !!(fam && rec.has(fam) && [...C.frammenti].some(g => g.id !== f.id && famDi(g) === fam && studiato.has(g.id)));   // 4.3: il ciclo non aspetta la famiglia
-    RIP.set(f.id, { liv: x.i ? x.i.liv : -1, rit: x.rit, s: x.i && x.i.s, rec: r, ciclo: !!x.z });
+    RIP.set(f.id, { liv: x.i ? x.i.liv : -1, rit: x.rit, s: x.i && x.i.s, rec: false, ciclo: !!x.z });   // 4.4: niente più pausa di famiglia (rec resta false)
   });
   const R = id => RIP.get(id);
-  return C.frammenti.filter(f => RIP.has(f.id)).sort((a, b) => R(a.id).rec - R(b.id).rec || R(b.id).rit - R(a.id).rit || R(a.id).liv - R(b.id).liv || ord.get(a.brano) - ord.get(b.brano) || primaBattuta(a) - primaBattuta(b));
+  return C.frammenti.filter(f => RIP.has(f.id)).sort((a, b) => R(b.id).rit - R(a.id).rit || R(a.id).liv - R(b.id).liv || ord.get(a.brano) - ord.get(b.brano) || primaBattuta(a) - primaBattuta(b));
 }
 function setVoto(fid, voto, fonte, extra) {
   const t = todayStr(); fonte = fonte || 'riascolto';

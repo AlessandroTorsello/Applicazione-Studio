@@ -47,7 +47,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const fid = 'op 111 secondo movimento-1-4';
   await p.click(`details.acc[data-brano="op111-2"] [data-act="preview"][data-id="${fid}"]`); await w();
   const sheet = await p.locator('.sheet.on').innerText();
-  ok(!/Priorità/.test(sheet) && /Famiglia/.test(sheet), '3.7.1: la scheda non mostra più la priorità');
+  ok(!/Priorità/.test(sheet) && !/Famiglia/.test(sheet), '3.7.1: la scheda non mostra più la priorità; 4.4: né la famiglia');
   ok(/II movimento/i.test(sheet) && /\bnote\b/i.test(sheet), 'scheda: nome del brano e note dell\'analisi');
   await shot('scheda-arietta');
   await p.click('.sheet.on [data-act="presel"]'); await w(); await p.click('.sheet.on [data-act="closesheet"]'); await w();
@@ -66,11 +66,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(/nessuna/i.test(await p.locator('.vrow').innerText()) && instr.includes('DIN dentro la mano') && instr.includes('Suggerimenti del catalogo'), '3.5: Rep 2 senza variante, il testo del catalogo dell\'Arietta solo come suggerimento');
   await shot('rep2-arietta');
   await p.evaluate(() => { D.sessione_aperta = null; save(); }); await p.goto(U + '#rules'); await w();
-  await p.locator('details.acc summary', { hasText: /^Famiglie$/ }).click(); await w();
-  ok(await p.locator('details.sub2 summary', { hasText: 'Mephisto' }).count() === 1, 'regole: famiglie divise per brano');
-  await p.locator('details.sub2 summary', { hasText: 'Mephisto' }).click(); await w(); await shot('regole-mephisto');
-  const rm = await p.locator('details.sub2[open]').innerText();
-  ok(!/Priorità/.test(rm) && !rm.includes('Salti rapidi di accordi e ottave'), '3.7.1: regole del Mephisto senza priorità');
+  ok(await p.locator('details.acc summary', { hasText: /^Famiglie$/ }).count() === 0, '4.4: in Sigle e regole niente più famiglie');
 
   // importazione di un file di un solo brano: le priorità scritte nel file restano legate a quel brano
   const r = await p.evaluate(() => { importCatalog({ versione: 2, brani: [{ id: 'prova', nome: 'Brano di prova', completo: true }], priorita: [{ n: 1, nome: 'Priorità del brano di prova', perche: 'x' }],

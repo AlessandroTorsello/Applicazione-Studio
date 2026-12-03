@@ -420,3 +420,13 @@ Chiesto da Alessandro il 3/12/2026.
 - **Con i cinque stati.** Finché il ciclo è attivo decide lui: la pausa dello stato non conta, il voto si dà come sempre e resta visibile. Tolto il ciclo, torna la pausa dello stato dall'ultimo voto. Un rinvio sposta anche il ciclo (solo più in là). La regola della famiglia studiata di recente non vale per i frammenti in ciclo. Testo: «ciclo intensivo 3+6 · giorno 2 di 3», «… fatto», «pausa, torna fra N giorni», «pausa finita». Funzioni `giorniStudio`, `statoCiclo`, `scadenza`, `cicloTesto`, `setCiclo`, `cicloSheet` in `45-metodo.js`.
 - **Test**: `tests/v43.js`.
 - **Tasto delle novità** in Impostazioni: «Novità della versione 4» (diceva ancora «versione 3»).
+
+## 19. Intensivo ovunque, elenco dei brani, niente famiglie (app 4.4.0)
+
+Chiesto da Alessandro il 3/12/2026.
+
+- **Ciclo intensivo dal circuito in corso**: tasto «Intensivo» (o «Intensivo 3+6» se attivo) nella riga del frammento in testa alla schermata della Rep; apre lo stesso foglio. Dopo il salvataggio si resta nel circuito (`renderFermo` ridisegna senza tornare in cima).
+- **Storico › Brani** (`#tutti`, terzo segmento dello Storico): tutti i brani visibili con tutti i frammenti in ordine di battuta (`tuttiDi`), con minuti totali e stato/scadenza; tocco sul titolo → pagina del frammento; tasto «Intensivo» sui consolidati, etichetta «nuovo» sui nuovi. I brani aperti restano aperti.
+- **Per scadenza**: un solo elenco ordinato per quando tocca (scaduti dal ritardo più grande, poi i più vicini), con i giorni su ogni riga («+2 g», «oggi», «fra 5 g»); numero accanto al titolo = frammenti con scadenza. In fondo «Mai votati».
+- **Tolti dall'interfaccia**: famiglie (scheda, modulo, Sigle e regole, regola «famiglia studiata di recente» in «Da ripassare») e trillo 3-5 (etichetta, scheda, modulo). I campi `famiglia`, `trillo_3_5`, `famiglie_utente` restano nei dati e nel backup; salvando un frammento si conservano.
+- **Test**: `tests/v43.js` (parte 4.4), `tests/metodo.js` e `tests/catalogo.js` adeguati.

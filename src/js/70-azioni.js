@@ -85,7 +85,7 @@ const ACT = {
   ciclo: el => cicloSheet(el.dataset.id),
   rinviadue: () => rinviaSheet(daRipassare().map(f => f.id)),
   ripasso: () => { const B = D.bozza; B.cfg.tipo = 'circuito'; B.cfg.modo = 'scritti'; B.circuiti = []; save(); go('#select'); },
-  seldue: () => { const B = D.bozza, s = new Set(B.selezionati); daRipassare().filter(f => !RIP.get(f.id).rec).forEach(f => s.add(f.id)); B.selezionati = [...s]; B.circuiti = []; save(); render(); },
+  seldue: () => { const B = D.bozza, s = new Set(B.selezionati); daRipassare().forEach(f => s.add(f.id)); B.selezionati = [...s]; B.circuiti = []; save(); render(); },
   skipslot: async () => {
     const S = D.sessione_aperta; if (!S) return;
     if (!(await ask({ title: 'Saltare questo slot?', text: 'Passi subito allo slot successivo. Il tempo fatto finora su questo slot resta registrato.', ok: 'Salta lo slot' }))) return;

@@ -15,7 +15,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const txt = sel => p.locator(sel).first().innerText();
   const shot = async name => { if (shots) { await w(250); await p.screenshot({ path: `${shots}/${name}.png` }); } };
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '4.3.0', 'versione 4.3.0');
+  ok(await p.evaluate(() => APP_VERSION) === '4.4.0', 'versione 4.4.0');
   ok(await p.evaluate(() => { const s = STATO.get('inciampa'); return s.nome === 'Sufficiente' && s.breve === 'Sufficiente' && s.pausa === 2 && s.valore === 6 && STATI.map(x => x.nome).join() === 'Non regge,Sufficiente,Pulito lento,Quasi,Pronto'; }),
     'Inciampa si chiama Sufficiente, pausa di 2 giorni (l\'id resta per i voti salvati)');
 
@@ -57,7 +57,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await shot('v421-rinvio');
   await p.click('#rvok'); await w(600);
   const r1 = await p.evaluate(A => ({ due: daRipassare().map(f => f.id).join(), t: votoTesto(A), r: D.rinvii[D.rinvii.length - 1] }), A);
-  ok(r1.due === B && r1.t === 'Quasi · 16 giorni fa · rinviato, torna fra 5 giorni' && r1.r.giorni === 5 && r1.r.app === '4.3.0' && r1.r.fino > r1.r.il, 'rinviato di 5 giorni: esce da «Da ripassare» e lo dice');
+  ok(r1.due === B && r1.t === 'Quasi · 16 giorni fa · rinviato, torna fra 5 giorni' && r1.r.giorni === 5 && r1.r.app === '4.4.0' && r1.r.fino > r1.r.il, 'rinviato di 5 giorni: esce da «Da ripassare» e lo dice');
   ok((await txt('.card.due .label')).includes('· 1'), 'la scelta dei passaggi si aggiorna');
 
   /* rinvio dalla pagina del frammento; togliere il rinvio */

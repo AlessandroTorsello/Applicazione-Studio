@@ -187,7 +187,7 @@ SCREENS.run = () => {
   const canBack = r > 1 || !!retreat(S, S.pos);
   const poi = r === 1 ? (eTest ? 'poi: voto del test, quindi Rep 2' : 'poi: Rep 2') : (r === 2 || r === 3) && usaMetronomo(x) ? `poi: bpm (facoltativi), quindi ${r === 2 ? 'Rep 3' : 'Rep 4'}` : r === 2 ? 'poi: Rep 3' : r === 3 ? 'poi: Rep 4' : nextInfo(S);
   app.innerHTML = runHead(S, { dots, lines: `<div class="l2">${esc(branoNome(f.brano))}</div>
-    <div class="l3"><span class="grow"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}</span>${scoreBtn(f, 'run:')}</div>` }) + `
+    <div class="l3"><span class="grow"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}</span>${fr(fid) && !eNuovo(fid) ? cicloBtn(fid) : ''}${scoreBtn(f, 'run:')}</div>` }) + `
   <main class="wrap" style="padding-bottom:calc(200px + env(safe-area-inset-bottom))">
     ${pausedBanner(S)}
     ${scoreBox(f, 'run:')}

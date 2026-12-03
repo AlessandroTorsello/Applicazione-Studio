@@ -138,15 +138,12 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
       && ['pronto', 'quasi', 'quasi', 'lento', 'inciampa', 'inciampa', 'non_regge'].join() === [9.5, 9, 8, 7.5, 6.5, 4.5, 4].map(v => statoVoto({ v }).id).join(); }),
     '4.2: pause Pronto 21, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1; voti in decimi per fasce');
   ok(await p.evaluate(() => !daRipassare().some(f => f.id === 'op111-11-15') && !daRipassare().some(f => f.brano === 'nabucco')), 'mai votati e brani nuovi restano fuori');
-  // pausa tra frammenti simili: X da ripassare, Y della stessa famiglia studiato ieri → X in fondo
+  // 4.4: niente più pausa tra frammenti della stessa famiglia
   await p.evaluate(() => { const t = todayStr(), e = (fid, extra) => Object.assign({ circuito: 1, andata: 1, etichetta: 'A1', frammento: fid, brano: 'op111', secondi: 600, rep_completate: 4 }, extra);
     D.sessioni.push({ id: 'fam1', data: dayAdd(t, -5), inizio: dayAdd(t, -5) + 'T10:00:00', tipo: 'circuito', log: [e('op111-35-39', { test: { g: dayAdd(t, -5) }, voto: 5 })] },
                     { id: 'fam2', data: dayAdd(t, -1), inizio: dayAdd(t, -1) + 'T11:00:00', tipo: 'circuito', log: [e('op111-106-107', {})] }); save(); });
   await p.goto(U + '#select'); await p.reload(); await w();
-  const due = await p.evaluate(() => daRipassare().map(f => f.id));
-  ok(due.join() === 'op111-16-19,op111-35-39' && await p.evaluate(() => RIP.get('op111-35-39').rec && !RIP.get('op111-16-19').rec), 'famiglia studiata negli ultimi 2 giorni: il frammento scende in fondo');
-  ok((await txt('.card.due')).includes('Famiglia studiata di recente'.toUpperCase()) || /famiglia studiata di recente/i.test(await txt('.card.due')), 'selezione: sotto-titolo «famiglia studiata di recente»');
-  await shot('selezione-famiglia-recente');
+  ok(await p.evaluate(() => daRipassare().map(f => f.id).join() === 'op111-35-39,op111-16-19' && !RIP.get('op111-35-39').rec) && !/famiglia studiata/i.test(await txt('.card.due')), '4.4: le famiglie non spostano più i frammenti in fondo');
   await p.evaluate(() => { D.sessioni = D.sessioni.filter(s => !s.id.startsWith('fam')); D.bozza.selezionati = []; save(); });
   await avvia([B, A]);
   await rep1(8);
@@ -271,7 +268,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   /* --- 7. regole --- */
   await p.evaluate(() => { D.sessione_aperta = null; save(); }); await p.goto(U + '#rules/metodo'); await w();
   const rg = await txt('#metodo');
-  ok(await p.locator('#metodo[open]').count() === 1 && !rg.includes('La diagnosi sceglie il vincolo') && rg.includes('Varianti scelte da te') && rg.includes('Rep di contesto') && rg.includes('Metronomo e bpm') && rg.includes('Le mani non vanno insieme') && rg.includes('Voto in cinque stati') && rg.includes('Pronto 21 giorni') && rg.includes('famiglia studiata di recente') && !/dopo la lezione/i.test(rg) && !/livell/i.test(rg) && !/Riascolto settimanale:/.test(rg), 'regole: metodo con il voto in cinque stati e tabella degli errori');
+  ok(await p.locator('#metodo[open]').count() === 1 && !rg.includes('La diagnosi sceglie il vincolo') && rg.includes('Varianti scelte da te') && rg.includes('Rep di contesto') && rg.includes('Metronomo e bpm') && rg.includes('Le mani non vanno insieme') && rg.includes('Voto in cinque stati') && rg.includes('Pronto 21 giorni') && !rg.includes('famiglia studiata di recente') && rg.includes('Ciclo intensivo') && !/dopo la lezione/i.test(rg) && !/livell/i.test(rg) && !/Riascolto settimanale:/.test(rg), 'regole: metodo con il voto in cinque stati e tabella degli errori');
   await shot('regole-metodo');
   ok(await p.evaluate(() => C.S.has('MET') && C.S.get('MET').nome === 'Metronomo' && (M3.errori.find(e => e.id === 'pulsazione').sigle[0] === 'MET')), 'sigla MET nell\'indice e tra i suggerimenti per la pulsazione');
   ok(await p.locator('summary', { hasText: 'superato dalla 3.5' }).count() === 6, 'regole dello slot: sei testi del catalogo segnati come superati');

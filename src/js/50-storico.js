@@ -160,7 +160,7 @@ SCREENS.day = date => {
 };
 let histPeriod = '7', histAll = false;
 function histSeg(cur) {
-  return `<div class="seg wide" role="tablist"><button data-act="tab" data-h="#history" class="${cur === 'history' ? 'on' : ''}" role="tab" aria-selected="${cur === 'history'}">Per giorno</button><button data-act="tab" data-h="#frammenti" class="${cur === 'frammenti' ? 'on' : ''}" role="tab" aria-selected="${cur === 'frammenti'}">Per frammento</button></div>`;
+  return `<div class="seg wide" role="tablist"><button data-act="tab" data-h="#history" class="${cur === 'history' ? 'on' : ''}" role="tab" aria-selected="${cur === 'history'}">Per giorno</button><button data-act="tab" data-h="#frammenti" class="${cur === 'frammenti' ? 'on' : ''}" role="tab" aria-selected="${cur === 'frammenti'}">Per frammento</button><button data-act="tab" data-h="#tutti" class="${cur === 'tutti' ? 'on' : ''}" role="tab" aria-selected="${cur === 'tutti'}">Brani</button></div>`;
 }
 SCREENS.history = () => {
   const days = logsByDay(), today = todayStr();
@@ -204,6 +204,24 @@ SCREENS.frammenti = () => {
     ${list.map(([id, x]) => { const f = fr(id); return `<button class="dayrow" data-act="go" data-h="#frag/${encodeURIComponent(id)}"><div class="d"><span><span class="bat">${esc(f ? f.battute : id)}</span>${esc(f ? f.titolo : '')}</span><span>${fmtMinRound(x.sec)}</span></div><div class="small muted">Ultimo studio: ${esc(fmtAgo(x.last))}${x.bpm != null ? ' · ' + esc(x.bpm) + ' bpm' : ''}${VM.has(id) ? ' · ' + esc(votoTesto(id, VM)) : ''}</div></button>`; }).join('')
       || '<div class="empty"><b>Ancora nessun dato</b><span>Qui compaiono i frammenti studiati nei circuiti con passaggi scritti, con i minuti, il voto e i bpm di MET o CLIC.</span></div>'}
   </main>` + tabs('history');
+};
+/* 4.4: tutti i brani con tutti i frammenti, in ordine di battuta; da qui si apre la pagina del frammento e si mette o
+   toglie il ciclo intensivo (solo consolidati). */
+const openTutti = new Set();
+const cicloBtn = fid => eNuovo(fid) ? '<span class="tag" style="align-self:center">nuovo</span>'
+  : `<button class="cychip${D.cicli[fid] ? ' on' : ''}" data-act="ciclo" data-id="${esc(fid)}">${D.cicli[fid] ? `Intensivo ${D.cicli[fid].n}+${D.cicli[fid].m}` : 'Intensivo'}</button>`;
+SCREENS.tutti = () => {
+  const sec = new Map(); allSessions().forEach(s => (s.log || []).forEach(l => { if (l.frammento && !l.live) sec.set(l.frammento, (sec.get(l.frammento) || 0) + (l.secondi || 0)); }));
+  const VM = mappaVoti(), G = giorniStudio();
+  const body = perGruppo(C.braniVis.filter(b => !b.solo_tempo && C.frammenti.some(f => f.brano === b.id)), b => {
+    const list = tuttiDi(b.id), nI = list.filter(f => D.cicli[f.id]).length;
+    return `<details class="acc" data-tutti="${esc(b.id)}" ${openTutti.has(b.id) ? 'open' : ''}><summary><span class="grow">${esc(b.nome)}${nI ? ` <span class="tag">${nI} intensivo</span>` : ''}</span><span class="pill">${list.length}</span></summary><div class="accbody">
+      ${list.map(f => { const t = votoTesto(f.id, VM, G), m = sec.get(f.id);
+        return `<div class="frow"${votoStyle(f.id, VM)}><button class="fbody" data-act="go" data-h="#frag/${esc(encodeURIComponent(f.id))}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo || '')}${m || t ? `<span class="fmeta">${[m ? fmtMinRound(m) : '', t].filter(Boolean).map(esc).join(' · ')}</span>` : ''}</button>${cicloBtn(f.id)}</div>`; }).join('')}
+    </div></details>`;
+  });
+  app.innerHTML = topbar('Storico', 'Tutti i brani e i frammenti') + `<main class="wrap tabbed">${histSeg('tutti')}${body}</main>` + tabs('history');
+  $$('details[data-tutti]').forEach(d => d.addEventListener('toggle', () => { d.open ? openTutti.add(d.dataset.tutti) : openTutti.delete(d.dataset.tutti); })); gruppiToggle();
 };
 function chartSvg(points, target, label, tlab, fmtY) {
   const fy = fmtY || (v => v);

@@ -478,3 +478,10 @@ details.avv>summary{color:var(--accent);font-weight:600}
 .rvrow:first-child{border-top:0}
 .rvrow input{width:20px;height:20px;flex:0 0 auto;margin:0;accent-color:var(--accent)}
 .rvrow .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 4.4: giorni alla scadenza nella scelta dei passaggi; tasto del ciclo intensivo (elenco dei brani, circuito in corso) */
+.dchip{flex:0 0 auto;align-self:center;font-size:var(--t-xs);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dchip.due{color:var(--accent);font-weight:600}
+.cychip{flex:0 0 auto;align-self:center;font-size:var(--t-xs);font-weight:600;white-space:nowrap;border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:4px 10px}
+.cychip.on{border-color:var(--accent);color:var(--accent)}
+.l3 .cychip{margin-right:6px}

@@ -14,7 +14,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const txt = sel => p.locator(sel).first().innerText();
   const shot = async name => { if (shots) { await w(250); await p.screenshot({ path: `${shots}/${name}.png` }); } };
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '4.3.0', 'versione 4.3.0');
+  ok(await p.evaluate(() => APP_VERSION) === '4.4.0', 'versione 4.4.0');
   ok(await p.evaluate(() => { const x = normalize({ cicli: [1] }); return x.cicli && !Array.isArray(x.cicli) && typeof normalize({}).cicli === 'object'; }), 'cicli nei dati (sempre un oggetto)');
 
   /* A Quasi 16 giorni fa (2 di ritardo), B Sufficiente 4 giorni fa (2), Cp Pronto oggi (in pausa 21), Dl Pulito lento 3 giorni fa (in pausa 3) */
@@ -32,11 +32,11 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
 
   /* Per scadenza */
   await p.evaluate(() => { location.hash = '#select'; }); await w(700);
-  ok((await txt('#pervoto summary')).includes('Per scadenza') && (await txt('#pervoto .pill')) === '2 scaduti', '«Per scadenza» con il numero degli scaduti');
+  ok((await txt('#pervoto summary')).includes('Per scadenza') && (await txt('#pervoto .pill')) === '4', '«Per scadenza» con tutti i frammenti che hanno una scadenza');
   await p.click('#pervoto summary'); await w(300);
   const ordine = await p.evaluate(() => [...document.querySelectorAll('#pervoto [data-score^="pv:"]')].map(x => x.dataset.score.slice(3)).slice(0, 4).join());
   ok(ordine === [B, A, Dl, Cp].join(), 'ordine: scaduti dal ritardo più grande (a parità lo stato più indietro), poi in pausa dal più vicino');
-  ok(await p.evaluate(() => { const t = document.querySelector('#pervoto .accbody').textContent; return t.includes('In pausa · 2') && t.includes('Mai votati'); }), 'separatori «In pausa» e «Mai votati»');
+  ok(await p.evaluate(() => [...document.querySelectorAll('#pervoto .dchip')].slice(0, 4).map(x => x.textContent).join() === '+2 g,+2 g,fra 3 g,fra 21 g' && document.querySelector('#pervoto .accbody').textContent.includes('Mai votati')), 'giorni su ogni riga (+2 g, fra 3 g…), in fondo «Mai votati»');
   await shot('v43-per-scadenza');
 
   /* ciclo dalla pagina del frammento, su un frammento mai votato */
@@ -82,7 +82,6 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(await p.evaluate(Cp => { setCiclo(Cp, 3, 6); return !daRipassare().some(f => f.id === Cp) && votoTesto(Cp) === 'Pronto · ciclo intensivo 3+6 · giorno 1 di 3 fatto' && (D.sessioni = D.sessioni.filter(s => s.id !== 's3'), setVotoStato(Cp, 'pronto', 'mano', { cieco: false }), daRipassare().some(f => f.id === Cp)); }, Cp), 'Pronto (pausa 21) col ciclo: lo studio di oggi conta come giorno 1; con il solo voto a mano, è da studiare');
   ok(await p.evaluate(Cp => { setCiclo(Cp, null); return !D.cicli[Cp] && !daRipassare().some(f => f.id === Cp) && infoVoto(Cp).rit === -21 && D.storia_frammenti.pop().tipo === 'ciclo_tolto'; }, Cp), 'tolto il ciclo torna la pausa dello stato');
   ok(await p.evaluate(Dl => { setCiclo(Dl, 3, 6); rinvia([Dl], 3); const x = scadenza(Dl); const a = x.rit === -3 && !!x.rinvio && votoTesto(Dl).endsWith('rinviato, torna fra 3 giorni'); setVotoStato(Dl, 'quasi', 'mano', { cieco: false }); return a && scadenza(Dl).rit === 0; }, Dl), 'un rinvio sposta anche il ciclo; un voto nuovo lo chiude');
-  ok(await p.evaluate(() => { const { rec } = famiglieRecenti(); return [...RIP.values()].filter(x => x.ciclo).every(x => !x.rec); }), 'i frammenti in ciclo non finiscono in fondo per la famiglia');
 
   /* foglio: cambia i numeri, poi diventano quelli di partenza; togli */
   await p.evaluate(E => { location.hash = '#frag/' + E; render(); }, E); await w(700);
@@ -116,6 +115,35 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await shot('v43-scelta');
   ok(await p.evaluate(B => !!datiBackup().cicli[B], B), 'i cicli sono nel backup');
   ok(await p.evaluate(() => { const R = CATALOGO.rinomina_frammenti || {}, o = Object.keys(R)[0]; if (!o) return true; const x = normalize({ cicli: { [o]: { n: 3, m: 6, dal: '2026-11-01' } } }); return !!x.cicli[R[o]] && !x.cicli[o]; }), 'cicli passano ai frammenti rinominati del catalogo');
+  /* 4.4: Storico › Brani con tutti i frammenti e il tasto Intensivo */
+  await p.evaluate(() => { location.hash = '#tutti'; }); await w(700);
+  ok((await txt('.seg .on')) === 'Brani' && await p.locator('details[data-tutti]').count() >= 5, 'Storico › Brani: un elenco per brano');
+  await p.click('details[data-tutti="op111"] summary'); await w(300);
+  const nOp = await p.evaluate(() => tuttiDi('op111').length);
+  ok(await p.locator('details[data-tutti="op111"] .frow').count() === nOp, 'tutti i frammenti del brano');
+  const chip = p.locator(`details[data-tutti="op111"] [data-act="ciclo"][data-id="${A}"]`);
+  ok((await chip.innerText()) === 'Intensivo', 'tasto Intensivo spento');
+  await p.evaluate(() => window.scrollTo(0, 400)); await chip.click(); await w(); await p.click('#cyok'); await w(600);
+  ok(await p.evaluate(A => !!D.cicli[A], A) && (await p.locator(`details[data-tutti="op111"] [data-act="ciclo"][data-id="${A}"]`).innerText()).startsWith('Intensivo ') && await p.locator('details[data-tutti="op111"][open]').count() === 1, 'attivato dall\'elenco: il brano resta aperto');
+  await shot('v44-brani');
+  await p.click(`details[data-tutti="op111"] [data-act="ciclo"][data-id="${A}"]`); await w(); await p.click('#cyno'); await w(600);
+  ok(await p.evaluate(A => !D.cicli[A], A), 'tolto dall\'elenco');
+  /* 4.4: nel circuito in corso */
+  await p.evaluate(A => { D.bozza.cfg = { tipo: 'circuito', slot: 3, andate: 3, modo: 'scritti' }; D.bozza.selezionati = [A, 'op111-11-15', 'op111-16-19']; D.bozza.circuiti = []; save(); location.hash = '#compose'; }, A); await w(800);
+  const avvia = p.locator('[data-act="start"], button:has-text("Inizia")').first();
+  if (await avvia.count()) { await avvia.click(); await w(800); }
+  const inRun = await p.evaluate(() => location.hash === '#run' && !!D.sessione_aperta);
+  ok(inRun, 'circuito avviato');
+  if (inRun) {
+    const fid = await p.evaluate(() => { const S = D.sessione_aperta; return S.circuiti[S.pos.c].slot[S.pos.s].frammento; });
+    ok(await p.locator('.l3 [data-act="ciclo"]').count() === 1, 'nel circuito: tasto Intensivo sul frammento in corso');
+    await shot('v44-circuito');
+    await p.click('.l3 [data-act="ciclo"]'); await w(); await p.click('#cyok'); await w(700);
+    ok(await p.evaluate(fid => !!D.cicli[fid] && location.hash === '#run', fid) && (await txt('.l3 [data-act="ciclo"]')).startsWith('Intensivo '), 'attivato dal circuito, si resta nel circuito');
+  }
+  /* 4.4: niente famiglie né trillo 3-5 */
+  await p.evaluate(() => { location.hash = '#form/op111/op111-6-10'; }); await w(600);
+  ok(!/Famiglia|Trillo/.test(await txt('main')), 'modulo del frammento senza famiglia né trillo 3-5');
   ok(!errs.length, 'nessun errore JavaScript ' + errs.join(' | '));
   await b.close();
   console.log(fails ? `${fails} FALLITI` : 'tutto ok');
