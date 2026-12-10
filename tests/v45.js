@@ -69,6 +69,13 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.click('[data-act="mescola"]'); await w(200);
   const e4 = await esame();
   ok(e4.vicini.length === 1 && e4.vicini[0].i === 0, 'circuito da 3 con una coppia vicina obbligata: uno dei due è primo');
+  /* caso 5: separazione impossibile (un brano, 5 frammenti consecutivi, un circuito): li dispone comunque al meglio, mai uno accanto al suo vicino */
+  const r5 = await p.evaluate(() => { const ids = tuttiDi('mephisto').slice(0, 5).map(f => f.id); let buoni = true;
+    for (let k = 0; k < 10; k++) { const s = mescolaCircuiti([{ andate: 3, slot: ids.slice() }])[0].slot.map(id => ids.indexOf(id));
+      if (s.length !== 5 || new Set(s).size !== 5) buoni = false;
+      for (let i = 0; i < 5; i++) if (Math.abs(s[i] - s[(i + 1) % 5]) === 1) buoni = false; }
+    return buoni; });
+  ok(r5, 'un brano solo in un circuito da 5: nessun errore, nessun vicino accanto all\'altro');
   ok(!errs.length, 'nessun errore' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await b.close();
   console.log(fails ? `${fails} FALLITI` : 'tutto ok'); process.exit(fails ? 1 : 0);
