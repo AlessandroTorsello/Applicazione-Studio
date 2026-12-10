@@ -194,11 +194,60 @@ SCREENS.compose = () => {
     ${steps(['Tipo', 'Passaggi', 'Circuiti'], 2)}
     <p class="lead">Frecce: ordine. ⋯: sposta o togli. <button class="link" data-act="go" data-h="#rules/fable">Regole di Fable</button> (solo da consultare)</p>
     ${tray.length ? `<section class="card"><div class="label">Da collocare</div>${tray.map(id => `<div class="slot"${votoStyle(id, VM)}><span class="nm">${fname(id)}</span>${votoChip(id, VM)}${fr(id) ? scoreBtn(fr(id), 'tray:') : ''}${B.circuiti.map((c, ci) => `<button class="ib" data-act="place" data-id="${esc(id)}" data-ci="${ci}">C${ci + 1}</button>`).join('')}</div>${fr(id) ? scoreBox(fr(id), 'tray:') : ''}`).join('')}</section>` : ''}
+    ${nSlot > 1 ? '<button class="btn" data-act="mescola">Mescola</button>' : ''}
     ${circs}
     <button class="btn" data-act="addcirc">+ Nuovo circuito</button>
   </main><div class="bar"><div class="inner"><p class="barnote">${nCirc} ${nCirc === 1 ? 'circuito' : 'circuiti'} · ${nSlot} slot in tutto</p><button class="btn primary xl" data-act="start">Inizia</button></div></div>`;
   $$('select[data-addslot]').forEach(s => s.addEventListener('change', () => { if (!s.value) return; B.circuiti[+s.dataset.addslot].slot.push(s.value); save(); render(); }));
 };
+/* 4.5: «Mescola». Ridistribuisce i frammenti già nei circuiti (stesso numero di slot per circuito, andate invariate).
+   In ordine di importanza: 1) mai due frammenti dello stesso brano uno dopo l'altro (anche dall'ultimo slot al primo,
+   perché il circuito si ripete); 2) frammenti vicini nella partitura in circuiti diversi; se devono stare nello stesso
+   circuito, il più lontano possibile (uno primo, l'altro a metà). Ricerca casuale con scambi: ogni tocco dà una soluzione diversa. */
+function costoMescola(circ, pos) {
+  let c = 0;
+  circ.forEach(sl => {
+    const n = sl.length, half = Math.floor(n / 2);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      if (j === i || (n === 2 && i === 1)) continue;
+      const a = fr(sl[i]), b = fr(sl[j]);
+      if (a && b && a.brano === b.brano) c += 1000;
+    }
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = fr(sl[i]), b = fr(sl[j]);
+      if (!a || !b || a.brano !== b.brano || Math.abs(pos[sl[i]] - pos[sl[j]]) !== 1) continue;
+      const d = Math.min(j - i, n - (j - i));
+      c += 30 + 5 * (half - d) + (i === 0 ? 0 : 1);
+    }
+  });
+  return c;
+}
+function mescolaCircuiti(circuiti, prove) {
+  const ids = circuiti.flatMap(c => c.slot), lens = circuiti.map(c => c.slot.length);
+  if (ids.length < 2) return circuiti;
+  const pos = {};
+  new Set(ids.map(id => (fr(id) || {}).brano)).forEach(bid => { if (bid) tuttiDi(bid).forEach((f, k) => { pos[f.id] = k; }); });
+  const taglia = arr => { let k = 0; return lens.map(n => arr.slice(k, k += n)); };
+  let best = null, bestC = Infinity;
+  for (let r = 0; r < (prove || 40); r++) {
+    const a = ids.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    let cur = costoMescola(taglia(a), pos), migliora = true;
+    while (migliora) {
+      migliora = false;
+      for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+        [a[i], a[j]] = [a[j], a[i]];
+        const c = costoMescola(taglia(a), pos);
+        if (c < cur) { cur = c; migliora = true; } else [a[i], a[j]] = [a[j], a[i]];
+      }
+    }
+    if (cur < bestC) { bestC = cur; best = a.slice(); }
+    if (bestC === 0) break;
+  }
+  const out = taglia(best);
+  return circuiti.map((c, k) => Object.assign({}, c, { slot: out[k] }));
+}
 function slotMenu(ci, i) {
   const B = D.bozza, id = B.circuiti[ci].slot[i];
   openSheet(`<h2>Slot ${slotLab(i, ci)} · ${esc(frLabel(id))}</h2>

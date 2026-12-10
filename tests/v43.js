@@ -14,7 +14,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const txt = sel => p.locator(sel).first().innerText();
   const shot = async name => { if (shots) { await w(250); await p.screenshot({ path: `${shots}/${name}.png` }); } };
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '4.4.0', 'versione 4.4.0');
+  ok(await p.evaluate(() => APP_VERSION) === '4.5.0', 'versione 4.4.0');
   ok(await p.evaluate(() => { const x = normalize({ cicli: [1] }); return x.cicli && !Array.isArray(x.cicli) && typeof normalize({}).cicli === 'object'; }), 'cicli nei dati (sempre un oggetto)');
 
   /* A Quasi 16 giorni fa (2 di ritardo), B Sufficiente 4 giorni fa (2), Cp Pronto oggi (in pausa 21), Dl Pulito lento 3 giorni fa (in pausa 3) */

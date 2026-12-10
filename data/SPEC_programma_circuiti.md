@@ -430,3 +430,12 @@ Chiesto da Alessandro il 3/12/2026.
 - **Per scadenza**: un solo elenco ordinato per quando tocca (scaduti dal ritardo più grande, poi i più vicini), con i giorni su ogni riga («+2 g», «oggi», «fra 5 g»); numero accanto al titolo = frammenti con scadenza. In fondo «Mai votati».
 - **Tolti dall'interfaccia**: famiglie (scheda, modulo, Sigle e regole, regola «famiglia studiata di recente» in «Da ripassare») e trillo 3-5 (etichetta, scheda, modulo). I campi `famiglia`, `trillo_3_5`, `famiglie_utente` restano nei dati e nel backup; salvando un frammento si conservano.
 - **Test**: `tests/v43.js` (parte 4.4), `tests/metodo.js` e `tests/catalogo.js` adeguati.
+
+## 20. Mescola (app 4.5.0)
+
+Chiesto da Alessandro il 10/12/2026.
+
+- Tasto «Mescola» nella schermata «Componi i circuiti» (sopra i circuiti, se ci sono almeno 2 slot). Ridistribuisce i frammenti già collocati; restano uguali il numero di circuiti, gli slot di ciascuno e le andate; «Da collocare» non si tocca. Le regole di composizione dei circuiti non cambiano: è solo un riordino che Alessandro chiede a mano e può correggere con le frecce.
+- Obiettivi, in ordine (`costoMescola`, `mescolaCircuiti` in `30-selezione.js`): 1) due frammenti dello stesso brano mai uno dopo l'altro nello stesso circuito, contando anche il passaggio dall'ultimo slot al primo dell'andata seguente (peso 1000); 2) frammenti vicini nella partitura (consecutivi in `tuttiDi`) in circuiti diversi; se stanno nello stesso circuito, distanza circolare il più grande possibile, con preferenza per uno al primo slot e l'altro a metà (peso 30 + 5 per ogni posto sotto la metà, +1 se nessuno dei due è primo).
+- Ricerca: 40 partenze casuali, ciascuna migliorata con scambi a coppie finché nessuno scambio riduce il costo; si tiene la migliore. Ogni tocco può dare un ordine diverso a parità di qualità.
+- **Test**: `tests/v45.js`.

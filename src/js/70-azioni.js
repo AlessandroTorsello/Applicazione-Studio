@@ -46,6 +46,7 @@ const ACT = {
   studiati: el => { const ses = el.dataset.id ? D.sessioni.find(s => s.id === el.dataset.id) : D.sessione_aperta; if (ses) studiatiSheet(ses); },
   savefrag: el => saveFrag(el.dataset.brano, el.dataset.id || null),
   andate: el => { D.bozza.circuiti[+el.dataset.ci].andate = +el.dataset.n; save(); render(); },
+  mescola: () => { D.bozza.circuiti = mescolaCircuiti(D.bozza.circuiti); save(); render(); toast('Mescolati'); },
   mv: el => { const c = D.bozza.circuiti[+el.dataset.ci].slot, i = +el.dataset.i, j = i + +el.dataset.d; if (j < 0 || j >= c.length) return; [c[i], c[j]] = [c[j], c[i]]; save(); render(); },
   slotmenu: el => slotMenu(+el.dataset.ci, +el.dataset.i),
   moveto: el => {
