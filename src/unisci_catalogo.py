@@ -72,6 +72,6 @@ nuove = metodo.get('sigle_aggiunte', [])
 assert not {x['sigla'] for x in nuove} & {x['sigla'] for x in base['sigle']}, 'sigla aggiunta già presente'
 out['sigle'] = list(base['sigle']) + nuove
 assert all(s in {x['sigla'] for x in out['sigle']} for e in metodo['errori'] for s in e['sigle']), 'sigla sconosciuta nella tabella degli errori'
-out['metodo'] = {k: metodo[k] for k in ('versione', 'fonte', 'errori', 'voto', 'avvisi', 'regole', 'nuovi', 'superate') if k in metodo}
+out['metodo'] = {k: metodo[k] for k in ('versione', 'fonte', 'errori', 'voto', 'avvisi', 'regole', 'nuovi', 'superate', 'lezione') if k in metodo}
 json.dump(out, open(os.path.join(data, 'catalogo.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print('catalogo:', ', '.join(f"{b['nome']} ({sum(1 for x in frammenti if x['brano'] == b['id'])})" for b in out['brani']), '· famiglie', len(famiglie))

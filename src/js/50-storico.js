@@ -96,7 +96,7 @@ SCREENS.summary = sid => {
   app.innerHTML = header(sesTipo(ses), `${fmtDateLong(ses.data)}${man ? '' : ' · ' + sesOre(ses)}`, '#day/' + ses.data) + `<main class="wrap">
     <section class="card"><div class="label">Totale della sessione</div><div class="big">${fmtMin(st.tot)}</div>
       <p class="small muted" style="margin:0">${man ? 'Minuti inseriti a mano.' : 'Somma dei secondi cronometrati negli slot.' + (ses.secondi_cronometro ? ' Cronometro di sessione: ' + fmtMin(ses.secondi_cronometro) + '.' : '')}</p></section>
-    ${provaCard(ses)}${studiatiCard(ses)}
+    ${provaCard(ses)}${studiatiCard(ses)}${(ses.brani || []).length ? `<section class="card"><div class="label">Brani suonati</div><p style="margin:0">${esc(ses.brani.map(branoNome).join(', '))}</p>${(n => n ? `<p class="small muted" style="margin:4px 0 0">${n === 1 ? '1 passaggio spostato' : n + ' passaggi spostati'}</p>` : '')(D.rinvii.filter(r => r.lezione === ses.id).length)}</section>` : ''}
     <section class="card">${ses.log.length ? st.html : '<p class="muted" style="margin:0">Nessuno slot registrato.</p>'}</section>
     <button class="btn primary" data-act="copysess" data-id="${esc(ses.id)}">Copia il riepilogo come testo</button>
     ${canRepeat(ses) ? `<button class="btn" data-act="repeat" data-id="${esc(ses.id)}">Ripeti questa sessione</button>` : ''}

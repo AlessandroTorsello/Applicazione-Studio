@@ -111,6 +111,7 @@ const ACT = {
     const s = D.sessioni.find(x => x.id === el.dataset.id); if (!s) return;
     if (!(await ask({ title: 'Eliminare questa sessione?', text: `${sesTipo(s)} del ${fmtDateShort(s.data)}, ${fmtMin(totals(s.log).tot)}. I suoi minuti escono dallo storico. Non si può annullare.`, ok: 'Elimina la sessione', danger: true }))) return;
     D.riascolti = D.riascolti.filter(v => v.sid !== s.id);
+    D.rinvii = D.rinvii.filter(x => x.lezione !== s.id);   // 4.6: i passaggi spostati da una lezione tornano dove erano
     D.sessioni = D.sessioni.filter(x => x.id !== s.id); save(); navDepth = 0; toast('Sessione eliminata'); replaceTo('#day/' + s.data);
   },
   editlog: el => editLog(el.dataset.s, +el.dataset.i),

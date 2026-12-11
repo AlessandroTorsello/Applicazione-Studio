@@ -485,3 +485,10 @@ details.avv>summary{color:var(--accent);font-weight:600}
 .cychip{flex:0 0 auto;align-self:center;font-size:var(--t-xs);font-weight:600;white-space:nowrap;border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:4px 10px}
 .cychip.on{border-color:var(--accent);color:var(--accent)}
 .l3 .cychip{margin-right:6px}
+/* 4.6: brani suonati nella scheda della lezione (dentro .field, che rende i label a blocco) */
+.lzlist{max-height:none;overflow:visible}
+.lzlist .rvrow{display:flex;align-items:center;gap:10px;font-weight:400;margin:0}
+.lzlist .lzb{border-top:1px solid var(--line)}
+.lzlist .lzb:first-child{border-top:0}
+.lzlist .lzb>.rvrow{border-top:0}
+.lzlist details.sub2{margin:0 0 8px}

@@ -3,7 +3,7 @@ let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!location.hash || location.hash === '#home') render(); });
 /* Descrizione breve di una sessione (aperta o salvata). */
 function sesDescr(s) {
-  if (s.tipo === 'lezione') return ((s.log || [])[0] || {}).note || 'Solo tempo';
+  if (s.tipo === 'lezione') return ((s.log || [])[0] || {}).note || ((s.brani || []).length ? 'Brani: ' + s.brani.map(branoCorto).join(', ') : 'Solo tempo');
   if (s.tipo === 'manuale') return [...new Set((s.log || []).map(l => branoCorto(l.brano)))].join(', ') || 'Registrata a mano';
   if (s.tipo === 'libera') return 'Sessione libera · ' + ((s.brani || []).map(branoCorto).join(', ') || '—');
   if (s.tipo === 'cucitura' || s.tipo === 'prova') { const ids = s.frammenti || [], g = ids.length - 1;
@@ -317,24 +317,46 @@ function cfgNumSheet(k, cur, set) {
   numSheet({ title: NUM_TESTI[k][0], label: NUM_TESTI[k][1], min: LIM[k][0], max: LIM[k][1], val: cur, ok: v => { set(v); save(); render(); } });
 }
 
-/* ---- 3.6: lezione pratica, solo il tempo ---- */
+/* ---- 3.6: lezione pratica, solo il tempo; 4.6: brani suonati (facoltativi) che spostano i loro passaggi ---- */
 function lezioneSheet(o) {
   o = o || {};
+  const brani = C.brani.filter(b => b.id !== LEZIONE && !C.hidden.has(b.id) && tuttiDi(b.id).some(f => !eNuovo(f.id)));
+  const scelti = new Set(), esclusi = new Set();
+  const conta = k => k ? (k === 1 ? '1 passaggio' : k + ' passaggi') : 'niente da spostare';
   openSheet(`<h2>Lezione pratica</h2>
-    <p class="muted small" style="margin-top:-6px">Solo il tempo: entra nello storico e nei totali, senza brani né voti.</p>
     <div class="field"><label for="ld">Giorno</label><input type="date" id="ld" value="${esc(o.date || todayStr())}" max="${todayStr()}"></div>
     <div class="field"><label for="lm">Minuti</label><input type="number" id="lm" inputmode="numeric" min="1" max="1440" placeholder="es. 60"></div>
+    ${brani.length ? `<div class="field"><label>Brani suonati (facoltativo)</label><div class="rvlist lzlist" id="lb"></div>
+    <p class="small muted" style="margin:0">I loro passaggi tornano dopo metà della pausa del loro stato.</p></div>` : ''}
     <div class="field"><label for="ln">Note (facoltative)</label><textarea id="ln"></textarea></div>
     <button class="btn primary xl" id="lsave">Salva la lezione</button><button class="btn" data-act="closesheet">Annulla</button>`, sh => {
+    const giorno = () => { const d = $('#ld', sh).value; return /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayStr() ? d : null; };
+    let calc = new Map();   // brano → passaggi che la lezione sposterebbe
+    const lista = () => {
+      const box = $('#lb', sh); if (!box) return;
+      const d = giorno(), M = mappaVoti(), G = giorniStudio();
+      calc = new Map(brani.map(b => [b.id, d ? passaggiLezione(b.id, d, M, G) : []]));
+      box.innerHTML = brani.map(b => { const l = calc.get(b.id), on = scelti.has(b.id), k = l.filter(x => !esclusi.has(x.fid)).length;
+        return `<div class="lzb"><label class="rvrow"><input type="checkbox" data-lb="${esc(b.id)}" ${on ? 'checked' : ''}><span class="grow">${esc(branoNome(b.id))}</span>${on ? `<span class="small muted lzn">${conta(k)}</span>` : ''}</label>
+        ${on && l.length ? `<details class="sub2"><summary>Passaggi spostati</summary><div>${l.map(x => { const f = fr(x.fid);
+          return `<label class="rvrow"><input type="checkbox" data-lf="${esc(x.fid)}" ${esclusi.has(x.fid) ? '' : 'checked'}><b class="bat">${esc(f.battute)}</b><span class="grow muted small">${esc(nomeVoto(infoVoto(x.fid, M).u))}</span><span class="small">${esc(fmtDayMonth(x.fino))}</span></label>`; }).join('')}</div></details>` : ''}</div>`; }).join('');
+      $$('[data-lb]', box).forEach(x => x.addEventListener('change', () => { if (x.checked) scelti.add(x.dataset.lb); else scelti.delete(x.dataset.lb); lista(); }));
+      $$('[data-lf]', box).forEach(x => x.addEventListener('change', () => { if (x.checked) esclusi.delete(x.dataset.lf); else esclusi.add(x.dataset.lf);
+        const b = x.closest('.lzb'), id = $('[data-lb]', b).dataset.lb, n = $('.lzn', b);
+        if (n) n.textContent = conta(calc.get(id).filter(y => !esclusi.has(y.fid)).length); }));
+    };
+    lista(); $('#ld', sh).addEventListener('change', lista);
     $('#lsave', sh).addEventListener('click', () => {
-      const data = $('#ld', sh).value, min = Number($('#lm', sh).value), note = $('#ln', sh).value.trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || data > todayStr()) { toast('Scegli un giorno valido (non nel futuro)'); return; }
+      const data = giorno(), min = Number($('#lm', sh).value), note = $('#ln', sh).value.trim();
+      if (!data) { toast('Scegli un giorno valido (non nel futuro)'); return; }
       if (!(min > 0) || min > 1440) { toast('Scrivi i minuti (da 1 a 1440)'); return; }
-      const now = Date.now(), iso = data === todayStr() ? new Date(now).toISOString() : new Date(data + 'T12:00:00').toISOString();
-      D.sessioni.push({ id: 'l' + now.toString(36), tipo: 'lezione', modo: null, data, inizio: iso, fine: iso, secondi_cronometro: 0, circuiti: [],
+      const now = Date.now(), iso = data === todayStr() ? new Date(now).toISOString() : new Date(data + 'T12:00:00').toISOString(), id = 'l' + now.toString(36);
+      const bs = brani.map(b => b.id).filter(b => scelti.has(b)), sp = bs.flatMap(b => calc.get(b) || []).filter(x => !esclusi.has(x.fid));
+      D.sessioni.push({ id, tipo: 'lezione', modo: null, data, inizio: iso, fine: iso, secondi_cronometro: 0, circuiti: [], brani: bs,
         log: [{ circuito: null, andata: null, etichetta: null, frammento: null, brano: LEZIONE, secondi: Math.round(min * 60), rep_completate: null, arresto: false, drop_out: false, note, lezione: true }] });
       D.sessioni.sort((a, b) => (a.data + (a.inizio || '')).localeCompare(b.data + (b.inizio || '')));
-      save(); closeSheet(); toast(`Lezione pratica: ${Math.round(min)} min · ${fmtDateShort(data)}`); render();
+      applicaLezione(id, data, sp);
+      save(); closeSheet(); toast(`Lezione pratica: ${Math.round(min)} min · ${fmtDateShort(data)}${sp.length ? ` · ${sp.length} ${sp.length === 1 ? 'passaggio spostato' : 'passaggi spostati'}` : ''}`); render();
     });
   });
 }

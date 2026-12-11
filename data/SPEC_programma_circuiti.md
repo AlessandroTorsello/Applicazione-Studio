@@ -439,3 +439,12 @@ Chiesto da Alessandro il 10/12/2026.
 - Obiettivi, in ordine (`costoMescola`, `mescolaCircuiti` in `30-selezione.js`): 1) due frammenti dello stesso brano mai uno dopo l'altro nello stesso circuito, contando anche il passaggio dall'ultimo slot al primo dell'andata seguente (peso 1000); 2) frammenti vicini nella partitura (consecutivi in `tuttiDi`) in circuiti diversi; se stanno nello stesso circuito, distanza circolare il più grande possibile, con preferenza per uno al primo slot e l'altro a metà (peso 30 + 5 per ogni posto sotto la metà, +1 se nessuno dei due è primo).
 - Ricerca: 40 partenze casuali, ciascuna migliorata con scambi a coppie finché nessuno scambio riduce il costo; si tiene la migliore. Ogni tocco può dare un ordine diverso a parità di qualità.
 - **Test**: `tests/v45.js`.
+
+## 21. Brani suonati a lezione (app 4.6.0)
+
+Chiesto da Alessandro l'11/12/2026: i brani suonati a lezione devono spostare i loro passaggi, ma non come uno studio vero e proprio («rinvio in base al passaggio»).
+
+- Nella scheda «Lezione pratica» c'è l'elenco facoltativo «Brani suonati» (brani visibili con almeno un frammento consolidato). Per ogni brano spuntato si vede quanti passaggi si spostano. La freccetta «Passaggi spostati» mostra ogni passaggio con il suo stato e il giorno in cui torna, e permette di togliere quelli non suonati.
+- Spostamento (`spostaLezione` in `45-metodo.js`, numeri in `metodo_v3.json` voce `lezione`): un passaggio consolidato già votato e senza ciclo intensivo attivo torna `ceil(pausa × 0,5)` giorni dopo la lezione (almeno 1): Pronto 11, Quasi 7, Pulito lento 3, Sufficiente e Non regge 1. Non torna mai prima della scadenza che aveva. Non va oltre `2 × pausa` dal suo ultimo voto, ma arriva almeno al giorno dopo la lezione. Una lezione con una data anteriore all'ultimo voto non sposta niente.
+- È un rinvio in `D.rinvii` con `lezione` = id della sessione: un voto nuovo lo chiude, «Togli il rinvio» lo toglie, eliminare la lezione cancella i suoi rinvii. La pagina del frammento scrive «suonato a lezione, torna fra N giorni». La sessione salva `brani`, e il riepilogo mostra i brani e quanti passaggi ha spostato. Composizione dei circuiti invariata.
+- **Test**: `tests/v46.js`.

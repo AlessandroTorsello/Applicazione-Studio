@@ -197,7 +197,7 @@ function cicloSheet(fid) {
 }
 function quandoTesto(i) {
   const q = i.g === 0 ? 'oggi' : i.g === 1 ? 'ieri' : i.g + ' giorni fa';
-  const p = i.rinvio ? `rinviato, torna fra ${fmtGiorni(-i.rit)}` : i.rit < 0 ? `tocca fra ${fmtGiorni(-i.rit)}` : i.rit === 0 ? 'da ripassare' : `da ripassare, ${fmtGiorni(i.rit)} di ritardo`;
+  const p = i.rinvio ? `${i.rinvio.lezione ? 'suonato a lezione' : 'rinviato'}, torna fra ${fmtGiorni(-i.rit)}` : i.rit < 0 ? `tocca fra ${fmtGiorni(-i.rit)}` : i.rit === 0 ? 'da ripassare' : `da ripassare, ${fmtGiorni(i.rit)} di ritardo`;
   return `${q} · ${p}`;
 }
 function votoTesto(fid, M, G) {
@@ -294,6 +294,27 @@ function rinviaSheet(ids) {
     });
     const no = $('#rvno', sh); if (no) no.addEventListener('click', () => { chiudiRinvio(ids[0], 'mano'); closeSheet(); toast('Rinvio tolto'); render(); });
   });
+}
+/* 4.6: brani suonati a lezione. Suonarli non è un test, ma conta: ogni passaggio consolidato già votato (senza ciclo
+   intensivo attivo) torna dopo metà della pausa del suo stato (arrotondata in su), contata dal giorno della lezione.
+   Mai prima della scadenza che aveva, mai oltre il doppio della pausa dal suo ultimo voto (ma almeno fino al giorno dopo la lezione). È un rinvio (campo lezione =
+   id della sessione): un voto nuovo lo chiude, «Togli il rinvio» lo toglie, eliminare la lezione lo cancella. */
+const LEZ = Object.assign({ frazione: 0.5, tetto: 2 }, M3.lezione || {});
+function spostaLezione(fid, data, M, G) {
+  const f = fr(fid); if (!f || eNuovo(fid) || D.cicli[fid]) return null;
+  const x = scadenza(fid, M, G); if (!x || !x.i) return null;
+  const u = x.i.u; if (data < u.d) return null;
+  const p = pausaDi(u), ora = dayAdd(todayStr(), -x.rit), t2 = dayAdd(u.d, Math.round(p * LEZ.tetto)), tetto = t2 > dayAdd(data, 1) ? t2 : dayAdd(data, 1);
+  let fino = dayAdd(data, Math.max(1, Math.ceil(p * LEZ.frazione))); if (fino > tetto) fino = tetto;
+  return fino > ora ? { fid, fino, prima: ora } : null;
+}
+/* Passaggi di un brano che la lezione sposterebbe. */
+function passaggiLezione(bid, data, M, G) {
+  return tuttiDi(bid).filter(f => !C.hidden.has(f.brano)).map(f => spostaLezione(f.id, data, M, G)).filter(Boolean);
+}
+function applicaLezione(sid, data, items) {
+  const ora = new Date().toISOString();
+  items.forEach(x => D.rinvii.push({ frammento: x.fid, il: data, ora, giorni: giorniTra(data, x.fino), fino: x.fino, app: APP_VERSION, lezione: sid }));
 }
 function votoSheet(fid) {
   const f = fr(fid), i = infoVoto(fid), m = votoDiOggi(fid, 'mano');

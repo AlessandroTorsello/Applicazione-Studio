@@ -297,5 +297,6 @@
   "drop_out": "Quando lo decidi tu: il frammento esce subito dal circuito, già dall'andata in corso. Non cambia il voto.",
   "da_annotare": "Il voto del test (prima Rep 1 del giorno) e le varianti usate. I bpm solo dopo una variante MET o CLIC, e sono facoltativi.",
   "verifica_2_settimane": "Per tutti i brani: se in due settimane il voto del test a freddo non sale e resta sotto 8,5, torna a Rep 2-3 al 70-80% uniforme."
- }
+ },
+ "lezione": {"frazione": 0.5, "tetto": 2, "nota": "4.6 (11/12/2026, chiesto da Alessandro): i passaggi consolidati dei brani suonati a lezione tornano dopo frazione × pausa dello stato (arrotondata in su, almeno 1 giorno), contata dal giorno della lezione; mai prima della scadenza che avevano, mai oltre tetto × pausa dall'ultimo voto. Suonare a lezione non è un test: per questo metà pausa e non la pausa intera."}
 }
