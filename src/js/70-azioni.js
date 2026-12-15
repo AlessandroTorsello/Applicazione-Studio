@@ -86,6 +86,7 @@ const ACT = {
   ciclo: el => cicloSheet(el.dataset.id),
   rinviadue: () => rinviaSheet(daRipassare().map(f => f.id)),
   ripasso: () => { const B = D.bozza; B.cfg.tipo = 'circuito'; B.cfg.modo = 'scritti'; B.circuiti = []; save(); go('#select'); },
+  addsenzavoto: el => aggiungiSenzaVoto(el.dataset.brano),
   seldue: () => { const B = D.bozza, s = new Set(B.selezionati); daRipassare().forEach(f => s.add(f.id)); B.selezionati = [...s]; B.circuiti = []; save(); render(); },
   skipslot: async () => {
     const S = D.sessione_aperta; if (!S) return;

@@ -448,3 +448,13 @@ Chiesto da Alessandro l'11/12/2026: i brani suonati a lezione devono spostare i 
 - Spostamento (`spostaLezione` in `45-metodo.js`, numeri in `metodo_v3.json` voce `lezione`): un passaggio consolidato già votato e senza ciclo intensivo attivo torna `ceil(pausa × 0,5)` giorni dopo la lezione (almeno 1): Pronto 11, Quasi 7, Pulito lento 3, Sufficiente e Non regge 1. Non torna mai prima della scadenza che aveva. Non va oltre `2 × pausa` dal suo ultimo voto, ma arriva almeno al giorno dopo la lezione. Una lezione con una data anteriore all'ultimo voto non sposta niente.
 - È un rinvio in `D.rinvii` con `lezione` = id della sessione: un voto nuovo lo chiude, «Togli il rinvio» lo toglie, eliminare la lezione cancella i suoi rinvii. La pagina del frammento scrive «suonato a lezione, torna fra N giorni». La sessione salva `brani`, e il riepilogo mostra i brani e quanti passaggi ha spostato. Composizione dei circuiti invariata.
 - **Test**: `tests/v46.js`.
+
+## 22. Un passaggio senza voto, a caso (app 4.7.0)
+
+Chiesto da Alessandro il 15/12/2026: nella scelta dei passaggi dei circuiti, un tasto per brano che aggiunge un passaggio consolidato ancora senza voto di quel brano, scelto a caso.
+
+- Il tasto «+ Un passaggio senza voto, a caso (N)» sta in cima a ogni brano aperto nella schermata «Scegli i passaggi» (solo nei brani con passaggi consolidati).
+- Candidati: i frammenti consolidati del brano (non nascosti) che non hanno nessun voto (né test di circuito, né voto a mano, né riascolto) e che non sono già selezionati. N è il loro numero.
+- Il tasto spunta uno dei candidati con probabilità uguale e dice quale con un avviso («Aggiunto bb. …»). Il numero si aggiorna subito.
+- Senza candidati il tasto è spento e dice «Nessun passaggio consolidato senza voto da aggiungere».
+- Le regole di composizione dei circuiti non cambiano: il passaggio aggiunto è una selezione come le altre.

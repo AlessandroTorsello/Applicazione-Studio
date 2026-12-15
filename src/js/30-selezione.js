@@ -66,7 +66,7 @@ SCREENS.select = () => {
     const tutti = C.frammenti.filter(f => f.brano === b.id), list = tutti.filter(f => !eNuovo(f.id)), nN = tutti.length - list.length;
     const nSel = list.filter(f => sel.has(f.id)).length;
     return `<details class="acc" data-brano="${esc(b.id)}" ${openBrani.has(b.id) ? 'open' : ''}><summary><span class="grow">${esc(b.nome)}${nN ? ` <span class="tag">${nN} ${nN === 1 ? 'nuovo' : 'nuovi'}</span>` : ''}</span><span class="pill" data-count="${esc(b.id)}">${nSel}/${list.length}</span></summary>
-    <div class="accbody">${prioritaHtml(list, sel, b.id)}${nN ? `<p class="small muted" style="margin:8px 0 0">${nN} ${nN === 1 ? 'frammento nuovo' : 'frammenti nuovi'}: si studiano in sessione libera.</p>` : ''}
+    <div class="accbody">${list.length ? senzaVotoBtn(b.id, sel) : ''}${prioritaHtml(list, sel, b.id)}${nN ? `<p class="small muted" style="margin:8px 0 0">${nN} ${nN === 1 ? 'frammento nuovo' : 'frammenti nuovi'}: si studiano in sessione libera.</p>` : ''}
       ${!b.completo && !list.length ? `<div class="todo"><h4>Frammenti da inserire</h4><p class="muted small">Questo brano non ha ancora frammenti. Puoi dividerlo in frammenti per battute, inserirli a mano uno per uno, o importare un'analisi da Impostazioni.</p><button class="btn primary" data-act="go" data-h="#dividi/${encodeURIComponent(b.id)}">Dividi il brano in frammenti</button><button class="btn" data-act="go" data-h="#form/${encodeURIComponent(b.id)}">Aggiungi frammento</button></div>`
       : `<div class="todo"><div class="row"><button class="btn" data-act="go" data-h="#form/${encodeURIComponent(b.id)}">Aggiungi frammento</button><button class="btn" data-act="go" data-h="#brano/${encodeURIComponent(b.id)}">Gestisci i frammenti</button></div></div>`}
     </div></details>`;
@@ -80,6 +80,20 @@ SCREENS.select = () => {
   const pv = $('#pervoto'); if (pv) pv.addEventListener('toggle', () => { openVoto = pv.open; });
   $$('input[data-sel]').forEach(inp => inp.addEventListener('change', () => toggleSel(inp.dataset.sel, inp.checked)));
 };
+/* 4.7: per ogni brano, i passaggi consolidati mai votati che non sono già tra quelli scelti; il tasto ne aggiunge uno a caso. */
+const senzaVotoDi = (bid, sel) => tuttiDi(bid).filter(f => !eNuovo(f.id) && !infoVoto(f.id, VMAP) && !sel.has(f.id));
+function senzaVotoBtn(bid, sel) {
+  const n = senzaVotoDi(bid, sel).length;
+  return `<button class="btn" data-act="addsenzavoto" data-brano="${esc(bid)}" ${n ? '' : 'disabled'} style="margin-bottom:8px">${n ? `+ Un passaggio senza voto, a caso (${n})` : 'Nessun passaggio consolidato senza voto da aggiungere'}</button>`;
+}
+function aggiungiSenzaVoto(bid) {
+  const l = senzaVotoDi(bid, new Set(D.bozza.selezionati));
+  if (!l.length) { toast('Nessun passaggio consolidato senza voto da aggiungere'); return; }
+  const f = l[Math.floor(Math.random() * l.length)];
+  toggleSel(f.id, true);
+  const b = $(`[data-act="addsenzavoto"][data-brano="${CSS.escape(bid)}"]`); if (b) b.outerHTML = senzaVotoBtn(bid, new Set(D.bozza.selezionati));
+  toast(`Aggiunto bb. ${f.battute}${f.titolo ? ' · ' + f.titolo : ''}`, 3000);
+}
 function selNote(n) {
   const k = D.bozza.cfg.slot || 3;
   if (!n) return 'Nessun passaggio scelto';
