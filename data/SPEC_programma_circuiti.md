@@ -458,3 +458,12 @@ Chiesto da Alessandro il 15/12/2026: nella scelta dei passaggi dei circuiti, un 
 - Il tasto spunta uno dei candidati con probabilità uguale e dice quale con un avviso («Aggiunto bb. …»). Il numero si aggiorna subito.
 - Senza candidati il tasto è spento e dice «Nessun passaggio consolidato senza voto da aggiungere».
 - Le regole di composizione dei circuiti non cambiano: il passaggio aggiunto è una selezione come le altre.
+
+## 23. Carico, previsione, retention desiderata (app 4.8.0)
+
+Chiesto da Alessandro il 19/12/2026. Codice in `src/js/48-carico.js`, test `tests/v48.js`.
+
+- **Bilanciamento.** `scadenzaGrezza()` (§ 17-18) dà la scadenza naturale; `scadenza()` la corregge con il piano del carico. Per ogni giorno, se i passaggi in scadenza superano il massimo, si spostano i più consolidati (stato più alto, poi pausa più lunga) sul giorno successivo meno carico, solo se il giorno di arrivo resta più scarico di quello di partenza. Mai prima della scadenza naturale; limite = scadenza + un quarto della pausa dello stato, arrotondato per difetto (Pronto 5, Quasi 3, Pulito lento 1, Sufficiente e Non regge 0). Ciclo intensivo e rinvio attivo sono fissi ma contano nel carico. Massimo: scelto in «Carico» o automatico = max(6, ⌈1,25 × passaggi al giorno a regime⌉), con a regime = somma di 1/pausa degli stati correnti (ciclo: n/(n+m)). I passaggi in ritardo contano sul giorno 0.
+- **Stabilità.** All'apertura di ogni giorno gli spostati da oggi in poi si fissano in `D.bilancio = {giorno, voci:{fid:{d (data dell'ultimo voto), fino}}}`: studiando durante la giornata l'elenco non cambia; un voto nuovo annulla lo spostamento. I giorni futuri si ricalcolano a ogni apertura. Cambiare massimo, interruttore o retention azzera la fissazione.
+- **Previsione.** Storico › Carico: barre per 7/14/30/60 giorni (oggi include i ritardi), colori per stato, riga tratteggiata del massimo, elenco dei passaggi toccando una barra. Conta solo la prossima scadenza di ogni passaggio votato.
+- **Retention.** `D.impostazioni.retention` (0,70-0,97; assente = 0,90). Pausa = round(pausa di partenza × ln R / ln 0,90), minimo 1; Non regge resta 1. Vale anche per i voti già dati (le scadenze si ricalcolano). Il modello esponenziale è una scelta di lavoro: la retention non è misurata, la scheda mostra solo quanti ritest non sono peggiorati. `D.impostazioni.bilancia = false` spegne il bilanciamento.

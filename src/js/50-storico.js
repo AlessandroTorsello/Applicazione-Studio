@@ -160,7 +160,7 @@ SCREENS.day = date => {
 };
 let histPeriod = '7', histAll = false;
 function histSeg(cur) {
-  return `<div class="seg wide" role="tablist"><button data-act="tab" data-h="#history" class="${cur === 'history' ? 'on' : ''}" role="tab" aria-selected="${cur === 'history'}">Per giorno</button><button data-act="tab" data-h="#frammenti" class="${cur === 'frammenti' ? 'on' : ''}" role="tab" aria-selected="${cur === 'frammenti'}">Per frammento</button><button data-act="tab" data-h="#tutti" class="${cur === 'tutti' ? 'on' : ''}" role="tab" aria-selected="${cur === 'tutti'}">Brani</button></div>`;
+  return `<div class="seg wide" role="tablist"><button data-act="tab" data-h="#history" class="${cur === 'history' ? 'on' : ''}" role="tab" aria-selected="${cur === 'history'}">Per giorno</button><button data-act="tab" data-h="#frammenti" class="${cur === 'frammenti' ? 'on' : ''}" role="tab" aria-selected="${cur === 'frammenti'}">Per frammento</button><button data-act="tab" data-h="#tutti" class="${cur === 'tutti' ? 'on' : ''}" role="tab" aria-selected="${cur === 'tutti'}">Brani</button><button data-act="tab" data-h="#carico" class="${cur === 'carico' ? 'on' : ''}" role="tab" aria-selected="${cur === 'carico'}">Carico</button></div>`;
 }
 SCREENS.history = () => {
   const days = logsByDay(), today = todayStr();

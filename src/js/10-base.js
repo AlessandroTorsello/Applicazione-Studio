@@ -1,6 +1,6 @@
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '4.7.0';
+const APP_VERSION = '4.8.0';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -43,6 +43,7 @@ function defaultData() {
     stato_frammenti: {}, da_testare: [], esiti_nuovi: [],   // 3.7: stato del singolo frammento, coda «Nuovi da testare», esiti Regge/Non regge
     storia_frammenti: [],   // 4.2: divisioni, unioni, modifiche di battute, frammenti aggiunti, nascosti o ripristinati
     cicli: {},    // 4.3: cicli di studio per frammento { fid: { n, m, dal, ora, app } }
+    bilancio: { giorno: null, voci: {} },   // 4.8: passaggi spostati dal bilanciamento all'apertura del giorno { fid: { d: data del voto, fino } }
     rinvii: [],   // 4.2.1: passaggi rinviati a mano { frammento, il, ora, giorni, fino, app, tolto? }
     livelli: {}, riascolti: [], metrica: {},   // livelli: dati della 3.0-3.1, conservati ma non più usati (dalla 3.2 il voto in decimi si calcola dal registro e da riascolti)
     sessione_aperta: null, sessioni: [],
@@ -60,7 +61,7 @@ function normalize(d) {
   ['frammenti_utente', 'brani_utente', 'famiglie_utente', 'sessioni', 'brani_nascosti', 'frammenti_nascosti', 'da_testare', 'esiti_nuovi', 'storia_frammenti', 'rinvii'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
   delete out.esportato;   // 4.2: parte solo del file di backup (elenco dei frammenti, rinomine, stati), si ricalcola a ogni backup
   ['selezionati', 'circuiti', 'circuiti_lib', 'brani_liberi'].forEach(k => { if (!Array.isArray(out.bozza[k])) out.bozza[k] = []; });
-  ['target', 'livelli', 'metrica', 'stato', 'stato_frammenti', 'cicli'].forEach(k => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
+  ['target', 'livelli', 'metrica', 'stato', 'stato_frammenti', 'cicli', 'bilancio'].forEach(k => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
   if (!Array.isArray(out.riascolti)) out.riascolti = [];
   out.riascolti = out.riascolti.filter(v => v && v.frammento && v.data);
   out.da_testare = out.da_testare.filter(x => x && x.frammento && /^\d{4}-\d{2}-\d{2}$/.test(x.data || ''));
@@ -117,7 +118,9 @@ function load() {
   } catch (e) { storageOk = false; return defaultData(); }
 }
 let D = load();
+var PIANO = null;   // 4.8: piano del carico (48-carico.js), si ricalcola dopo ogni salvataggio
 function save() {
+  PIANO = null;
   if (D.sessione_aperta) D.sessione_aperta.timer.seen = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(D)); storageOk = true; return true; }
   catch (e) { storageOk = false; toast('Salvataggio non riuscito: esporta subito i dati da Impostazioni'); return false; }

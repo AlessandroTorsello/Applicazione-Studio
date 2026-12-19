@@ -492,3 +492,14 @@ details.avv>summary{color:var(--accent);font-weight:600}
 .lzlist .lzb:first-child{border-top:0}
 .lzlist .lzb>.rvrow{border-top:0}
 .lzlist details.sub2{margin:0 0 8px}
+
+/* 4.8: previsione del carico */
+.cchart{position:relative;display:flex;gap:2px;align-items:flex-end;height:150px;padding-top:2px}
+.ccol{flex:1 1 0;min-width:0;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;height:100%;border-radius:6px}
+.ccol.sel{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.ccol .cn{font-size:var(--t-xs);color:var(--muted);text-align:center;height:1.2em;font-variant-numeric:tabular-nums}
+.ccol .cbar{display:flex;flex-direction:column-reverse;justify-content:flex-start;height:100px;border-radius:4px 4px 0 0;overflow:hidden}
+.ccol .cbar i{display:block;width:100%;flex:0 0 auto}
+.ccol .cd{font-size:var(--t-xs);color:var(--muted);text-align:center;line-height:1.1;min-height:2.3em;padding-top:3px}
+.ccol.today .cd{color:var(--text);font-weight:800}
+.ccap{position:absolute;left:0;right:0;bottom:calc(2.3em + 3px + 100px * var(--capf, 0));border-top:1px dashed var(--muted);pointer-events:none;opacity:.7}

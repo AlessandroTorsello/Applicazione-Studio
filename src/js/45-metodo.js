@@ -101,7 +101,7 @@ function mappaVoti() {
   return out;
 }
 /* Pausa dopo un voto: quella del suo stato, anche per i punti sporchi di una prova (4.2.1). */
-const pausaDi = u => statoVoto(u).pausa;   // 4.2.1: anche la Prova segue la pausa dello stato
+const pausaDi = u => pausaStato(statoVoto(u));   // 4.2.1: anche la Prova segue la pausa dello stato; 4.8: scalata dalla retention (48-carico.js)
 const giorniDa = u => Math.max(0, giorniTra(u.d, todayStr()));
 /* Ritardo in giorni: negativo finché dura la pausa, 0 il giorno in cui finisce. */
 const ritardo = u => giorniDa(u) - pausaDi(u);
@@ -155,7 +155,7 @@ function statoCiclo(fid, G) {
 }
 /* Scadenza di un frammento: dal ciclo se attivo, altrimenti dalla pausa dello stato; un rinvio vale per entrambi.
    null se non ha né voto né ciclo. */
-function scadenza(fid, M, G) {
+function scadenzaGrezza(fid, M, G) {   // 4.8: senza il bilanciamento del carico; scadenza() è in 48-carico.js
   const i = infoVoto(fid, M), z = statoCiclo(fid, G);
   if (!z) return i ? { rit: i.rit, i, rinvio: i.rinvio, z: null } : null;
   const r = rinvioDi(fid, i && i.u), ritR = r ? giorniTra(r.fino, todayStr()) : z.rit;
@@ -195,15 +195,15 @@ function cicloSheet(fid) {
     const no = $('#cyno', sh); if (no) no.addEventListener('click', () => { setCiclo(fid, null); closeSheet(); toast('Tolto dal ciclo intensivo'); renderFermo(); });
   });
 }
-function quandoTesto(i) {
+function quandoTesto(i, bil) {
   const q = i.g === 0 ? 'oggi' : i.g === 1 ? 'ieri' : i.g + ' giorni fa';
-  const p = i.rinvio ? `${i.rinvio.lezione ? 'suonato a lezione' : 'rinviato'}, torna fra ${fmtGiorni(-i.rit)}` : i.rit < 0 ? `tocca fra ${fmtGiorni(-i.rit)}` : i.rit === 0 ? 'da ripassare' : `da ripassare, ${fmtGiorni(i.rit)} di ritardo`;
+  const p = bil && i.rit < 0 ? `spostato per il carico, tocca fra ${fmtGiorni(-i.rit)}` : i.rinvio ? `${i.rinvio.lezione ? 'suonato a lezione' : 'rinviato'}, torna fra ${fmtGiorni(-i.rit)}` : i.rit < 0 ? `tocca fra ${fmtGiorni(-i.rit)}` : i.rit === 0 ? 'da ripassare' : `da ripassare, ${fmtGiorni(i.rit)} di ritardo`;
   return `${q} · ${p}`;
 }
 function votoTesto(fid, M, G) {
   const x = scadenza(fid, M, G); if (!x) return '';
   if (x.z) return (x.i ? nomeVoto(x.i.u) + ' · ' : '') + cicloTesto(x);
-  return `${nomeVoto(x.i.u)} · ${quandoTesto(x.i)}`;
+  return `${nomeVoto(x.i.u)} · ${quandoTesto(Object.assign({}, x.i, { rit: x.rit }), x.bil)}`;
 }
 /* Il frammento ha già fatto il test oggi (in questa sessione o in un'altra)? */
 /* Conta solo un test con il voto: fino alla 3.4 un test lasciato senza voto «consumava» il test del giorno e nei
@@ -267,7 +267,7 @@ function bindStatiKeys(sh, cb) {
     cb(on ? b.dataset.sk : null);
   }));
 }
-const statiHtml = () => `<ul class="news">${[...STATI].reverse().map(s => `<li><b>${esc(s.nome)}</b> ${esc(s.desc)} · pausa ${fmtGiorni(s.pausa)}</li>`).join('')}</ul>`;
+const statiHtml = () => `<ul class="news">${[...STATI].reverse().map(s => `<li><b>${esc(s.nome)}</b> ${esc(s.desc)} · pausa ${fmtGiorni(pausaStato(s))}</li>`).join('')}</ul>`;
 function testTesto(l) { return !l.test ? '' : typeof l.voto === 'number' ? 'test del giorno: ' + nomeVoto({ v: l.voto, s: l.stato }) + (l.cieco ? ' (alla cieca)' : '') : 'test del giorno senza voto'; }
 /* 4.2.1: rinvia uno o più passaggi di un numero di giorni scelto da te, anche se sono in ritardo.
    Con un solo frammento (pagina del frammento) si può anche togliere il rinvio; con più frammenti (Da ripassare) si spuntano. */
@@ -631,7 +631,7 @@ SCREENS.prova = sid => {
   const ses = D.sessioni.find(s => s.id === sid), e = provaVoce(ses); if (!e) { replaceTo('#history'); return; }
   const cur = new Set(e.sporchi || []), nN = (e.frammenti || []).filter(id => eNuovo(id)).length;   // 3.7: i nuovi non ricevono voti
   app.innerHTML = header('Riascolto della prova', `${branoNome(e.brano)} · ${tratto(e.frammenti || [])}`, '#summary/' + sid) + `<main class="wrap" style="padding-bottom:calc(120px + env(safe-area-inset-bottom))">
-    <p class="lead">Riascoltando la registrazione, spunta i frammenti in cui senti un punto sporco. Passano a «${esc((STATO.get(VOTO.prova_sporco_stato) || STATI[0]).nome)}» (se erano più avanti) e tornano in «Da ripassare» dopo ${fmtGiorni((STATO.get(VOTO.prova_sporco_stato) || STATI[0]).pausa)}.</p>
+    <p class="lead">Riascoltando la registrazione, spunta i frammenti in cui senti un punto sporco. Passano a «${esc((STATO.get(VOTO.prova_sporco_stato) || STATI[0]).nome)}» (se erano più avanti) e tornano in «Da ripassare» dopo ${fmtGiorni(pausaStato(STATO.get(VOTO.prova_sporco_stato) || STATI[0]))}.</p>
     ${nN ? `<p class="small muted">${nN} ${nN === 1 ? 'frammento nuovo non compare' : 'frammenti nuovi non compaiono'}: non ricevono voti.</p>` : ''}
     <section class="card">${(e.frammenti || []).map(id => { const f = fr(id); return f && !eNuovo(id) ? `<div class="frow"><label class="chk"><input type="checkbox" data-sp="${esc(id)}" ${cur.has(id) ? 'checked' : ''} aria-label="Punto sporco in ${esc(f.battute)}"></label><div class="fbody"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}<span class="fmeta">${esc(votoTesto(id) || 'ancora nessun voto')}</span></div></div>` : ''; }).join('')}</section>
   </main><div class="bar"><div class="inner"><button class="btn primary xl" id="spok">Conferma il riascolto</button></div></div>`;

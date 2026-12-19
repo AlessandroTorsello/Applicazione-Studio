@@ -116,6 +116,11 @@ const ACT = {
     D.sessioni = D.sessioni.filter(x => x.id !== s.id); save(); navDepth = 0; toast('Sessione eliminata'); replaceTo('#day/' + s.data);
   },
   editlog: el => editLog(el.dataset.s, +el.dataset.i),
+  cgiorno: el => { caricoSel = caricoSel === el.dataset.d ? null : el.dataset.d; renderFermo(); },
+  cgiorni: el => { caricoN = +el.dataset.v; caricoSel = null; render(); },
+  cbil: el => { if (el.dataset.v === '0') D.impostazioni.bilancia = false; else delete D.impostazioni.bilancia; azzeraBilancio(); render(); },
+  ctetto: () => tettoSheet(),
+  cret: () => retentionSheet(),
   period: el => { histPeriod = el.dataset.v; render(); },
   histall: () => { histAll = true; render(); },
   tema: el => { D.impostazioni.tema = el.dataset.v; save(); applyPrefs(); render(); },

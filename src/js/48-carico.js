@@ -1,0 +1,151 @@
+/* ================= CARICO (app 4.8.0) =================
+   1) Bilanciamento: se un giorno ha troppi passaggi in scadenza, i più consolidati si spostano ai giorni dopo con meno
+      carico. Mai prima della scadenza; al massimo di un quarto della pausa del loro stato (Pronto 5 giorni, Quasi 3,
+      Pulito lento 1, Sufficiente e Non regge mai). I passaggi con ciclo intensivo o rinvio non si toccano.
+   2) Previsione: quanti passaggi tornano nei prossimi giorni (solo la prossima scadenza di ciascuno).
+   3) Retention desiderata: scala le pause degli stati (Non regge resta 1 giorno); retention più bassa = pause più lunghe. */
+const CARICO = { tolleranza: 0.25, tetto_min: 6, margine: 1.25 };
+const RET_RIF = 0.90, RET_MIN = 0.70, RET_MAX = 0.97;
+const retDesiderata = () => { const r = Number(D.impostazioni.retention); return r >= RET_MIN - 1e-9 && r <= RET_MAX + 1e-9 ? r : RET_RIF; };
+const fattoreRet = r => Math.log(r == null ? retDesiderata() : r) / Math.log(RET_RIF);
+/* Pausa di uno stato con la retention scelta; Non regge (lo stato più indietro) non cambia. */
+function pausaStato(s, r) { return s.liv === 0 ? s.pausa : Math.max(1, Math.round(s.pausa * fattoreRet(r))); }
+const bilanciaAttivo = () => D.impostazioni.bilancia !== false;
+
+function calcolaPiano(t, frozen) {
+  const M = mappaVoti(), G = giorniStudio(), voci = [], idx = d => Math.max(0, giorniTra(t, d));
+  let flusso = 0;
+  C.frammenti.forEach(f => {
+    if (C.hidden.has(f.brano) || eNuovo(f.id)) return;
+    const x = scadenzaGrezza(f.id, M, G); if (!x) return;
+    const pa = x.i ? pausaStato(x.i.s) : 0, dn = dayAdd(t, -x.rit), ud = x.i ? x.i.u.d : null;
+    flusso += x.z ? x.z.c.n / (x.z.c.n + x.z.c.m) : pa ? 1 / pa : 0;
+    const v = { fid: f.id, brano: f.brano, dn, ud, liv: x.i ? x.i.liv : -1, pausa: pa, fisso: !!x.z || !!x.rinvio, spostato: false, data: dn };
+    v.tol = bilanciaAttivo() && !v.fisso ? Math.floor(pa * CARICO.tolleranza) : 0;
+    const z = frozen && frozen[f.id];
+    if (z && !v.fisso && z.d === ud && z.fino > t) { v.fisso = true; v.data = z.fino; v.spostato = true; }   // deciso all'apertura del giorno
+    v.lim = idx(dayAdd(dn, v.tol)); v.a = idx(v.data);
+    voci.push(v);
+  });
+  const N = Math.max(2, ...voci.map(v => Math.max(v.a, v.lim) + 1)), giorni = Array.from({ length: N }, () => []);
+  voci.forEach(v => giorni[v.a].push(v));
+  const auto = Math.max(CARICO.tetto_min, Math.ceil(flusso * CARICO.margine)), manuale = Number(D.impostazioni.carico_max);
+  const tetto = manuale >= 1 ? Math.round(manuale) : auto;
+  if (bilanciaAttivo()) {
+    for (let k = 0; k < N; k++) {
+      while (giorni[k].length > tetto) {
+        const cand = giorni[k].filter(v => !v.fisso && v.lim > k).sort((a, b) => b.liv - a.liv || b.pausa - a.pausa || b.lim - a.lim || (a.fid < b.fid ? -1 : 1));
+        let mossa = null;
+        for (const v of cand) {
+          let best = -1; for (let j = k + 1; j <= v.lim && j < N; j++) if (best < 0 || giorni[j].length < giorni[best].length) best = j;
+          if (best >= 0 && giorni[best].length + 1 < giorni[k].length) { mossa = [v, best]; break; }
+        }
+        if (!mossa) break;
+        giorni[k].splice(giorni[k].indexOf(mossa[0]), 1); giorni[mossa[1]].push(mossa[0]);
+        mossa[0].a = mossa[1]; mossa[0].spostato = true; mossa[0].data = dayAdd(t, mossa[1]);
+      }
+    }
+  }
+  const mappa = new Map(voci.map(v => [v.fid, v]));
+  return { t, voci: mappa, giorni, tetto, auto, nSpostati: voci.filter(v => v.spostato).length, flusso };
+}
+/* Il piano di oggi: all'apertura del giorno si fissa chi viene spostato (così la lista non cambia mentre studi). */
+function pianoCarico() {
+  const t = todayStr();
+  if (PIANO && PIANO.t === t) return PIANO;
+  const B = D.bilancio && typeof D.bilancio === 'object' ? D.bilancio : (D.bilancio = { giorno: null, voci: {} });
+  let p = calcolaPiano(t, B.giorno === t ? (B.voci || {}) : {});
+  if (B.giorno !== t && bilanciaAttivo()) {
+    const voci = {}; p.voci.forEach((v, fid) => { if (v.spostato && v.a > 0 && v.dn <= t) voci[fid] = { d: v.ud, fino: v.data }; });
+    D.bilancio = { giorno: t, voci }; save();
+    p = calcolaPiano(t, voci);
+  }
+  PIANO = p; return p;
+}
+const azzeraBilancio = () => { D.bilancio = { giorno: null, voci: {} }; save(); };
+/* Scadenza con il bilanciamento del carico (bil = {da, a} se il passaggio è stato spostato). */
+function scadenza(fid, M, G) {
+  const x = scadenzaGrezza(fid, M, G); if (!x || !bilanciaAttivo()) return x;
+  const v = pianoCarico().voci.get(fid); if (!v || !v.spostato) return x;
+  return Object.assign({}, x, { rit: giorniTra(v.data, todayStr()), bil: { da: v.dn, a: v.data } });
+}
+/* Passaggi al giorno a regime con una retention (somma di 1/pausa di quelli votati, senza ciclo). */
+function flussoStimato(r) {
+  const M = mappaVoti(); let s = 0;
+  C.frammenti.forEach(f => { if (C.hidden.has(f.brano) || eNuovo(f.id) || D.cicli[f.id]) return; const x = M.get(f.id); if (x) s += 1 / pausaStato(statoVoto(x.ultimo), r); });
+  return s;
+}
+/* Quanti ritest non sono peggiorati rispetto al voto precedente (indicativo: non è la retention vera e propria). */
+function ritestOsservati() {
+  let tot = 0, ok = 0;
+  mappaVoti().forEach(x => { for (let k = 1; k < x.storia.length; k++) { tot++; if (statoVoto(x.storia[k]).liv >= statoVoto(x.storia[k - 1]).liv) ok++; } });
+  return { tot, ok };
+}
+
+/* ---------------- schermata Carico ---------------- */
+let caricoN = 14, caricoSel = null;
+const fmtGiornoCorto = d => dparse(d).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
+function righeCarico(P, n) {
+  return Array.from({ length: n }, (_, k) => ({ k, d: dayAdd(P.t, k), voci: P.giorni[k] || [] }));
+}
+SCREENS.carico = () => {
+  const P = pianoCarico(), n = caricoN, righe = righeCarico(P, n), tot = righe.map(r => r.voci.length);
+  const max = Math.max(1, P.tetto, ...tot), somma = tot.reduce((a, b) => a + b, 0), picco = righe.reduce((a, r) => r.voci.length > a.voci.length ? r : a, righe[0]);
+  const arretrati = (P.giorni[0] || []).filter(v => v.dn < P.t).length;
+  const col = r => {
+    const per = new Map(); r.voci.forEach(v => per.set(v.liv, (per.get(v.liv) || 0) + 1));
+    const segs = [...per.entries()].sort((a, b) => a[0] - b[0]).map(([liv, c]) => `<i style="height:${(c / max * 100).toFixed(1)}%;background:${liv < 0 ? 'var(--muted)' : `hsl(${tintaLiv(liv)} 62% 48%)`}"></i>`).join('');
+    const lab = n <= 14 ? dparse(r.d).toLocaleDateString('it-IT', { weekday: 'short' }).slice(0, 2) + '<br>' + dparse(r.d).getDate() : (r.k % 5 === 0 ? dparse(r.d).getDate() : '');
+    return `<button class="ccol${r.k === 0 ? ' today' : ''}${caricoSel === r.d ? ' sel' : ''}" data-act="cgiorno" data-d="${r.d}" aria-label="${esc(fmtGiornoCorto(r.d))}: ${r.voci.length} passaggi"><span class="cn">${n <= 14 && r.voci.length ? r.voci.length : ''}</span><span class="cbar">${segs}</span><span class="cd">${lab}</span></button>`;
+  };
+  const sel = caricoSel && righe.find(r => r.d === caricoSel);
+  const dettaglio = sel ? `<section class="card"><div class="cardh"><span class="label">${esc(fmtGiornoCorto(sel.d))}${sel.k === 0 ? ' · oggi' : ''} · ${sel.voci.length}</span><button class="link" data-act="cgiorno" data-d="${sel.d}">Chiudi</button></div>
+    ${sel.voci.length ? [...sel.voci].sort((a, b) => a.brano.localeCompare(b.brano) || primaBattuta(fr(a.fid)) - primaBattuta(fr(b.fid))).map(v => { const f = fr(v.fid); if (!f) return ''; const s = v.liv >= 0 ? STATI[v.liv] : null;
+      return `<div class="frow"${v.liv >= 0 ? ` data-vc style="${vcVars(tintaLiv(v.liv))}"` : ''}><button class="fbody" data-act="go" data-h="#frag/${esc(encodeURIComponent(f.id))}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo || '')}<span class="fmeta">${[esc(branoBreve(f.brano)), s ? esc(s.nome) : 'ciclo intensivo', v.spostato && v.dn !== v.data ? 'spostato da ' + esc(fmtDayMonth(v.dn)) : v.fisso && !v.spostato ? (D.cicli[f.id] ? 'intensivo' : 'rinviato') : ''].filter(Boolean).join(' · ')}</span></button></div>`; }).join('')
+      : '<p class="muted small" style="margin:0">Nessun passaggio in scadenza.</p>'}</section>` : '';
+  const ritest = ritestOsservati(), R = retDesiderata();
+  app.innerHTML = topbar('Storico', 'Carico: passaggi in scadenza') + `<main class="wrap tabbed">${histSeg('carico')}
+    <section class="card"><div class="cardh"><span class="label">Previsione</span>
+      <div class="seg small">${[7, 14, 30, 60].map(v => `<button data-act="cgiorni" data-v="${v}" class="${n === v ? 'on' : ''}" aria-pressed="${n === v}">${v} g</button>`).join('')}</div></div>
+      <div class="cchart" style="--capf:${(P.tetto / max).toFixed(3)}">${bilanciaAttivo() ? '<span class="ccap" aria-hidden="true"></span>' : ''}${righe.map(col).join('')}</div>
+      <p class="small muted" style="margin:8px 0 0">Oggi ${tot[0]}${arretrati ? ` (${arretrati} in ritardo)` : ''} · domani ${tot[1] || 0} · prossimi ${n} giorni: ${somma}, in media ${fmtN(somma / n)} al giorno · picco ${picco.voci.length} il ${esc(fmtDayMonth(picco.d))}.</p>
+      <p class="small muted" style="margin:6px 0 0">Conta la prossima scadenza di ciascun passaggio votato: i ritest successivi dipendono dagli stati che darai. Tocca una barra per vedere i passaggi.</p></section>
+    ${dettaglio}
+    <section class="card"><div class="label">Bilanciamento</div>
+      <div class="optrow"><span>Distribuisci il carico</span><div class="seg small"><button data-act="cbil" data-v="1" class="${bilanciaAttivo() ? 'on' : ''}">Sì</button><button data-act="cbil" data-v="0" class="${bilanciaAttivo() ? '' : 'on'}">No</button></div></div>
+      <div class="optrow"><span>Massimo al giorno</span><button class="btn inline" style="margin:0" data-act="ctetto">${D.impostazioni.carico_max >= 1 ? D.impostazioni.carico_max : 'Automatico (' + P.auto + ')'}</button></div>
+      <p class="small muted" style="margin:6px 0 0">Se un giorno supera il massimo, i passaggi più consolidati passano ai giorni dopo con meno carico: mai prima della scadenza e al massimo di un quarto della pausa (Pronto 5 giorni, Quasi 3, Pulito lento 1; Sufficiente e Non regge non si spostano). Quelli con ciclo intensivo o rinvio restano dove sono. ${bilanciaAttivo() ? (P.nSpostati ? `Ora ne sono spostati ${P.nSpostati}.` : 'Ora nessuno è spostato.') : 'Ora è spento.'}</p></section>
+    <section class="card"><div class="label">Retention desiderata</div>
+      <div class="optrow"><span>${Math.round(R * 100)}%${R === RET_RIF ? ' (di partenza)' : ''}</span><button class="btn inline" style="margin:0" data-act="cret">Cambia</button></div>
+      <p class="small muted" style="margin:6px 0 0">Più bassa la retention, più lunghe le pause e meno passaggi al giorno. Stima a regime: ${fmtN(flussoStimato())} passaggi al giorno. Pause attuali: ${[...STATI].reverse().map(s => `${esc(s.breve || s.nome)} ${pausaStato(s)} g`).join(', ')}.${ritest.tot >= 10 ? ` Finora ${ritest.ok} ritest su ${ritest.tot} (${Math.round(ritest.ok / ritest.tot * 100)}%) non sono peggiorati rispetto al voto prima: è un dato indicativo, non la retention misurata.` : ''}</p></section>
+  </main>` + tabs('history');
+};
+function tettoSheet() {
+  const P = pianoCarico(), cur = D.impostazioni.carico_max >= 1 ? D.impostazioni.carico_max : '';
+  openSheet(`<h2>Massimo al giorno</h2>
+    <p class="small muted" style="margin:-6px 0 4px">Oltre questo numero i passaggi più consolidati si spostano. Lascia vuoto per il valore automatico (ora ${P.auto}, ricavato da quanti passaggi tornano al giorno a regime).</p>
+    <div class="field"><label for="ctn">Passaggi al giorno</label><input type="number" id="ctn" inputmode="numeric" min="1" max="200" value="${cur}" placeholder="Automatico"></div>
+    <button class="btn primary xl" id="ctok">Salva</button><button class="btn" data-act="closesheet">Annulla</button>`, sh => {
+    $('#ctok', sh).addEventListener('click', () => {
+      const raw = $('#ctn', sh).value.trim(), v = Math.round(Number(raw));
+      if (raw !== '' && !(v >= 1 && v <= 200)) { toast('Da 1 a 200, oppure vuoto'); return; }
+      if (raw === '') delete D.impostazioni.carico_max; else D.impostazioni.carico_max = v;
+      azzeraBilancio(); closeSheet(); toast(raw === '' ? 'Massimo automatico' : `Massimo ${v} al giorno`); render();
+    });
+  });
+}
+function retentionSheet() {
+  const R0 = Math.round(retDesiderata() * 100);
+  const tab = r => [...STATI].reverse().map(s => `<li><b>${esc(s.nome)}</b> ${s.pausa} → ${pausaStato(s, r)} ${pausaStato(s, r) === 1 ? 'giorno' : 'giorni'}</li>`).join('');
+  openSheet(`<h2>Retention desiderata</h2>
+    <p class="small muted" style="margin:-6px 0 4px">Probabilità di ricordare un passaggio quando torna. Le pause di partenza (Pronto 21 giorni, Quasi 14, Pulito lento 6, Sufficiente 2) valgono al 90%. Abbassandola le pause si allungano come nelle app di ripasso a intervalli (curva di oblio esponenziale), alzandola si accorciano. Non regge resta 1 giorno. La scelta vale anche per i voti già dati: cambiano le scadenze.</p>
+    <div class="field"><label for="crn">Retention (70-97%)</label><input type="number" id="crn" inputmode="numeric" min="70" max="97" value="${R0}"></div>
+    <ul class="news" id="crt">${tab(R0 / 100)}</ul><p class="small muted" id="crf" style="margin:4px 0 8px"></p>
+    <button class="btn primary xl" id="crok">Salva</button><button class="btn" id="crrif">Torna al 90%</button><button class="btn" data-act="closesheet">Annulla</button>`, sh => {
+    const aggiorna = () => { const v = Number($('#crn', sh).value); if (!(v >= 70 && v <= 97)) { $('#crf', sh).textContent = ''; return; } const r = v / 100; $('#crt', sh).innerHTML = tab(r); $('#crf', sh).textContent = `Passaggi al giorno a regime: ${fmtN(flussoStimato())} ora, ${fmtN(flussoStimato(r))} con il ${v}%.`; };
+    $('#crn', sh).addEventListener('input', aggiorna); aggiorna();
+    const salva = v => { if (v === 90) delete D.impostazioni.retention; else D.impostazioni.retention = v / 100; azzeraBilancio(); closeSheet(); toast(`Retention ${v}%`); render(); };
+    $('#crok', sh).addEventListener('click', () => { const v = Math.round(Number($('#crn', sh).value)); if (!(v >= 70 && v <= 97)) { toast('Da 70 a 97'); return; } salva(v); });
+    $('#crrif', sh).addEventListener('click', () => salva(90));
+  });
+}
