@@ -467,3 +467,7 @@ Chiesto da Alessandro il 19/12/2026. Codice in `src/js/48-carico.js`, test `test
 - **Stabilità.** All'apertura di ogni giorno gli spostati da oggi in poi si fissano in `D.bilancio = {giorno, voci:{fid:{d (data dell'ultimo voto), fino}}}`: studiando durante la giornata l'elenco non cambia; un voto nuovo annulla lo spostamento. I giorni futuri si ricalcolano a ogni apertura. Cambiare massimo, interruttore o retention azzera la fissazione.
 - **Previsione.** Storico › Carico: barre per 7/14/30/60 giorni (oggi include i ritardi), colori per stato, riga tratteggiata del massimo, elenco dei passaggi toccando una barra. Conta solo la prossima scadenza di ogni passaggio votato.
 - **Retention.** `D.impostazioni.retention` (0,70-0,97; assente = 0,90). Pausa = round(pausa di partenza × ln R / ln 0,90), minimo 1; Non regge resta 1. Vale anche per i voti già dati (le scadenze si ricalcolano). Il modello esponenziale è una scelta di lavoro: la retention non è misurata, la scheda mostra solo quanti ritest non sono peggiorati. `D.impostazioni.bilancia = false` spegne il bilanciamento.
+
+### 23.1 Retention per brano (app 4.9.0)
+
+Chiesto da Alessandro il 19/12/2026. `D.impostazioni.retention_brani = { brano: 0,70-0,97 }`: se presente per il brano di un frammento sostituisce la retention globale nel calcolo delle sue pause (`retDi(fid)` → `pausaStato(stato, r)`, `pausaDi(u, fid)`, `ritardo(u, fid)`); altrimenti vale la globale. Si imposta da Storico › Carico › «Retention per brano». Stessa formula del § 23.

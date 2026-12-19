@@ -121,6 +121,7 @@ const ACT = {
   cbil: el => { if (el.dataset.v === '0') D.impostazioni.bilancia = false; else delete D.impostazioni.bilancia; azzeraBilancio(); render(); },
   ctetto: () => tettoSheet(),
   cret: () => retentionSheet(),
+  cretbrano: el => retentionSheet(el.dataset.id),
   period: el => { histPeriod = el.dataset.v; render(); },
   histall: () => { histAll = true; render(); },
   tema: el => { D.impostazioni.tema = el.dataset.v; save(); applyPrefs(); render(); },

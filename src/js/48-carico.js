@@ -7,6 +7,10 @@
 const CARICO = { tolleranza: 0.25, tetto_min: 6, margine: 1.25 };
 const RET_RIF = 0.90, RET_MIN = 0.70, RET_MAX = 0.97;
 const retDesiderata = () => { const r = Number(D.impostazioni.retention); return r >= RET_MIN - 1e-9 && r <= RET_MAX + 1e-9 ? r : RET_RIF; };
+const validaRet = r => { r = Number(r); return r >= RET_MIN - 1e-9 && r <= RET_MAX + 1e-9 ? r : null; };
+/* 4.9: retention per brano (D.impostazioni.retention_brani { brano: 0,85 }); se manca vale quella globale. */
+const retBrano = bid => validaRet((D.impostazioni.retention_brani || {})[bid]);
+const retDi = fid => { const f = fid && fr(fid); return (f && retBrano(f.brano)) || null; };   // null = quella globale
 const fattoreRet = r => Math.log(r == null ? retDesiderata() : r) / Math.log(RET_RIF);
 /* Pausa di uno stato con la retention scelta; Non regge (lo stato più indietro) non cambia. */
 function pausaStato(s, r) { return s.liv === 0 ? s.pausa : Math.max(1, Math.round(s.pausa * fattoreRet(r))); }
@@ -18,7 +22,7 @@ function calcolaPiano(t, frozen) {
   C.frammenti.forEach(f => {
     if (C.hidden.has(f.brano) || eNuovo(f.id)) return;
     const x = scadenzaGrezza(f.id, M, G); if (!x) return;
-    const pa = x.i ? pausaStato(x.i.s) : 0, dn = dayAdd(t, -x.rit), ud = x.i ? x.i.u.d : null;
+    const pa = x.i ? pausaStato(x.i.s, retDi(f.id)) : 0, dn = dayAdd(t, -x.rit), ud = x.i ? x.i.u.d : null;
     flusso += x.z ? x.z.c.n / (x.z.c.n + x.z.c.m) : pa ? 1 / pa : 0;
     const v = { fid: f.id, brano: f.brano, dn, ud, liv: x.i ? x.i.liv : -1, pausa: pa, fisso: !!x.z || !!x.rinvio, spostato: false, data: dn };
     v.tol = bilanciaAttivo() && !v.fisso ? Math.floor(pa * CARICO.tolleranza) : 0;
@@ -70,9 +74,9 @@ function scadenza(fid, M, G) {
   return Object.assign({}, x, { rit: giorniTra(v.data, todayStr()), bil: { da: v.dn, a: v.data } });
 }
 /* Passaggi al giorno a regime con una retention (somma di 1/pausa di quelli votati, senza ciclo). */
-function flussoStimato(r) {
+function flussoStimato(r, bid) {   // r sostituisce la retention globale (quelle dei brani restano); con bid: solo quel brano, con r
   const M = mappaVoti(); let s = 0;
-  C.frammenti.forEach(f => { if (C.hidden.has(f.brano) || eNuovo(f.id) || D.cicli[f.id]) return; const x = M.get(f.id); if (x) s += 1 / pausaStato(statoVoto(x.ultimo), r); });
+  C.frammenti.forEach(f => { if (C.hidden.has(f.brano) || eNuovo(f.id) || D.cicli[f.id] || (bid && f.brano !== bid)) return; const x = M.get(f.id); if (x) s += 1 / pausaStato(statoVoto(x.ultimo), bid ? r : (retDi(f.id) || r)); });
   return s;
 }
 /* Quanti ritest non sono peggiorati rispetto al voto precedente (indicativo: non è la retention vera e propria). */
@@ -118,6 +122,9 @@ SCREENS.carico = () => {
     <section class="card"><div class="label">Retention desiderata</div>
       <div class="optrow"><span>${Math.round(R * 100)}%${R === RET_RIF ? ' (di partenza)' : ''}</span><button class="btn inline" style="margin:0" data-act="cret">Cambia</button></div>
       <p class="small muted" style="margin:6px 0 0">Più bassa la retention, più lunghe le pause e meno passaggi al giorno. Stima a regime: ${fmtN(flussoStimato())} passaggi al giorno. Pause attuali: ${[...STATI].reverse().map(s => `${esc(s.breve || s.nome)} ${pausaStato(s)} g`).join(', ')}.${ritest.tot >= 10 ? ` Finora ${ritest.ok} ritest su ${ritest.tot} (${Math.round(ritest.ok / ritest.tot * 100)}%) non sono peggiorati rispetto al voto prima: è un dato indicativo, non la retention misurata.` : ''}</p></section>
+    <section class="card"><div class="label">Retention per brano</div>
+      <p class="small muted" style="margin:4px 0 6px">Un brano con la sua retention ignora quella globale: utile per tenere più corte le pause dei brani da suonare presto.</p>
+      ${C.braniVis.filter(b => !b.solo_tempo && C.frammenti.some(f => f.brano === b.id)).map(b => { const rb = retBrano(b.id); return `<div class="optrow"><span>${esc(b.nome)}<br><span class="small muted">${rb ? Math.round(rb * 100) + '% (solo questo brano)' : Math.round(R * 100) + '% (globale)'}</span></span><button class="btn inline" style="margin:0" data-act="cretbrano" data-id="${esc(b.id)}">Cambia</button></div>`; }).join('')}</section>
   </main>` + tabs('history');
 };
 function tettoSheet() {
@@ -134,18 +141,20 @@ function tettoSheet() {
     });
   });
 }
-function retentionSheet() {
-  const R0 = Math.round(retDesiderata() * 100);
+function retentionSheet(bid) {
+  const b = bid && C.B.get(bid), R0 = Math.round((b ? retBrano(bid) || retDesiderata() : retDesiderata()) * 100);
   const tab = r => [...STATI].reverse().map(s => `<li><b>${esc(s.nome)}</b> ${s.pausa} → ${pausaStato(s, r)} ${pausaStato(s, r) === 1 ? 'giorno' : 'giorni'}</li>`).join('');
-  openSheet(`<h2>Retention desiderata</h2>
+  openSheet(`<h2>${b ? 'Retention · ' + esc(b.nome) : 'Retention desiderata'}</h2>
     <p class="small muted" style="margin:-6px 0 4px">Probabilità di ricordare un passaggio quando torna. Le pause di partenza (Pronto 21 giorni, Quasi 14, Pulito lento 6, Sufficiente 2) valgono al 90%. Abbassandola le pause si allungano come nelle app di ripasso a intervalli (curva di oblio esponenziale), alzandola si accorciano. Non regge resta 1 giorno. La scelta vale anche per i voti già dati: cambiano le scadenze.</p>
     <div class="field"><label for="crn">Retention (70-97%)</label><input type="number" id="crn" inputmode="numeric" min="70" max="97" value="${R0}"></div>
     <ul class="news" id="crt">${tab(R0 / 100)}</ul><p class="small muted" id="crf" style="margin:4px 0 8px"></p>
-    <button class="btn primary xl" id="crok">Salva</button><button class="btn" id="crrif">Torna al 90%</button><button class="btn" data-act="closesheet">Annulla</button>`, sh => {
-    const aggiorna = () => { const v = Number($('#crn', sh).value); if (!(v >= 70 && v <= 97)) { $('#crf', sh).textContent = ''; return; } const r = v / 100; $('#crt', sh).innerHTML = tab(r); $('#crf', sh).textContent = `Passaggi al giorno a regime: ${fmtN(flussoStimato())} ora, ${fmtN(flussoStimato(r))} con il ${v}%.`; };
+    <button class="btn primary xl" id="crok">Salva</button><button class="btn" id="crrif">${b ? 'Usa quella globale' : 'Torna al 90%'}</button><button class="btn" data-act="closesheet">Annulla</button>`, sh => {
+    const aggiorna = () => { const v = Number($('#crn', sh).value); if (!(v >= 70 && v <= 97)) { $('#crf', sh).textContent = ''; return; } const r = v / 100; $('#crt', sh).innerHTML = tab(r); $('#crf', sh).textContent = `Passaggi al giorno a regime${b ? ' per questo brano' : ''}: ${fmtN(b ? flussoStimato(retBrano(bid) || retDesiderata(), bid) : flussoStimato())} ora, ${fmtN(flussoStimato(r, bid))} con il ${v}%.`; };
     $('#crn', sh).addEventListener('input', aggiorna); aggiorna();
-    const salva = v => { if (v === 90) delete D.impostazioni.retention; else D.impostazioni.retention = v / 100; azzeraBilancio(); closeSheet(); toast(`Retention ${v}%`); render(); };
+    const salva = v => {
+      if (b) { const m = D.impostazioni.retention_brani = D.impostazioni.retention_brani || {}; if (v == null) delete m[bid]; else m[bid] = v / 100; }
+      else if (v === 90) delete D.impostazioni.retention; else D.impostazioni.retention = v / 100; azzeraBilancio(); closeSheet(); toast(v == null ? 'Retention globale' : `Retention ${v}%`); render(); };
     $('#crok', sh).addEventListener('click', () => { const v = Math.round(Number($('#crn', sh).value)); if (!(v >= 70 && v <= 97)) { toast('Da 70 a 97'); return; } salva(v); });
-    $('#crrif', sh).addEventListener('click', () => salva(90));
+    $('#crrif', sh).addEventListener('click', () => salva(b ? null : 90));
   });
 }

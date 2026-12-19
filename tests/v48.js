@@ -12,7 +12,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const w = (ms = 450) => p.waitForTimeout(ms);
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => { errs.push('finestra di sistema: ' + d.message()); d.dismiss(); });
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '4.8.0', 'versione 4.8.0');
+  ok(await p.evaluate(() => APP_VERSION) === '4.9.0', 'versione 4.8.0');
 
   /* 20 Pronto votati 20 giorni fa (tornano domani) + 3 Quasi di 12 giorni fa (fra 2 giorni); massimo 10 */
   const ids = await p.evaluate(() => {
@@ -60,6 +60,20 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(rr.c < 14, 'retention 95%: pausa più corta');
   await p.evaluate(() => { D.impostazioni.carico_max = 10; azzeraBilancio(); });
 
+  /* 4.9: retention per brano: ha la precedenza sulla globale */
+  const rb = await p.evaluate(() => {
+    const t = todayStr(), a = C.frammenti.find(f => f.brano === 'op111').id, m = C.frammenti.find(f => f.brano === 'mephisto').id;
+    [a, m].forEach(id => { D.stato_frammenti[id] = 'consolidato'; D.riascolti = D.riascolti.filter(x => x.frammento !== id); D.riascolti.push({ frammento: id, data: dayAdd(t, -14), voto: 8.5, stato: 'quasi', fonte: 'mano', t: dayAdd(t, -14) + 'T10:00:00' }); D.cicli[id] && delete D.cicli[id]; });
+    D.impostazioni.carico_max = 100; azzeraBilancio();
+    const prima = [infoVoto(a).rit, infoVoto(m).rit];
+    D.impostazioni.retention_brani = { op111: 0.8 }; azzeraBilancio();
+    const dopo = [infoVoto(a).rit, infoVoto(m).rit, retDi(a), retDi(m)];
+    D.impostazioni.retention = 0.8; delete D.impostazioni.retention_brani; delete D.impostazioni.retention; D.impostazioni.carico_max = 10; azzeraBilancio();
+    return { prima, dopo };
+  });
+  ok(rb.prima.join() === '0,0', 'senza retention per brano: Quasi di 14 giorni fa scade oggi in entrambi');
+  ok(rb.dopo[0] < 0 && rb.dopo[1] === 0 && rb.dopo[2] === 0.8 && rb.dopo[3] === null, 'retention 80% solo su op. 111: pausa più lunga lì, Mephisto invariato');
+
   /* schermata */
   await p.evaluate(() => { location.hash = '#carico'; }); await w(600);
   ok(await p.locator('.ccol').count() === 14, '14 barre');
@@ -75,6 +89,10 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   if (shots) await p.screenshot({ path: `${shots}/v48-retention.png` });
   await p.locator('#crok').click(); await w();
   ok(await p.evaluate(() => D.impostazioni.retention === 0.8), 'retention 80% salvata');
+  await p.locator('[data-act="cretbrano"][data-id="op111"]').click(); await w(); await p.fill('#crn', '85'); await p.locator('#crok').click(); await w();
+  ok(await p.evaluate(() => D.impostazioni.retention_brani.op111 === 0.85), 'retention per brano salvata');
+  await p.locator('[data-act="cretbrano"][data-id="op111"]').click(); await w(); await p.locator('#crrif').click(); await w();
+  ok(await p.evaluate(() => !('op111' in D.impostazioni.retention_brani)), 'usa la globale: override tolto');
   await p.locator('[data-act="ctetto"]').click(); await w(); await p.fill('#ctn', ''); await p.locator('#ctok').click(); await w();
   ok(await p.evaluate(() => !(D.impostazioni.carico_max >= 1)), 'massimo automatico');
   ok(await p.evaluate(() => { const P = pianoCarico(); return P.auto >= 6; }), 'massimo automatico >= 6');

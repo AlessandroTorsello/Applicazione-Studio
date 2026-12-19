@@ -101,10 +101,10 @@ function mappaVoti() {
   return out;
 }
 /* Pausa dopo un voto: quella del suo stato, anche per i punti sporchi di una prova (4.2.1). */
-const pausaDi = u => pausaStato(statoVoto(u));   // 4.2.1: anche la Prova segue la pausa dello stato; 4.8: scalata dalla retention (48-carico.js)
+const pausaDi = (u, fid) => pausaStato(statoVoto(u), retDi(fid));   // 4.2.1: anche la Prova segue la pausa dello stato; 4.8: scalata dalla retention (48-carico.js)
 const giorniDa = u => Math.max(0, giorniTra(u.d, todayStr()));
 /* Ritardo in giorni: negativo finché dura la pausa, 0 il giorno in cui finisce. */
-const ritardo = u => giorniDa(u) - pausaDi(u);
+const ritardo = (u, fid) => giorniDa(u) - pausaDi(u, fid);
 /* 4.2.1: rinvio scelto da te. Il frammento non torna in «Da ripassare» prima di «fino» (solo più tardi della pausa, mai prima).
    Vale l'ultimo rinvio del frammento, se non è stato tolto e non c'è un voto più recente: un voto nuovo lo chiude. */
 function rinvioDi(fid, u) {
@@ -113,7 +113,7 @@ function rinvioDi(fid, u) {
 }
 function infoVoto(fid, M) {
   const x = (M || mappaVoti()).get(fid); if (!x) return null;
-  const u = x.ultimo, s = statoVoto(u), r = rinvioDi(fid, u), rit0 = ritardo(u), ritR = r ? giorniTra(r.fino, todayStr()) : rit0;
+  const u = x.ultimo, s = statoVoto(u), r = rinvioDi(fid, u), rit0 = ritardo(u, fid), ritR = r ? giorniTra(r.fino, todayStr()) : rit0;
   return { u, s, liv: s.liv, g: giorniDa(u), rit: Math.min(rit0, ritR), rinvio: r && ritR < 0 && ritR < rit0 ? r : null, storia: x.storia };
 }
 function rinvia(ids, giorni) {
@@ -304,7 +304,7 @@ function spostaLezione(fid, data, M, G) {
   const f = fr(fid); if (!f || eNuovo(fid) || D.cicli[fid]) return null;
   const x = scadenza(fid, M, G); if (!x || !x.i) return null;
   const u = x.i.u; if (data < u.d) return null;
-  const p = pausaDi(u), ora = dayAdd(todayStr(), -x.rit), t2 = dayAdd(u.d, Math.round(p * LEZ.tetto)), tetto = t2 > dayAdd(data, 1) ? t2 : dayAdd(data, 1);
+  const p = pausaDi(u, fid), ora = dayAdd(todayStr(), -x.rit), t2 = dayAdd(u.d, Math.round(p * LEZ.tetto)), tetto = t2 > dayAdd(data, 1) ? t2 : dayAdd(data, 1);
   let fino = dayAdd(data, Math.max(1, Math.ceil(p * LEZ.frazione))); if (fino > tetto) fino = tetto;
   return fino > ora ? { fid, fino, prima: ora } : null;
 }
