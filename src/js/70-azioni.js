@@ -120,6 +120,7 @@ const ACT = {
   cgiorni: el => { caricoN = +el.dataset.v; caricoSel = null; render(); },
   cbil: el => { if (el.dataset.v === '0') D.impostazioni.bilancia = false; else delete D.impostazioni.bilancia; azzeraBilancio(); render(); },
   ctetto: () => tettoSheet(),
+  ccap: el => capacitaSheet(el.dataset.d),
   cret: () => retentionSheet(),
   cretbrano: el => retentionSheet(el.dataset.id),
   period: el => { histPeriod = el.dataset.v; render(); },

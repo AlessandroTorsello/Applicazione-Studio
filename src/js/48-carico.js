@@ -15,6 +15,10 @@ const fattoreRet = r => Math.log(r == null ? retDesiderata() : r) / Math.log(RET
 /* Pausa di uno stato con la retention scelta; Non regge (lo stato più indietro) non cambia. */
 function pausaStato(s, r) { return s.liv === 0 ? s.pausa : Math.max(1, Math.round(s.pausa * fattoreRet(r))); }
 const bilanciaAttivo = () => D.impostazioni.bilancia !== false;
+/* 4.10: capacità del giorno (D.impostazioni.capacita { 'AAAA-MM-GG': 0-1 }): 0,5 = solo metà del carico previsto, 0 = giorno di pausa.
+   I passaggi in eccesso passano ai giorni dopo con più spazio, anche oltre la tolleranza del bilanciamento e anche con il bilanciamento spento. */
+const capGiorno = d => { const c = (D.impostazioni.capacita || {})[d]; return c != null && c >= 0 && c < 1 ? Number(c) : 1; };
+const haCap = () => Object.keys(D.impostazioni.capacita || {}).some(d => d >= todayStr() && capGiorno(d) < 1);
 
 function calcolaPiano(t, frozen) {
   const M = mappaVoti(), G = giorniStudio(), voci = [], idx = d => Math.max(0, giorniTra(t, d));
@@ -25,23 +29,37 @@ function calcolaPiano(t, frozen) {
     const pa = x.i ? pausaStato(x.i.s, retDi(f.id)) : 0, dn = dayAdd(t, -x.rit), ud = x.i ? x.i.u.d : null;
     flusso += x.z ? x.z.c.n / (x.z.c.n + x.z.c.m) : pa ? 1 / pa : 0;
     const v = { fid: f.id, brano: f.brano, dn, ud, liv: x.i ? x.i.liv : -1, pausa: pa, fisso: !!x.z || !!x.rinvio, spostato: false, data: dn };
+    v.ciclo = !!x.z;
     v.tol = bilanciaAttivo() && !v.fisso ? Math.floor(pa * CARICO.tolleranza) : 0;
     const z = frozen && frozen[f.id];
     if (z && !v.fisso && z.d === ud && z.fino > t) { v.fisso = true; v.data = z.fino; v.spostato = true; }   // deciso all'apertura del giorno
     v.lim = idx(dayAdd(dn, v.tol)); v.a = idx(v.data);
     voci.push(v);
   });
-  const N = Math.max(2, ...voci.map(v => Math.max(v.a, v.lim) + 1)), giorni = Array.from({ length: N }, () => []);
+  const capD = Object.keys(D.impostazioni.capacita || {}).filter(d => d >= t && capGiorno(d) < 1).map(d => idx(d)), extra = capD.length ? 14 : 0;
+  const N = Math.max(2, ...voci.map(v => Math.max(v.a, v.lim) + 1), ...capD.map(k => k + 1)) + extra, giorni = Array.from({ length: N }, () => []);
   voci.forEach(v => giorni[v.a].push(v));
   const auto = Math.max(CARICO.tetto_min, Math.ceil(flusso * CARICO.margine)), manuale = Number(D.impostazioni.carico_max);
   const tetto = manuale >= 1 ? Math.round(manuale) : auto;
+  const fc = k => capGiorno(dayAdd(t, k)), tk = k => { const f = fc(k); return f >= 1 ? tetto : Math.floor(tetto * f + 1e-9); };
+  const sposta = (v, j) => { const k = v.a; giorni[k].splice(giorni[k].indexOf(v), 1); giorni[j].push(v); v.a = j; v.spostato = true; v.data = dayAdd(t, j); };
+  if (capD.length) {   // giorni ridotti: l'eccesso passa ai giorni dopo con più spazio (prima i più consolidati)
+    for (let k = 0; k < N; k++) {
+      while (fc(k) < 1 && giorni[k].length > tk(k)) {
+        const v = giorni[k].filter(x => !x.ciclo).sort((a, b) => b.liv - a.liv || b.pausa - a.pausa || (a.fid < b.fid ? -1 : 1))[0]; if (!v) break;
+        let best = -1; for (let j = k + 1; j < N; j++) { if (tk(j) < 1) continue; if (giorni[j].length < tk(j)) { best = j; break; } if (best < 0 || giorni[j].length / tk(j) < giorni[best].length / tk(best) - 1e-9) best = j; }
+        if (best < 0) break;
+        sposta(v, best);
+      }
+    }
+  }
   if (bilanciaAttivo()) {
     for (let k = 0; k < N; k++) {
-      while (giorni[k].length > tetto) {
+      while (giorni[k].length > tk(k) && fc(k) >= 1) {
         const cand = giorni[k].filter(v => !v.fisso && v.lim > k).sort((a, b) => b.liv - a.liv || b.pausa - a.pausa || b.lim - a.lim || (a.fid < b.fid ? -1 : 1));
         let mossa = null;
         for (const v of cand) {
-          let best = -1; for (let j = k + 1; j <= v.lim && j < N; j++) if (best < 0 || giorni[j].length < giorni[best].length) best = j;
+          let best = -1; for (let j = k + 1; j <= v.lim && j < N; j++) if ((fc(j) >= 1 || (tk(j) >= 1 && giorni[j].length < tk(j))) && (best < 0 || giorni[j].length < giorni[best].length)) best = j;
           if (best >= 0 && giorni[best].length + 1 < giorni[k].length) { mossa = [v, best]; break; }
         }
         if (!mossa) break;
@@ -59,7 +77,7 @@ function pianoCarico() {
   if (PIANO && PIANO.t === t) return PIANO;
   const B = D.bilancio && typeof D.bilancio === 'object' ? D.bilancio : (D.bilancio = { giorno: null, voci: {} });
   let p = calcolaPiano(t, B.giorno === t ? (B.voci || {}) : {});
-  if (B.giorno !== t && bilanciaAttivo()) {
+  if (B.giorno !== t && (bilanciaAttivo() || haCap())) {
     const voci = {}; p.voci.forEach((v, fid) => { if (v.spostato && v.a > 0 && v.dn <= t) voci[fid] = { d: v.ud, fino: v.data }; });
     D.bilancio = { giorno: t, voci }; save();
     p = calcolaPiano(t, voci);
@@ -69,7 +87,7 @@ function pianoCarico() {
 const azzeraBilancio = () => { D.bilancio = { giorno: null, voci: {} }; save(); };
 /* Scadenza con il bilanciamento del carico (bil = {da, a} se il passaggio è stato spostato). */
 function scadenza(fid, M, G) {
-  const x = scadenzaGrezza(fid, M, G); if (!x || !bilanciaAttivo()) return x;
+  const x = scadenzaGrezza(fid, M, G); if (!x || !(bilanciaAttivo() || haCap())) return x;
   const v = pianoCarico().voci.get(fid); if (!v || !v.spostato) return x;
   return Object.assign({}, x, { rit: giorniTra(v.data, todayStr()), bil: { da: v.dn, a: v.data } });
 }
@@ -100,10 +118,11 @@ SCREENS.carico = () => {
     const per = new Map(); r.voci.forEach(v => per.set(v.liv, (per.get(v.liv) || 0) + 1));
     const segs = [...per.entries()].sort((a, b) => a[0] - b[0]).map(([liv, c]) => `<i style="height:${(c / max * 100).toFixed(1)}%;background:${liv < 0 ? 'var(--muted)' : `hsl(${tintaLiv(liv)} 62% 48%)`}"></i>`).join('');
     const lab = n <= 14 ? dparse(r.d).toLocaleDateString('it-IT', { weekday: 'short' }).slice(0, 2) + '<br>' + dparse(r.d).getDate() : (r.k % 5 === 0 ? dparse(r.d).getDate() : '');
-    return `<button class="ccol${r.k === 0 ? ' today' : ''}${caricoSel === r.d ? ' sel' : ''}" data-act="cgiorno" data-d="${r.d}" aria-label="${esc(fmtGiornoCorto(r.d))}: ${r.voci.length} passaggi"><span class="cn">${n <= 14 && r.voci.length ? r.voci.length : ''}</span><span class="cbar">${segs}</span><span class="cd">${lab}</span></button>`;
+    return `<button class="ccol${r.k === 0 ? ' today' : ''}${caricoSel === r.d ? ' sel' : ''}" data-act="cgiorno" data-d="${r.d}" aria-label="${esc(fmtGiornoCorto(r.d))}: ${r.voci.length} passaggi"><span class="cn">${n <= 14 && r.voci.length ? r.voci.length : ''}${n <= 14 && capGiorno(r.d) < 1 ? '<sup>' + Math.round(capGiorno(r.d) * 100) + '%</sup>' : ''}</span><span class="cbar">${segs}</span><span class="cd">${lab}</span></button>`;
   };
   const sel = caricoSel && righe.find(r => r.d === caricoSel);
   const dettaglio = sel ? `<section class="card"><div class="cardh"><span class="label">${esc(fmtGiornoCorto(sel.d))}${sel.k === 0 ? ' · oggi' : ''} · ${sel.voci.length}</span><button class="link" data-act="cgiorno" data-d="${sel.d}">Chiudi</button></div>
+    <div class="optrow"><span>Carico del giorno<br><span class="small muted">${capGiorno(sel.d) < 1 ? Math.round(capGiorno(sel.d) * 100) + '% del previsto' + (capGiorno(sel.d) === 0 ? ' (giorno di pausa)' : '') : '100% (normale)'}</span></span><button class="btn inline" style="margin:0" data-act="ccap" data-d="${sel.d}">Ridimensiona</button></div>
     ${sel.voci.length ? [...sel.voci].sort((a, b) => a.brano.localeCompare(b.brano) || primaBattuta(fr(a.fid)) - primaBattuta(fr(b.fid))).map(v => { const f = fr(v.fid); if (!f) return ''; const s = v.liv >= 0 ? STATI[v.liv] : null;
       return `<div class="frow"${v.liv >= 0 ? ` data-vc style="${vcVars(tintaLiv(v.liv))}"` : ''}><button class="fbody" data-act="go" data-h="#frag/${esc(encodeURIComponent(f.id))}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo || '')}<span class="fmeta">${[esc(branoBreve(f.brano)), s ? esc(s.nome) : 'ciclo intensivo', v.spostato && v.dn !== v.data ? 'spostato da ' + esc(fmtDayMonth(v.dn)) : v.fisso && !v.spostato ? (D.cicli[f.id] ? 'intensivo' : 'rinviato') : ''].filter(Boolean).join(' · ')}</span></button></div>`; }).join('')
       : '<p class="muted small" style="margin:0">Nessun passaggio in scadenza.</p>'}</section>` : '';
@@ -127,6 +146,25 @@ SCREENS.carico = () => {
       ${C.braniVis.filter(b => !b.solo_tempo && C.frammenti.some(f => f.brano === b.id)).map(b => { const rb = retBrano(b.id); return `<div class="optrow"><span>${esc(b.nome)}<br><span class="small muted">${rb ? Math.round(rb * 100) + '% (solo questo brano)' : Math.round(R * 100) + '% (globale)'}</span></span><button class="btn inline" style="margin:0" data-act="cretbrano" data-id="${esc(b.id)}">Cambia</button></div>`; }).join('')}</section>
   </main>` + tabs('history');
 };
+/* Ridimensiona un giorno: percentuale del carico previsto (0 = pausa non prevista). */
+function capacitaSheet(d) {
+  const cur = Math.round(capGiorno(d) * 100);
+  openSheet(`<h2>Carico di ${esc(fmtGiornoCorto(d))}</h2>
+    <p class="small muted" style="margin:-6px 0 4px">Quanta parte del carico previsto vuoi fare quel giorno. I passaggi in eccesso passano ai giorni dopo con più spazio (prima i più consolidati; i passaggi con ciclo intensivo restano). 0% = giorno di pausa non prevista. Vale solo per quel giorno e si cancella da sola.</p>
+    <div class="seg small" style="margin-bottom:8px">${[0, 25, 50, 75, 100].map(v => `<button data-v="${v}" class="ccp${cur === v ? ' on' : ''}">${v}%</button>`).join('')}</div>
+    <div class="field"><label for="ccn">Percentuale (0-100)</label><input type="number" id="ccn" inputmode="numeric" min="0" max="100" value="${cur}"></div>
+    <button class="btn primary xl" id="ccok">Salva</button><button class="btn" data-act="closesheet">Annulla</button>`, sh => {
+    sh.querySelectorAll('.ccp').forEach(b => b.addEventListener('click', () => { $('#ccn', sh).value = b.dataset.v; }));
+    $('#ccok', sh).addEventListener('click', () => {
+      const raw = $('#ccn', sh).value.trim(), v = Math.round(Number(raw));
+      if (raw === '' || !(v >= 0 && v <= 100)) { toast('Da 0 a 100'); return; }
+      const m = D.impostazioni.capacita = D.impostazioni.capacita || {};
+      Object.keys(m).forEach(k => { if (k < todayStr()) delete m[k]; });
+      if (v >= 100) delete m[d]; else m[d] = v / 100;
+      azzeraBilancio(); closeSheet(); toast(v >= 100 ? 'Giorno normale' : `Giorno al ${v}%`); render();
+    });
+  });
+}
 function tettoSheet() {
   const P = pianoCarico(), cur = D.impostazioni.carico_max >= 1 ? D.impostazioni.carico_max : '';
   openSheet(`<h2>Massimo al giorno</h2>

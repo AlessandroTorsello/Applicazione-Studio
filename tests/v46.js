@@ -13,7 +13,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => { errs.push('finestra di sistema: ' + d.message()); d.dismiss(); });
   const shot = async name => { if (shots) { await w(250); await p.screenshot({ path: `${shots}/${name}.png`, fullPage: true }); } };
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '4.9.0', 'versione 4.6.0');
+  ok(await p.evaluate(() => APP_VERSION) === '4.9.1', 'versione 4.6.0');
 
   /* op111: Pr Pronto di 16 giorni fa (tocca fra 5) · Nr Non regge di 3 giorni fa (in ritardo) · Qt Quasi di 25 giorni fa
      (tetto 28 giorni dal voto) · Ok Pronto di oggi (21 > 11: non si sposta) · Cy col ciclo intensivo · Nu nuovo */
@@ -22,7 +22,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.evaluate(([Pr, Nr, Qt, Ok, Cy, Nu]) => {
     const t = todayStr(), g = k => dayAdd(t, -k), e = (f, k, s, v) => ({ circuito: 1, andata: 1, etichetta: 'A1', frammento: f, brano: 'op111', secondi: 300, rep_completate: 4, test: { g: g(k) }, voto: v, stato: s, cieco: true, app: '4.5.0' });
     const ses = (id, k, l) => ({ id, tipo: 'circuito', modo: 'scritti', data: g(k), inizio: g(k) + 'T09:00:00', circuiti: [], log: l });
-    D.impostazioni.visto_versione = '4.9.0';
+    D.impostazioni.visto_versione = '4.9.1';
     [Pr, Nr, Qt, Ok, Cy].forEach(id => { D.stato_frammenti[id] = 'consolidato'; }); D.stato_frammenti[Nu] = 'nuovo';
     D.sessioni = [ses('s1', 25, [e(Qt, 25, 'quasi', 8.5)]), ses('s2', 16, [e(Pr, 16, 'pronto', 10), e(Cy, 16, 'pronto', 10)]), ses('s3', 3, [e(Nr, 3, 'non_regge', 3)]), ses('s4', 0, [e(Ok, 0, 'pronto', 10)])];
     D.cicli[Cy] = { n: 3, m: 6, dal: g(16), ora: g(16) + 'T09:00:00', app: '4.5.0' };
