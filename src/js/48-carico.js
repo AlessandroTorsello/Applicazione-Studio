@@ -29,10 +29,10 @@ function calcolaPiano(t, frozen) {
     const pa = x.i ? pausaStato(x.i.s, retDi(f.id)) : 0, dn = dayAdd(t, -x.rit), ud = x.i ? x.i.u.d : null;
     flusso += x.z ? x.z.c.n / (x.z.c.n + x.z.c.m) : pa ? 1 / pa : 0;
     const v = { fid: f.id, brano: f.brano, dn, ud, liv: x.i ? x.i.liv : -1, pausa: pa, fisso: !!x.z || !!x.rinvio, spostato: false, data: dn };
-    v.ciclo = !!x.z;
+    v.ciclo = !!x.z; v.anti = v.fisso ? 0 : Math.floor(pa * CARICO.tolleranza);   // giorni di anticipo ammessi (un quarto della pausa, come la tolleranza)
     v.tol = bilanciaAttivo() && !v.fisso ? Math.floor(pa * CARICO.tolleranza) : 0;
     const z = frozen && frozen[f.id];
-    if (z && !v.fisso && z.d === ud && z.fino > t) { v.fisso = true; v.data = z.fino; v.spostato = true; }   // deciso all'apertura del giorno
+    if (z && !v.fisso && z.d === ud && z.fino >= t) { v.fisso = true; v.data = z.fino; v.spostato = true; }   // deciso all'apertura del giorno
     v.lim = idx(dayAdd(dn, v.tol)); v.a = idx(v.data);
     voci.push(v);
   });
@@ -41,13 +41,20 @@ function calcolaPiano(t, frozen) {
   voci.forEach(v => giorni[v.a].push(v));
   const auto = Math.max(CARICO.tetto_min, Math.ceil(flusso * CARICO.margine)), manuale = Number(D.impostazioni.carico_max);
   const tetto = manuale >= 1 ? Math.round(manuale) : auto;
-  const fc = k => capGiorno(dayAdd(t, k)), prev = giorni.map(g => g.length), tk = k => { const f = fc(k); return f >= 1 ? tetto : Math.floor(prev[k] * f + 1e-9); };   // giorno ridotto: percentuale di quanto è previsto quel giorno
+  const fc = k => capGiorno(dayAdd(t, k)), prev = giorni.map((_, i) => voci.filter(v => idx(v.dn) === i).length), tk = k => { const f = fc(k); return f >= 1 ? tetto : Math.floor(prev[k] * f + 1e-9); };   // giorno ridotto: percentuale di quanto è previsto quel giorno
   const sposta = (v, j) => { const k = v.a; giorni[k].splice(giorni[k].indexOf(v), 1); giorni[j].push(v); v.a = j; v.spostato = true; v.data = dayAdd(t, j); };
   if (capD.length) {   // giorni ridotti: l'eccesso passa ai giorni dopo con più spazio (prima i più consolidati)
     for (let k = 0; k < N; k++) {
       while (fc(k) < 1 && giorni[k].length > tk(k)) {
-        const v = giorni[k].filter(x => !x.ciclo).sort((a, b) => b.liv - a.liv || b.pausa - a.pausa || (a.fid < b.fid ? -1 : 1))[0]; if (!v) break;
-        let best = -1; for (let j = k + 1; j < N && (best < 0 || j <= k + 7); j++) { if (fc(j) < 1 && giorni[j].length >= tk(j)) continue; if (best < 0 || giorni[j].length < giorni[best].length) best = j; }   // il giorno meno carico dopo (a parità il primo)
+        const cand = giorni[k].filter(x => !x.ciclo).sort((a, b) => b.liv - a.liv || b.pausa - a.pausa || (a.fid < b.fid ? -1 : 1)); if (!cand.length) break;
+        const libero = j => fc(j) >= 1 || giorni[j].length < tk(j);
+        let v = null, best = -1;   // passaggio e giorno di arrivo: il meno carico, anche prima (solo entro l'anticipo ammesso) oppure fino a 7 giorni dopo
+        for (const x of cand) {
+          let bj = -1;
+          for (let j = Math.max(0, k - x.anti); j < Math.min(N, k + 8); j++) { if (j === k || !libero(j)) continue; if (bj < 0 || giorni[j].length < giorni[bj].length || (giorni[j].length === giorni[bj].length && Math.abs(j - k) < Math.abs(bj - k))) bj = j; }
+          if (bj >= 0 && (best < 0 || giorni[bj].length < giorni[best].length)) { v = x; best = bj; }
+        }
+        if (best < 0) for (const x of cand) { for (let j = k + 8; j < N; j++) if (libero(j)) { v = x; best = j; break; } if (best >= 0) break; }
         if (best < 0) break;
         sposta(v, best);
       }
@@ -78,7 +85,7 @@ function pianoCarico() {
   const B = D.bilancio && typeof D.bilancio === 'object' ? D.bilancio : (D.bilancio = { giorno: null, voci: {} });
   let p = calcolaPiano(t, B.giorno === t ? (B.voci || {}) : {});
   if (B.giorno !== t && (bilanciaAttivo() || haCap())) {
-    const voci = {}; p.voci.forEach((v, fid) => { if (v.spostato && v.a > 0 && v.dn <= t) voci[fid] = { d: v.ud, fino: v.data }; });
+    const voci = {}; p.voci.forEach((v, fid) => { if ((v.spostato && v.a > 0 && v.dn <= t) || (v.spostato && v.a === 0 && v.dn > t)) voci[fid] = { d: v.ud, fino: v.data }; });
     D.bilancio = { giorno: t, voci }; save();
     p = calcolaPiano(t, voci);
   }
