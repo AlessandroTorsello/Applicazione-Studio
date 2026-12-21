@@ -719,7 +719,7 @@ const PARTITURE_DATI = {"op111":{"s":[["s001.webp",1,2,1100,285,null],["s002.web
 <script>
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '4.9.1';
+const APP_VERSION = '4.9.2';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -3205,13 +3205,13 @@ function calcolaPiano(t, frozen) {
   voci.forEach(v => giorni[v.a].push(v));
   const auto = Math.max(CARICO.tetto_min, Math.ceil(flusso * CARICO.margine)), manuale = Number(D.impostazioni.carico_max);
   const tetto = manuale >= 1 ? Math.round(manuale) : auto;
-  const fc = k => capGiorno(dayAdd(t, k)), tk = k => { const f = fc(k); return f >= 1 ? tetto : Math.floor(tetto * f + 1e-9); };
+  const fc = k => capGiorno(dayAdd(t, k)), prev = giorni.map(g => g.length), tk = k => { const f = fc(k); return f >= 1 ? tetto : Math.floor(prev[k] * f + 1e-9); };   // giorno ridotto: percentuale di quanto è previsto quel giorno
   const sposta = (v, j) => { const k = v.a; giorni[k].splice(giorni[k].indexOf(v), 1); giorni[j].push(v); v.a = j; v.spostato = true; v.data = dayAdd(t, j); };
   if (capD.length) {   // giorni ridotti: l'eccesso passa ai giorni dopo con più spazio (prima i più consolidati)
     for (let k = 0; k < N; k++) {
       while (fc(k) < 1 && giorni[k].length > tk(k)) {
         const v = giorni[k].filter(x => !x.ciclo).sort((a, b) => b.liv - a.liv || b.pausa - a.pausa || (a.fid < b.fid ? -1 : 1))[0]; if (!v) break;
-        let best = -1; for (let j = k + 1; j < N; j++) { if (tk(j) < 1) continue; if (giorni[j].length < tk(j)) { best = j; break; } if (best < 0 || giorni[j].length / tk(j) < giorni[best].length / tk(best) - 1e-9) best = j; }
+        let best = -1; for (let j = k + 1; j < N && (best < 0 || j <= k + 7); j++) { if (fc(j) < 1 && giorni[j].length >= tk(j)) continue; if (best < 0 || giorni[j].length < giorni[best].length) best = j; }   // il giorno meno carico dopo (a parità il primo)
         if (best < 0) break;
         sposta(v, best);
       }
@@ -3223,7 +3223,7 @@ function calcolaPiano(t, frozen) {
         const cand = giorni[k].filter(v => !v.fisso && v.lim > k).sort((a, b) => b.liv - a.liv || b.pausa - a.pausa || b.lim - a.lim || (a.fid < b.fid ? -1 : 1));
         let mossa = null;
         for (const v of cand) {
-          let best = -1; for (let j = k + 1; j <= v.lim && j < N; j++) if ((fc(j) >= 1 || (tk(j) >= 1 && giorni[j].length < tk(j))) && (best < 0 || giorni[j].length < giorni[best].length)) best = j;
+          let best = -1; for (let j = k + 1; j <= v.lim && j < N; j++) if ((fc(j) >= 1 || giorni[j].length < tk(j)) && (best < 0 || giorni[j].length < giorni[best].length)) best = j;
           if (best >= 0 && giorni[best].length + 1 < giorni[k].length) { mossa = [v, best]; break; }
         }
         if (!mossa) break;

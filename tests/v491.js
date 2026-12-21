@@ -9,7 +9,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const p = await (await b.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true })).newPage();
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => { errs.push('dialog ' + d.message()); d.dismiss(); });
   await p.goto(U); await p.waitForTimeout(450);
-  ok(await p.evaluate(() => APP_VERSION) === '4.9.1', 'versione 4.9.1');
+  ok(await p.evaluate(() => APP_VERSION) === '4.9.2', 'versione 4.9.2');
   const ids = await p.evaluate(() => {
     D.impostazioni.visto_versione = APP_VERSION;
     const l = C.frammenti.filter(f => !C.hidden.has(f.brano)).slice(0, 20).map(f => f.id), t = todayStr();
@@ -21,10 +21,10 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const dom = await p.evaluate(() => dayAdd(todayStr(), 1));
   await p.evaluate(d => { D.impostazioni.capacita = { [d]: 0 }; azzeraBilancio(); }, dom);
   r = await info(); console.log('   ', JSON.stringify(r));
-  ok(r.g[1] === 0 && r.tot === 20, '0%: domani vuoto, nessuno perso');
+  ok(r.g[1] === 0 && r.tot === 20 && r.g.slice(2, 8).every(x => x >= 3), '0%: domani vuoto, passaggi sparsi sui giorni dopo (non ammassati)');
   ok(await p.evaluate(ids => ids.every(id => scadenza(id).rit < 0), ids), 'scadenza(): nessuno è in scadenza domani (rit<0)');
   await p.evaluate(d => { D.impostazioni.capacita = { [d]: 0.5 }; azzeraBilancio(); }, dom);
-  r = await info(); ok(r.g[1] === 5 && r.tot === 20, '50% con massimo 10: domani 5');
+  r = await info(); ok(r.g[1] === 10 && r.tot === 20, '50% di 20 previsti: domani 10, gli altri 10 spostati');
   await p.evaluate(() => { delete D.impostazioni.capacita; azzeraBilancio(); });
   r = await info(); ok(r.g[1] === 20, 'tolta la capacità: di nuovo 20');
   /* interfaccia */

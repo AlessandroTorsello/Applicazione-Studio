@@ -472,11 +472,11 @@ Chiesto da Alessandro il 19/12/2026. Codice in `src/js/48-carico.js`, test `test
 
 Chiesto da Alessandro il 19/12/2026. `D.impostazioni.retention_brani = { brano: 0,70-0,97 }`: se presente per il brano di un frammento sostituisce la retention globale nel calcolo delle sue pause (`retDi(fid)` → `pausaStato(stato, r)`, `pausaDi(u, fid)`, `ritardo(u, fid)`); altrimenti vale la globale. Si imposta da Storico › Carico › «Retention per brano». Stessa formula del § 23.
 
-### 23.2 Carico del giorno ridimensionabile (app 4.9.1)
+### 23.2 Carico del giorno ridimensionabile (app 4.9.1-4.9.2)
 
 Chiesto da Alessandro il 21/12/2026: poter fare solo una parte del carico previsto in un giorno (es. 50%) o niente (0%, pausa non prevista), con ridistribuzione dei passaggi.
 
 - Storico › Carico: toccando una barra, nel dettaglio del giorno c'è «Ridimensiona» (preset 0, 25, 50, 75, 100% o numero). Salvato in `D.impostazioni.capacita = { 'AAAA-MM-GG': 0-1 }` (assente o 100% = normale; le date passate si ripuliscono a ogni salvataggio). Nel grafico a 7 e 14 giorni la barra mostra la percentuale.
-- Capacità del giorno = ⌊massimo × percentuale⌋ (il massimo è quello del § 23, automatico o scelto). Se i passaggi in scadenza lo superano, i più consolidati (poi pausa più lunga) passano al giorno successivo con più spazio (primo con posto libero, altrimenti il meno pieno). A differenza del bilanciamento, nessuna tolleranza di un quarto della pausa e vale anche con il bilanciamento spento; i passaggi con ciclo intensivo non si toccano. I giorni ridotti non ricevono passaggi spostati oltre la loro capacità.
+- Capacità del giorno = ⌊passaggi previsti quel giorno × percentuale⌋ (4.9.2: prima si usava il massimo al giorno, e con carichi sotto il massimo non si spostava nulla). I più consolidati in eccesso (poi pausa più lunga) passano al giorno meno carico entro i 7 giorni dopo (oltre solo se non c'è posto). A differenza del bilanciamento, nessuna tolleranza di un quarto della pausa e vale anche con il bilanciamento spento; i passaggi con ciclo intensivo non si toccano. I giorni ridotti non ricevono passaggi spostati oltre la loro capacità.
 - Stessi meccanismi del § 23: fissazione all'apertura del giorno (`D.bilancio`), azzerata a ogni modifica. Un passaggio spostato risulta in ritardo rispetto alla scadenza naturale (nessun effetto sul voto o sulle pause).
-- **Test**: `tests/v491.js`. VersionName 4.9.1 (non 4.10.0) perché il manifest base accetta solo 5 caratteri.
+- **Test**: `tests/v491.js`. VersionName 4.9.2 (non 4.10.0) perché il manifest base accetta solo 5 caratteri.
