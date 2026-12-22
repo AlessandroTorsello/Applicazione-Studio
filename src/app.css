@@ -472,7 +472,8 @@ details.avv>summary{color:var(--accent);font-weight:600}
 .slot+.score{margin:0 0 8px}
 /* 4.2.1: rinvio dei passaggi */
 .cardl{display:flex;gap:14px;align-items:center}
-.obtns{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.obtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}   /* 5.0: i tasti del passaggio in una riga, sotto il testo */
+.obtns .btn{flex:1 1 auto;width:auto;margin:0;padding:10px 8px;font-size:var(--t-sm)}
 .rvlist{display:flex;flex-direction:column;margin:4px 0 10px;max-height:46vh;overflow:auto}
 .rvrow{display:flex;align-items:center;gap:10px;padding:9px 2px;border-top:1px solid var(--line);cursor:pointer}
 .rvrow:first-child{border-top:0}
@@ -498,9 +499,57 @@ details.avv>summary{color:var(--accent);font-weight:600}
 .ccol{flex:1 1 0;min-width:0;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;height:100%;border-radius:6px}
 .ccol.sel{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .ccol .cn sup{font-size:.6em}
-.ccol .cn{font-size:var(--t-xs);color:var(--muted);text-align:center;height:1.2em;font-variant-numeric:tabular-nums}
+.ccol .cn{font-size:var(--t-xs);color:var(--muted);text-align:center;height:1.4em;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ccol .cbar{display:flex;flex-direction:column-reverse;justify-content:flex-start;height:100px;border-radius:4px 4px 0 0;overflow:hidden}
 .ccol .cbar i{display:block;width:100%;flex:0 0 auto}
 .ccol .cd{font-size:var(--t-xs);color:var(--muted);text-align:center;line-height:1.1;min-height:2.3em;padding-top:3px}
 .ccol.today .cd{color:var(--text);font-weight:800}
-.ccap{position:absolute;left:0;right:0;bottom:calc(2.3em + 3px + 100px * var(--capf, 0));border-top:1px dashed var(--muted);pointer-events:none;opacity:.7}
+.ccap{position:absolute;left:0;right:0;font-size:var(--t-xs);bottom:calc(2.2em + 3px + 100px * var(--capf, 0));border-top:1px dashed var(--muted);pointer-events:none;opacity:.7}
+
+/* 5.0: linea di un passaggio e retention misurata (elenco a righe) */
+.lnlist{margin:6px 0 2px}
+.lnrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--t-sm);font-variant-numeric:tabular-nums}
+.lnrow:first-child{border-top:0}
+.lnrow .grow{flex:1;min-width:0}
+.lnrow b{white-space:nowrap}
+.lnh{font-size:var(--t-xs);color:var(--muted);padding:2px 0}
+.lnd{flex:0 0 3.6em;color:var(--muted)}
+.lna{flex:0 0 3.4em;text-align:right;color:var(--muted)}
+/* messaggio con un tasto */
+.toast{width:max-content}
+.toast.az.on{display:flex;align-items:center;gap:14px;pointer-events:auto}
+.toast.az button{background:none;border:0;padding:4px 0;color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+/* ritest successivi nella previsione lunga */
+.ccol .cbar i.fut{opacity:.38}
+/* circuiti rimasti (Oggi) */
+.rimasti{display:flex;gap:8px;align-items:stretch;margin:0 0 10px}
+.rimasti .btn{flex:1;min-width:0;margin:0}
+.rimasti .ib{flex:0 0 46px;height:auto}
+/* «Altro» nello slot con un tocco */
+.altro>div>.optrow{border-top:0;padding:0 0 10px}
+.altro .tg,.altro textarea{margin:0 0 10px}
+/* mappa dei brani (Analisi › Brani) */
+.brm .cardh{align-items:baseline}
+.brm .cardh .grow{flex:1;min-width:0}
+.brm .cardh .small{flex:0 0 auto}
+.mappa{display:grid;grid-template-columns:repeat(auto-fill,minmax(37px,1fr));gap:4px;margin:8px 0}
+.mappa button{min-width:0;height:40px;padding:0;border:1px solid transparent;border-bottom:3px solid var(--vc,transparent);border-radius:6px;background:var(--vcb,transparent);color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.1;font-variant-numeric:tabular-nums}
+.mappa button b{font-size:max(var(--t-xs),11px);font-weight:600}
+.mappa button span{font-size:max(calc(var(--t-xs) * .92),10px);color:var(--muted)}
+.mappa button.zona{border-color:var(--vc)}
+.mappa button.mai{border:1px dashed var(--line)}
+.mappa button.mai b{font-weight:500;color:var(--muted)}
+.and{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}
+.and svg{flex:0 0 auto}
+.and polyline{fill:none;stroke:var(--text);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.and circle{fill:var(--accent)}
+.and .z{stroke:var(--line);stroke-width:1;fill:none}
+/* coppie da unire (Analisi › Passaggi) */
+.un{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.un .grow{flex:1;min-width:0}
+.un .grow .small{display:block}
+.un .btn.inline{margin:0;padding:8px 12px;font-size:var(--t-sm)}
+/* righe che aprono una pagina, tra le sezioni di Impostazioni */
+.accrow{display:flex;align-items:center;gap:10px;width:100%;padding:16px;margin:0 0 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;font-weight:700;font-size:var(--t-md);text-align:left}
+.accrow .grow{flex:1}
+details.reg{margin:0 0 8px}

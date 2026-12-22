@@ -28,6 +28,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await shot('home-vuota');
   ok(await p.locator('.tabs button').count() === 4, 'barra con 4 schede');
   ok(!(await p.locator('.sheet.on').count()), 'nessun foglio novità su installazione nuova');
+  await p.evaluate(() => { D.impostazioni.rep_per_rep = true; save(); });   // qui si prova la guida Rep per Rep; dalla 5.0 si parte con un tocco per slot (tests/v500.js)
 
   /* --- circuito a passaggi scritti --- */
   await p.click('[data-act="nuova"]'); await w(); await shot('nuova');
@@ -148,12 +149,14 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.locator('.dayrow').first().click(); await w(); await shot('giornata');
   ok(await p.locator('.dayrow').count() === 4, 'giornata con 4 sessioni');
   await p.click('[data-act="back"]'); await w();
-  await p.click('.seg.wide [data-h="#frammenti"]'); await w(); await shot('per-frammento');
+  await p.click('.tabs button >> nth=2'); await w(); await shot('carico'); await p.click('.seg.wide [data-h="#frammenti"]'); await w(); await shot('per-frammento');
   await p.locator('.dayrow').first().click(); await w(); await shot('frammento');
   ok(await p.locator('svg.chart').count() === 1, 'grafico del frammento');
   await p.click('[data-act="back"]'); await w();
-  await p.click('.tabs [data-h="#rules"]'); await w(); await shot('regole');
-  await p.click('.tabs [data-h="#history"]'); await w(); await p.click('.seg.wide [data-h="#frammenti"]'); await w();
+  await p.click('.tabs [data-h="#settings"]'); await w(); await p.click('.accrow[data-h="#rules"]'); await w(); await shot('regole');
+  ok(await p.locator('.tabs').count() === 0 && await p.locator('#metodo details').count() > 10, '5.0: Sigle e regole si apre da Impostazioni');
+  await p.click('[data-act="back"]'); await w(); ok(await hash() === '#settings', 'e torna a Impostazioni');
+  await p.click('.tabs button >> nth=2'); await w(); ok(await hash() === '#frammenti', 'Analisi riapre l\'ultima scheda');
   await p.locator('.dayrow').first().click(); await w();
   await p.locator('details.sub2 summary').last().click(); await w(200);
   await p.locator('.sig:visible').first().scrollIntoViewIfNeeded();
@@ -163,12 +166,14 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(!(await p.locator('.panel.on').count()) && (await hash()).startsWith('#frag/'), 'Indietro chiude il pannello');
   await p.click('[data-act="back"]'); await w();
   await p.click('.tabs [data-h="#settings"]'); await w(); await shot('impostazioni');
-  await p.click('[data-act="tema"][data-v="chiaro"]'); await w(); await shot('impostazioni-chiaro');
+  ok(await p.locator('main > :first-child').getAttribute('id') === 'imp-backup', '5.0: in Impostazioni il backup è in cima');
+  await p.click('#imp-aspetto summary'); await p.click('[data-act="tema"][data-v="chiaro"]'); await w(); await shot('impostazioni-chiaro');
+  ok(await p.locator('#imp-aspetto[open]').count() === 1, 'dopo aver scelto il tema la sezione resta aperta'); await p.click('#imp-aspetto summary');
   await p.click('[data-act="news"]'); await w(); await shot('novita'); await p.click('.sheet [data-act="closesheet"]'); await w();
-  await p.click('.brow >> nth=1'); await w(); await shot('brano'); await p.click('[data-act="brano"]'); await w(); await p.click('#brhide'); await w();
+  await p.click('#imp-brani summary'); await p.click('.brow >> nth=1'); await w(); await shot('brano'); await p.click('[data-act="brano"]'); await w(); await p.click('#brhide'); await w();
   d = await D(); ok(d.brani_nascosti.length === 1, 'brano nascosto');
   await p.click('[data-act="back"]'); await w();
-  await p.click('[data-act="reset"]'); await w(); await shot('azzera'); await p.click('#rzok'); await w();
+  await p.click('#imp-azzera summary'); await p.click('[data-act="reset"]'); await w(); await shot('azzera'); await p.click('#rzok'); await w();
   d = await D(); ok(d.sessioni.length === 4, 'azzera senza conferma scritta non cancella');
   await p.click('.sheet [data-act="closesheet"]'); await w();
   await p.click('.tabs [data-h="#home"]'); await w(); await shot('home-chiaro');
@@ -196,10 +201,11 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await ctx.addInitScript(v => { if (location.protocol === 'file:' && !sessionStorage.getItem('v1')) { localStorage.clear(); localStorage.setItem('circuiti_studio_v2', JSON.stringify(v)); sessionStorage.setItem('v1', '1'); } }, v1);
   await p.goto(U); await w(900);
   await shot('v1-novita');
-  ok(await p.locator('.sheet.on .news').count() >= 1 && (await p.locator('.sheet.on h2').innerText()).includes('versione 4'), 'chi arriva dalla v1 vede le novità');
+  ok(await p.locator('.sheet.on .news').count() >= 1 && (await p.locator('.sheet.on h2').innerText()).includes('versione 5'), 'chi arriva dalla v1 vede le novità');
   ok(await hash() === '#run', 'la sessione aperta della v1 viene ripresa');
   await p.click('.sheet [data-act="closesheet"]'); await w();
-  ok((await txt('.l1')).includes('Andata 2/3 · Slot B1') && (await txt('.repnum')).startsWith('Rep 3'), 'stessa posizione: ' + await txt('.l1'));
+  ok((await txt('.l1')).includes('Andata 2/3 · Slot B1') && (await txt('.repnum')).startsWith('Rep da 3 a 4'), 'stessa posizione, con un tocco per slot: ' + await txt('.l1'));
+  await p.evaluate(() => { D.impostazioni.rep_per_rep = true; save(); render(); }); ok((await txt('.repnum')).startsWith('Rep 3'), 'e anche con la guida Rep per Rep');
   d = await D();
   ok(d.sessioni.length === 2 && d.sessioni[0].log[0].tempo_rep4 === 88 && d.versione === 3, 'sessioni v1 intatte dopo la migrazione');
   ok(await p.evaluate(() => !!localStorage.getItem('circuiti_studio_v2_prima_della_2')), 'copia di sicurezza pre-2.0 creata');

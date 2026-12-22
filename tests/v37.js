@@ -30,8 +30,9 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
       log: [{ circuito: 1, andata: 1, etichetta: 'A1', frammento: N1, brano: 'nabucco', secondi: 200, rep_completate: 5, controllo: true }] });
     localStorage.setItem('circuiti_studio_v2', JSON.stringify(D)); }, [N1, A]);
   await p.reload(); await w(900);
-  ok(/^4\.\d+\.\d+$/.test(await p.evaluate(() => APP_VERSION)), 'versione 4.x');
-  ok((await txt('.sheet.on .news')).includes('3.7 · Frammenti nuovi e consolidati'), 'chi arriva dalla 3.6 vede le novità della 3.7');
+  ok(/^5\.\d+\.\d+$/.test(await p.evaluate(() => APP_VERSION)), 'versione 5.x');
+  await p.evaluate(() => { D.impostazioni.rep_per_rep = true; save(); });   // qui si prova la guida Rep per Rep; il tocco unico è in tests/v500.js
+  ok((await txt('.sheet.on h2')).includes('versione 5') && (await txt('.sheet.on .news')).includes('Ogni passaggio ha la sua pausa'), 'chi arriva dalla 3.6 vede le novità della 5');
   await shot('novita');
   await p.click('.sheet.on [data-act="closesheet"]').catch(() => p.evaluate(() => closeSheet())); await w();
   const st = await p.evaluate(() => ({ nab: C.frammenti.filter(f => f.brano === 'nabucco').every(f => eNuovo(f.id)), altri: C.frammenti.filter(f => !['nabucco', 'rach39-6', 'rach23-6', 'chopin25-7', 'scriabin9-1', 'scriabin9-2'].includes(f.brano)).every(f => !eNuovo(f.id)) && C.frammenti.filter(f => f.brano === 'rach39-6').length === 19 && C.frammenti.filter(f => f.brano === 'rach39-6').every(f => eNuovo(f.id)), sf: Object.keys(D.stato_frammenti).length }));
@@ -162,7 +163,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
 
   /* --- 7. testi --- */
   await p.goto(U + '#rules/metodo'); await w();
-  ok((await txt('#metodo')).includes('Frammenti nuovi e consolidati') && (await txt('#metodo')).includes('Studiare un passaggio nuovo'), 'Sigle e regole: voce aggiornata e indicazioni per la sessione libera');
+  ok((await txt('#metodo')).includes('Passaggi nuovi e consolidati') && (await txt('#metodo')).includes('Studiare un passaggio nuovo'), 'Sigle e regole: voce aggiornata e indicazioni per la sessione libera');
 
   ok(!errs.length, errs.length ? 'errori: ' + errs.join(' | ') : 'nessun errore in console');
   await b.close();

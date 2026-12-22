@@ -18,6 +18,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const shot = async name => { if (!out) return; await w(300); await p.screenshot({ path: `${out}/c${String(++n).padStart(2, '0')}-${name}.png` }); };
 
   await p.goto(U); await w();
+  await p.evaluate(() => { D.impostazioni.rep_per_rep = true; save(); });   // qui si prova la guida Rep per Rep; il tocco unico è in tests/v500.js
   const cat = await p.evaluate(() => ({ brani: CATALOGO.brani.map(x => [x.id, x.completo, (x.priorita || []).length]), n: CATALOGO.frammenti.length, perBrano: CATALOGO.brani.map(x => CATALOGO.frammenti.filter(f => f.brano === x.id).length) }));
   ok(JSON.stringify(cat.brani.map(x => x[0])) === JSON.stringify(['op111', 'op111-2', 'mephisto', 'scriabin28', 'nabucco', 'rach39-6', 'rach23-6', 'chopin25-7', 'scriabin9-1', 'scriabin9-2', 'altro']), 'dieci brani più «Altro»: ' + cat.brani.map(x => x[0]).join(', '));
   ok(cat.brani.filter(x => x[0] !== 'altro').every(x => x[1] === true), 'tutti completi («Altro» escluso: solo tempo)');

@@ -15,7 +15,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const txt = sel => p.locator(sel).first().innerText();
   const shot = async name => { if (shots) { await w(250); await p.screenshot({ path: `${shots}/${name}.png` }); } };
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '4.9.4', 'versione 4.4.0');
+  ok(await p.evaluate(() => APP_VERSION) === '5.0.0', 'versione 5.0.0');
   ok(await p.evaluate(() => { const s = STATO.get('inciampa'); return s.nome === 'Sufficiente' && s.breve === 'Sufficiente' && s.pausa === 2 && s.valore === 6 && STATI.map(x => x.nome).join() === 'Non regge,Sufficiente,Pulito lento,Quasi,Pronto'; }),
     'Inciampa si chiama Sufficiente, pausa di 2 giorni (l\'id resta per i voti salvati)');
 
@@ -57,7 +57,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await shot('v421-rinvio');
   await p.click('#rvok'); await w(600);
   const r1 = await p.evaluate(A => ({ due: daRipassare().map(f => f.id).join(), t: votoTesto(A), r: D.rinvii[D.rinvii.length - 1] }), A);
-  ok(r1.due === B && r1.t === 'Quasi · 16 giorni fa · rinviato, torna fra 5 giorni' && r1.r.giorni === 5 && r1.r.app === '4.9.4' && r1.r.fino > r1.r.il, 'rinviato di 5 giorni: esce da «Da ripassare» e lo dice');
+  ok(r1.due === B && r1.t === 'Quasi · 16 giorni fa · rinviato, torna fra 5 giorni' && r1.r.giorni === 5 && r1.r.app === '5.0.0' && r1.r.fino > r1.r.il, 'rinviato di 5 giorni: esce da «Da ripassare» e lo dice');
   ok((await txt('.card.due .label')).includes('· 1'), 'la scelta dei passaggi si aggiorna');
 
   /* rinvio dalla pagina del frammento; togliere il rinvio */
@@ -72,7 +72,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(await p.evaluate(B => infoVoto(B).rit === 2 && daRipassare().some(f => f.id === B) && D.rinvii.filter(r => r.frammento === B).pop().tolto === 'mano', B), 'tolto il rinvio torna da ripassare');
 
   /* un voto nuovo chiude il rinvio; il rinvio non anticipa mai; finito il rinvio il ritardo conta da lì */
-  ok(await p.evaluate(A => { setVotoStato(A, 'lento', 'mano', { cieco: false }); const r = D.rinvii.filter(x => x.frammento === A).pop(); return r.tolto === 'voto' && infoVoto(A).rit === -6 && !infoVoto(A).rinvio; }, A), 'un voto nuovo chiude il rinvio');
+  ok(await p.evaluate(A => { setVotoStato(A, 'lento', 'mano', { cieco: false }); const r = D.rinvii.filter(x => x.frammento === A).pop(); return r.tolto === 'voto' && infoVoto(A).rit === -4 && !infoVoto(A).rinvio; }, A), 'un voto nuovo chiude il rinvio (5.0: da Quasi a Lento la pausa di 6 giorni si accorcia a 4)');
   ok(await p.evaluate(Cp => { rinvia([Cp], 3); const i = infoVoto(Cp); return i.rit === -21 && !i.rinvio && votoTesto(Cp).endsWith('tocca fra 21 giorni'); }, Cp), 'un rinvio più corto della pausa non cambia niente');
   ok(await p.evaluate(B => { const t = todayStr(); D.rinvii.push({ frammento: B, il: dayAdd(t, -3), giorni: 1, fino: dayAdd(t, -2), app: '4.2.1' }); const i = infoVoto(B); return i.rit === 2 && !i.rinvio; }, B), 'rinvio finito: il ritardo resta quello della pausa se è più grande');
   ok(await p.evaluate(() => { const x = normalize({}); return Array.isArray(x.rinvii) && Array.isArray(datiBackup().rinvii); }), 'i rinvii sono nei dati e nel backup');
@@ -80,8 +80,8 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   /* prova: Sufficiente con la sua pausa; testi */
   ok(await p.evaluate(() => { setVotoStato('op111-24-28', VOTO.prova_sporco_stato, 'prova', {}); const i = infoVoto('op111-24-28'); return i.s.nome === 'Sufficiente' && i.rit === -2; }), 'prova: punto sporco = Sufficiente, torna fra 2 giorni');
   await p.evaluate(() => { location.hash = '#rules/metodo'; }); await w();
-  const rg = await txt('#metodo');
-  ok(rg.includes('Sufficiente 2') && !rg.includes('Inciampa') && rg.includes('tornano in «Da ripassare» dopo 2 giorni'), 'regole: Sufficiente, 2 giorni, prova senza eccezione');
+  const rg = await p.locator('#metodo').evaluate(e => e.textContent);
+  ok(rg.includes('Sufficiente 2') && !rg.includes('Inciampa') && rg.includes('quei passaggi passano a Sufficiente'), 'regole: Sufficiente, 2 giorni di partenza, prova senza eccezione');
   ok(!errs.length, 'nessun errore JavaScript ' + errs.join(' | '));
   await b.close();
   console.log(fails ? fails + ' controlli falliti' : 'tutti i controlli superati'); process.exit(fails ? 1 : 0);

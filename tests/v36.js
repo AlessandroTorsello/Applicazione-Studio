@@ -23,7 +23,8 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const hash = () => p.evaluate(() => decodeURIComponent(location.hash));
 
   await p.goto(U); await w();
-  ok(/^4\.\d+\.\d+$/.test(await p.evaluate(() => APP_VERSION)), 'versione 4.x (suite della 3.6)');
+  ok(/^5\.\d+\.\d+$/.test(await p.evaluate(() => APP_VERSION)), 'versione 5.x (suite della 3.6)');
+  await p.evaluate(() => { D.impostazioni.rep_per_rep = true; save(); });   // qui si prova la guida Rep per Rep; il tocco unico è in tests/v500.js
 
   /* --- 1. slot e andate scritti a mano --- */
   await p.click('[data-act="nuova"]'); await w();

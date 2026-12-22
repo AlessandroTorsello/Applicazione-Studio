@@ -62,10 +62,17 @@ function recuperaDaTestare() {
 }
 function esitoNuovo(fid, regge) {
   D.da_testare = D.da_testare.filter(x => x.frammento !== fid);
-  D.esiti_nuovi.push({ frammento: fid, data: todayStr(), ora: new Date().toISOString(), esito: regge ? 'regge' : 'non_regge' });
+  D.esiti_nuovi.push({ frammento: fid, data: todayStr(), ora: new Date().toISOString(), esito: regge ? 'regge' : 'non_regge', app: APP_VERSION });
   if (regge) setStatoFr(fid, 'consolidato', true); else save();
 }
 const ultimoEsito = fid => D.esiti_nuovi.filter(x => x.frammento === fid).pop() || null;
+/* 5.0: «Regge» fissa il primo circuito NUOVI.primo_circuito giorni dopo (prima il passaggio spariva finché non te ne
+   ricordavi). Vale per i «Regge» dati dalla 5.0 in poi (campo app) e finché non arriva il primo voto; i consolidati mai
+   votati che c'erano già restano fuori (deciso da Alessandro il 22/12/2026). */
+function primoCircuito(fid) {
+  const e = ultimoEsito(fid); if (!e || e.esito !== 'regge' || !e.app || eNuovo(fid)) return null;
+  return { data: e.data, fissato: dayAdd(e.data, NUOVI.primo_circuito || 3) };
+}
 /* Elenco dei frammenti nuovi dei brani di una sessione libera, da spuntare. */
 function studiatiSheet(ses) {
   const brani = (ses.brani || []).filter(id => C.B.has(id)), sel = new Set(ses.studiati || []);
@@ -232,15 +239,90 @@ function unisciTesti(a, ta, b, tb) {
   const p = (f, t) => !t ? '' : /^bb?\.\s*\d/.test(t) ? t : `bb. ${f.battute}: ${t}`;
   return [p(a, ta), p(b, tb)].filter(Boolean).join('\n');
 }
-async function unisciFrammento(id) {
+/* Unisce un frammento al seguente. Dall'editor chiede conferma e torna alla scheda del brano; da Analisi › Passaggi (qui) basta
+   un tocco, con «Annulla» subito dopo.
+   5.0: l'unione tiene le due parti com'erano (parti: la copia modificata da te, null se era il testo del catalogo), così si può
+   annullare: tornano i due passaggi con id, voti e linee. Quello unito torna quando toccava al primo dei due (torna) e comincia
+   una linea sua (46-linea.js). fine = { data, ora } quando lo dividi di nuovo. */
+const copia = x => JSON.parse(JSON.stringify(x));
+async function unisciFrammento(id, qui) {
   const f = fr(id), n = seguente(id); if (!f || !n || !eIntervallo(f) || !eIntervallo(n)) { toast('Non c\'è un frammento seguente da unire'); return; }
-  if (!(await ask({ title: 'Unire al frammento seguente?', text: `bb. ${f.battute} e bb. ${n.battute} diventano un solo frammento, bb. ${batt(primaBattuta(f), ultimaBattuta(n))}. I testi vengono messi uno sotto l'altro con le battute davanti. Lo storico di bb. ${n.battute} resta nelle sessioni già fatte.`, ok: 'Unisci' }))) return;
-  const u = JSON.parse(JSON.stringify(f)); u.battute = batt(primaBattuta(f), ultimaBattuta(n));
+  if (((D.sessione_aperta || {}).circuiti || []).some(c => c.slot.some(x => x.frammento === f.id || x.frammento === n.id))) { toast('È nella sessione in corso: si unisce dopo', 3000); return; }
+  const tutte = batt(primaBattuta(f), ultimaBattuta(n));
+  if (!qui && !(await ask({ title: 'Unire al frammento seguente?', text: `bb. ${f.battute} e bb. ${n.battute} diventano un solo frammento, bb. ${tutte}, con voti e storico di bb. ${f.battute}. I testi vanno uno sotto l'altro. Poi si può dividere di nuovo.`, ok: 'Unisci' }))) return;
+  const torna = [f, n].map(x => scadenza(x.id)).filter(Boolean).map(x => dayAdd(todayStr(), -x.rit)).sort()[0] || null;
+  const parti = [f, n].map(x => { const c = D.frammenti_utente.find(y => y.id === x.id); return c ? copia(c) : null; });
+  const u = copia(f); u.battute = tutte;
   ['nodo_motorio', 'rep4_verifica', 'note'].forEach(k => { const t = unisciTesti(f, f[k], n, n[k]); if (t) u[k] = t; else if (k !== 'note') u[k] = ''; });
   u.andate = {};
   [...new Set([...Object.keys(f.andate || {}), ...Object.keys(n.andate || {})])].sort().forEach(k => { const x = (f.andate || {})[k] || {}, y = (n.andate || {})[k] || {};
     u.andate[k] = { rep2: unisciTesti(f, x.rep2, n, y.rep2), rep3: unisciTesti(f, x.rep3, n, y.rep3) }; });
-  salvaUtente(u); rimuoviFrammento(n.id); segnaStoria('unione', { brano: f.brano, da: [frRif(f), frRif(n)], in: frRif(u) }); save(); buildCat(); toast('Frammenti uniti'); replaceTo('#brano/' + encodeURIComponent(f.brano));
+  salvaUtente(u); rimuoviFrammento(n.id); chiudiRinvio(f.id, 'unione');
+  segnaStoria('unione', { brano: f.brano, da: [frRif(f), frRif(n)], in: frRif(u), parti, torna });
+  const voce = D.storia_frammenti[D.storia_frammenti.length - 1];
+  save(); buildCat();
+  if (qui) { renderFermo(); toastAzione(`Uniti: bb. ${tutte}`, 'Annulla', () => { annullaUnione(voce, true); renderFermo(); toast('Unione annullata'); }); }
+  else { toast('Frammenti uniti'); replaceTo('#brano/' + encodeURIComponent(f.brano)); }
+}
+/* L'unione che si può ancora annullare: l'ultima di quel passaggio, se da allora non ne hai cambiato le battute. */
+function unioneDi(fid) {
+  for (let k = D.storia_frammenti.length - 1; k >= 0; k--) { const x = D.storia_frammenti[k];
+    if (x.tipo === 'unione' && x.parti && !x.fine && x.in.id === fid) { const f = fr(fid); return f && f.battute === x.in.battute ? x : null; } }
+  return null;
+}
+/* Rimette i due passaggi com'erano. subito = «Annulla» appena unito: non ne resta traccia. */
+function annullaUnione(x, subito) {
+  const [a, b] = x.da.map(y => y.id), st = statoFr(a);
+  D.frammenti_utente = D.frammenti_utente.filter(y => y.id !== a && y.id !== b).concat(x.parti.filter(Boolean).map(copia));
+  D.frammenti_nascosti = D.frammenti_nascosti.filter(y => y !== b);
+  if (subito) {
+    D.storia_frammenti = D.storia_frammenti.filter(y => y !== x);
+    const r = [...D.rinvii].reverse().find(y => y.frammento === a); if (r && r.tolto === 'unione') { delete r.tolto; delete r.tolto_il; }
+  } else {
+    x.fine = { data: todayStr(), ora: new Date().toISOString() };
+    segnaStoria('divisione', { brano: x.brano, da: x.in, in: x.da });
+    D.unioni_no.push({ a, b, il: todayStr() });   // non la ripropone
+  }
+  save(); buildCat(); if (statoFr(b) !== st) { D.stato_frammenti[b] = st; save(); }
+}
+function dividiUnione(fid) {
+  const x = unioneDi(fid); if (!x) return;
+  annullaUnione(x); renderFermo(); toast(`Divisi: bb. ${x.da.map(y => y.battute).join(' e ')}`, 3500);
+}
+
+/* ---- unioni suggerite (5.0) ----
+   Uno slot dura quasi uguale per un passaggio corto e per uno lungo, quindi due passaggi vicini e stabili costano il doppio di uno.
+   L'app segnala la coppia quando tutti e due sono almeno Quasi da due voti (a memoria esclusi; dopo un'unione contano solo quelli del
+   passaggio unito) e se insieme non superano il passaggio più lungo del brano o UNIONI.battute. Decidi tu. */
+const UNIONI = { voti: 2, battute: 16 };
+function stabile(fid, M) {
+  const x = M.get(fid); if (!x || !almenoQuasi(statoVoto(x.ultimo))) return false;
+  const nato = [...D.storia_frammenti].reverse().find(y => y.tipo === 'unione' && y.in && y.in.id === fid && !y.fine);
+  const v = x.storia.filter(e => !e.mem && !e.uniti && (!nato || dopoDi(e, nato))).slice(-UNIONI.voti);
+  return v.length === UNIONI.voti && v.every(e => almenoQuasi(statoVoto(e)));
+}
+const quanteBattute = f => ultimaBattuta(f) - primaBattuta(f) + 1;
+/* Coppie da proporre, dalla più corta; un passaggio compare in una sola. */
+function coppieDaUnire(M) {
+  const out = [];
+  C.braniVis.forEach(b => {
+    const l = inOrdine(b.id).filter(f => eIntervallo(f)), max = Math.max(UNIONI.battute, ...l.filter(f => !eNuovo(f.id)).map(quanteBattute));
+    l.forEach(f => {
+      const n = seguente(f.id); if (!n || !eIntervallo(n) || primaBattuta(n) > ultimaBattuta(f) + 1 || primaBattuta(n) <= primaBattuta(f)) return;
+      const t = ultimaBattuta(n) - primaBattuta(f) + 1;
+      if (t > max || [f, n].some(x => eNuovo(x.id) || D.cicli[x.id] || !stabile(x.id, M)) || D.unioni_no.some(x => x.a === f.id && x.b === n.id)) return;
+      out.push({ f, n, t });
+    });
+  });
+  const usati = new Set();
+  return out.sort((a, b) => a.t - b.t).filter(x => !usati.has(x.f.id) && !usati.has(x.n.id) && usati.add(x.f.id) && usati.add(x.n.id));
+}
+/* Passaggi uniti che poi sono scesi sotto Quasi: si propone di dividerli di nuovo, finché non scegli (lascia = giorno di quel voto). */
+function unioniScese(M) {
+  return C.frammenti.map(f => {
+    const x = unioneDi(f.id), v = x && !C.hidden.has(f.brano) && M.get(f.id), u = v && v.ultimo;
+    return u && dopoDi(u, x) && !almenoQuasi(statoVoto(u)) && (x.lascia || '') < u.d ? { f, x, u } : null;
+  }).filter(Boolean);
 }
 
 /* ---- scheda del brano: stato, frammenti in ordine, divisione ---- */

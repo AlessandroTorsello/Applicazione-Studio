@@ -96,15 +96,27 @@ SCREENS.summary = sid => {
   app.innerHTML = header(sesTipo(ses), `${fmtDateLong(ses.data)}${man ? '' : ' · ' + sesOre(ses)}`, '#day/' + ses.data) + `<main class="wrap">
     <section class="card"><div class="label">Totale della sessione</div><div class="big">${fmtMin(st.tot)}</div>
       <p class="small muted" style="margin:0">${man ? 'Minuti inseriti a mano.' : 'Somma dei secondi cronometrati negli slot.' + (ses.secondi_cronometro ? ' Cronometro di sessione: ' + fmtMin(ses.secondi_cronometro) + '.' : '')}</p></section>
-    ${provaCard(ses)}${studiatiCard(ses)}${(ses.brani || []).length ? `<section class="card"><div class="label">Brani suonati</div><p style="margin:0">${esc(ses.brani.map(branoNome).join(', '))}</p>${(n => n ? `<p class="small muted" style="margin:4px 0 0">${n === 1 ? '1 passaggio spostato' : n + ' passaggi spostati'}</p>` : '')(D.rinvii.filter(r => r.lezione === ses.id).length)}</section>` : ''}
+    ${unioneSesCard(ses)}${memoriaCard(ses)}${provaCard(ses)}${studiatiCard(ses)}${(ses.brani || []).length ? `<section class="card"><div class="label">Brani suonati</div><p style="margin:0">${esc(ses.brani.map(branoNome).join(', '))}</p>${(n => n ? `<p class="small muted" style="margin:4px 0 0">${n === 1 ? '1 passaggio spostato' : n + ' passaggi spostati'}</p>` : '')(D.rinvii.filter(r => r.lezione === ses.id).length)}</section>` : ''}
     <section class="card">${ses.log.length ? st.html : '<p class="muted" style="margin:0">Nessuno slot registrato.</p>'}</section>
     <button class="btn primary" data-act="copysess" data-id="${esc(ses.id)}">Copia il riepilogo come testo</button>
     ${canRepeat(ses) ? `<button class="btn" data-act="repeat" data-id="${esc(ses.id)}">Ripeti questa sessione</button>` : ''}
     <div class="grid2" style="margin-bottom:14px"><button class="btn" data-act="go" data-h="#day/${ses.data}">Giornata</button><button class="btn" data-act="go" data-h="#home">Home</button></div>
-    <details class="sub2"><summary>Dettaglio voce per voce e correzioni (${ses.log.length})</summary><div>${ses.log.map((l, i) => logItem(l, ses.id, i)).join('') || '<p class="muted">—</p>'}</div></details>
+    <details class="sub2"><summary>Dettaglio voce per voce e correzioni (${ses.log.length})</summary><div>${memoriaCard(ses, true)}${ses.log.map((l, i) => logItem(l, ses.id, i)).join('') || '<p class="muted">—</p>'}</div></details>
     <button class="btn danger" data-act="delsess" data-id="${esc(ses.id)}" style="margin-top:20px">Elimina questa sessione</button>
   </main>`;
 };
+/* 5.0: voti dati a memoria (46-linea.js). Se l'app l'ha capito da sola si vede in cima al riepilogo; altrimenti la scelta sta nel dettaglio. */
+function memoriaCard(ses, dettaglio) {
+  const n = (ses.log || []).filter(l => l.test && typeof l.voto === 'number').length, on = aMemoria(ses);
+  if (!n || (ses.memoria != null) === !!dettaglio) return '';
+  const riga = `<div class="optrow" style="border-top:0;padding:0"><span>Voti a memoria<br><span class="small muted">${ses.memoria === 'auto' ? 'Tanti voti in pochi secondi. ' : ''}${on ? 'Danno lo stato, ma non muovono le pause dei passaggi.' : 'Se li hai dati senza suonare, non devono muovere le pause.'}</span></span><div class="seg small"><button data-act="memoria" data-id="${esc(ses.id)}" data-v="1" class="${on ? 'on' : ''}" aria-pressed="${on}">Sì</button><button data-act="memoria" data-id="${esc(ses.id)}" data-v="0" class="${on ? '' : 'on'}" aria-pressed="${!on}">No</button></div></div>`;
+  return dettaglio ? `<div style="margin:0 0 10px">${riga}</div>` : `<section class="card">${riga}</section>`;
+}
+/* 5.0: passaggi uniti che in questa sessione sono scesi sotto Quasi. */
+function unioneSesCard(ses) {
+  const ids = new Set((ses.log || []).filter(l => l.test && l.frammento).map(l => l.frammento));
+  return unioniScese(mappaVoti()).filter(({ f, u }) => ids.has(f.id) && u.d === ses.data).map(({ f, x, u }) => `<section class="card"><p style="margin:0 0 8px"><b class="bat">${esc(f.battute)}</b>${esc(branoBreve(f.brano))}: unito il ${esc(fmtDayMonth(x.data))}, ora ${esc(statoVoto(u).nome)}. Forse in due tiene meglio.</p>${dividiBtns(f, x, u)}</section>`).join('');
+}
 function editLog(sid, i) {
   const ses = D.sessioni.find(s => s.id === sid); const l = ses && ses.log[i]; if (!l) return;
   openSheet(`<h2>Correggi ${esc(logPos(l))}</h2><p class="muted" style="margin-top:-6px">${esc(logWhat(l))}</p>
@@ -159,9 +171,6 @@ SCREENS.day = date => {
   </main>`;
 };
 let histPeriod = '7', histAll = false;
-function histSeg(cur) {
-  return `<div class="seg wide" role="tablist"><button data-act="tab" data-h="#history" class="${cur === 'history' ? 'on' : ''}" role="tab" aria-selected="${cur === 'history'}">Per giorno</button><button data-act="tab" data-h="#frammenti" class="${cur === 'frammenti' ? 'on' : ''}" role="tab" aria-selected="${cur === 'frammenti'}">Per frammento</button><button data-act="tab" data-h="#tutti" class="${cur === 'tutti' ? 'on' : ''}" role="tab" aria-selected="${cur === 'tutti'}">Brani</button><button data-act="tab" data-h="#carico" class="${cur === 'carico' ? 'on' : ''}" role="tab" aria-selected="${cur === 'carico'}">Carico</button></div>`;
-}
 SCREENS.history = () => {
   const days = logsByDay(), today = todayStr();
   const keys = [...days.keys()].sort().reverse();
@@ -170,9 +179,8 @@ SCREENS.history = () => {
   const maxW = Math.max(1, ...wk.map(x => x[1]));
   const from = histPeriod === 'all' ? '' : dayAdd(today, -(Number(histPeriod) - 1));
   const inP = keys.filter(d => d >= from), pLogs = inP.flatMap(d => days.get(d)), pt = totals(pLogs), nDays = inP.filter(d => totals(days.get(d)).tot > 0).length;
-  const shown = histAll ? keys : keys.slice(0, 30);
+  const shown = histAll ? keys : keys.slice(0, 14);   // 5.0: due settimane (prima 30 giorni), poi il tasto
   app.innerHTML = topbar('Storico', 'Minuti di studio, dal giorno più recente') + `<main class="wrap tabbed">
-    ${histSeg('history')}
     ${keys.length ? `<section class="card"><div class="cardh"><span class="label">Totali</span>
         <div class="seg small">${[['7', '7 giorni'], ['30', '30 giorni'], ['all', 'Sempre']].map(([v, l]) => `<button data-act="period" data-v="${v}" class="${histPeriod === v ? 'on' : ''}" aria-pressed="${histPeriod === v}">${l}</button>`).join('')}</div></div>
       <div class="big">${fmtMinRound(pt.tot)}</div>
@@ -186,6 +194,7 @@ SCREENS.history = () => {
     ${shown.length < keys.length ? `<button class="btn" data-act="histall">Mostra anche i ${keys.length - shown.length} giorni precedenti</button>` : ''}
     <button class="btn" data-act="lezione">Aggiungi lezione pratica</button>
     <button class="btn" data-act="manual">Registra a mano uno studio già fatto</button>
+    ${cestinoBtn()}
   </main>` + tabs('history');
 };
 
@@ -195,34 +204,6 @@ function fragHistory(fid) {
   allSessions().forEach(s => (s.log || []).forEach(l => { if (l.frammento === fid && !l.live) out.push(Object.assign({ data: s.data, inizio: s.inizio }, l)); }));
   return out.sort((a, b) => (a.data + a.inizio).localeCompare(b.data + b.inizio));
 }
-SCREENS.frammenti = () => {
-  const m = new Map();
-  allSessions().forEach(s => (s.log || []).forEach(l => { if (!l.frammento || l.live) return; const x = m.get(l.frammento) || { sec: 0, last: '', bpm: null }; x.sec += l.secondi || 0; if (s.data >= x.last) x.last = s.data; if (bpmDi(l) != null) x.bpm = bpmDi(l); else if (l.tempo_rep4 != null) x.bpm = l.tempo_rep4; m.set(l.frammento, x); }));
-  const list = [...m.entries()].sort((a, b) => b[1].last.localeCompare(a[1].last)), VM = mappaVoti();
-  app.innerHTML = topbar('Storico', 'Andamento di ogni frammento, dal più recente') + `<main class="wrap tabbed">
-    ${histSeg('frammenti')}
-    ${list.map(([id, x]) => { const f = fr(id); return `<button class="dayrow" data-act="go" data-h="#frag/${encodeURIComponent(id)}"><div class="d"><span><span class="bat">${esc(f ? f.battute : id)}</span>${esc(f ? f.titolo : '')}</span><span>${fmtMinRound(x.sec)}</span></div><div class="small muted">Ultimo studio: ${esc(fmtAgo(x.last))}${x.bpm != null ? ' · ' + esc(x.bpm) + ' bpm' : ''}${VM.has(id) ? ' · ' + esc(votoTesto(id, VM)) : ''}</div></button>`; }).join('')
-      || '<div class="empty"><b>Ancora nessun dato</b><span>Qui compaiono i frammenti studiati nei circuiti con passaggi scritti, con i minuti, il voto e i bpm di MET o CLIC.</span></div>'}
-  </main>` + tabs('history');
-};
-/* 4.4: tutti i brani con tutti i frammenti, in ordine di battuta; da qui si apre la pagina del frammento e si mette o
-   toglie il ciclo intensivo (solo consolidati). */
-const openTutti = new Set();
-const cicloBtn = fid => eNuovo(fid) ? '<span class="tag" style="align-self:center">nuovo</span>'
-  : `<button class="cychip${D.cicli[fid] ? ' on' : ''}" data-act="ciclo" data-id="${esc(fid)}">${D.cicli[fid] ? `Intensivo ${D.cicli[fid].n}+${D.cicli[fid].m}` : 'Intensivo'}</button>`;
-SCREENS.tutti = () => {
-  const sec = new Map(); allSessions().forEach(s => (s.log || []).forEach(l => { if (l.frammento && !l.live) sec.set(l.frammento, (sec.get(l.frammento) || 0) + (l.secondi || 0)); }));
-  const VM = mappaVoti(), G = giorniStudio();
-  const body = perGruppo(C.braniVis.filter(b => !b.solo_tempo && C.frammenti.some(f => f.brano === b.id)), b => {
-    const list = tuttiDi(b.id), nI = list.filter(f => D.cicli[f.id]).length;
-    return `<details class="acc" data-tutti="${esc(b.id)}" ${openTutti.has(b.id) ? 'open' : ''}><summary><span class="grow">${esc(b.nome)}${nI ? ` <span class="tag">${nI} intensivo</span>` : ''}</span><span class="pill">${list.length}</span></summary><div class="accbody">
-      ${list.map(f => { const t = votoTesto(f.id, VM, G), m = sec.get(f.id);
-        return `<div class="frow"${votoStyle(f.id, VM)}><button class="fbody" data-act="go" data-h="#frag/${esc(encodeURIComponent(f.id))}"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo || '')}${m || t ? `<span class="fmeta">${[m ? fmtMinRound(m) : '', t].filter(Boolean).map(esc).join(' · ')}</span>` : ''}</button>${cicloBtn(f.id)}</div>`; }).join('')}
-    </div></details>`;
-  });
-  app.innerHTML = topbar('Storico', 'Tutti i brani e i frammenti') + `<main class="wrap tabbed">${histSeg('tutti')}${body}</main>` + tabs('history');
-  $$('details[data-tutti]').forEach(d => d.addEventListener('toggle', () => { d.open ? openTutti.add(d.dataset.tutti) : openTutti.delete(d.dataset.tutti); })); gruppiToggle();
-};
 function chartSvg(points, target, label, tlab, fmtY) {
   const fy = fmtY || (v => v);
   if (!points.length) return '';
@@ -262,29 +243,35 @@ SCREENS.frag = fid => {
   /* Verifica a 2 settimane (3.5): per tutti i brani sul voto del test a freddo; avviso solo se non sale e resta sotto Quasi (4.2; prima sotto 8,5). */
   const fermo = twoWeekCheck(tpoints) && tpoints[tpoints.length - 1].v < LIV(VOTO.verifica_sotto_stato) + 1;
   const vst = vincoliStats(h);
-  const FONTI = { test: 'test', riascolto: 'riascolto', mano: 'a mano', prova: 'prova' };
-  const tempoCard = `<section class="card"><div class="label">Bpm con MET o CLIC (ultimo valore di ogni giorno)</div>${points.length ? chartSvg(points, null, 'Andamento dei bpm') : '<p class="muted" style="margin:8px 0 0">Nessun bpm: compaiono quando li segni dopo una Rep con MET o CLIC.</p>'}
-      ${ultimoR4 ? `<p class="small muted" style="margin:6px 0 0">Fino alla 3.4: ultimo tempo di Rep 4 ${esc(ultimoR4.tempo_rep4)} bpm (${esc(fmtDateShort(ultimoR4.data))}).</p>` : ''}</section>`;
+  /* 5.0: senza bpm la scheda non compare (prima spiegava come averli). */
+  const tempoCard = points.length || ultimoR4 ? `<section class="card"><div class="label">Bpm con MET o CLIC (ultimo valore di ogni giorno)</div>${points.length ? chartSvg(points, null, 'Andamento dei bpm') : ''}
+      ${ultimoR4 ? `<p class="small muted" style="margin:6px 0 0">Fino alla 3.4: ultimo tempo di Rep 4 ${esc(ultimoR4.tempo_rep4)} bpm (${esc(fmtDateShort(ultimoR4.data))}).</p>` : ''}</section>` : '';
   const votoCard = f ? `<section class="card"><div class="cardh"><span class="label">Voto</span></div>
       ${vpoints.length > 1 ? chartSvg(vpoints, null, 'Andamento del voto', '', n => (STATI[n - 1] || {}).breve || '') : ''}
-      ${iv ? `<p class="small muted" style="margin:6px 0 0">Ultimi voti: ${esc(iv.storia.slice(-5).reverse().map(x => nomeVoto(x) + ' ' + fmtDayMonth(x.d) + (x.fonte !== 'test' ? ' (' + FONTI[x.fonte] + ')' : '')).join(' · '))}</p>` : ''}
+      ${iv && !nuovo ? lineaHtml(iv, fid) : ''}
     </section>` : '';
+  /* 5.0: un passaggio nato da un'unione si può sempre dividere com'era; se è sceso sotto Quasi, l'app lo propone. */
+  const un = f ? unioneDi(fid) : null, sceso = un && iv && dopoDi(iv.u, un) && !almenoQuasi(iv.s) && (un.lascia || '') < iv.u.d;
+  const unCard = !un ? '' : sceso ? `<section class="card"><p style="margin:0 0 8px">Da quando è unito (${esc(fmtDayMonth(un.data))}) è sceso a ${esc(iv.s.nome)}. Forse in due tiene meglio.</p>${dividiBtns(f, un, iv.u)}</section>`
+    : `<p class="small muted" style="margin:0 0 12px">Unito il ${esc(fmtDayMonth(un.data))} da bb. ${esc(un.da.map(y => y.battute).join(' e '))}. <button class="link" data-act="dividi" data-id="${esc(fid)}">Dividi di nuovo</button></p>`;
+  const CRONO = 4, crono = [...h].reverse().map(l => `<div class="logi"><b style="text-transform:capitalize">${esc(fmtDateShort(l.data))}</b> · circuito ${l.circuito}, andata ${l.andata}, slot ${esc(l.etichetta)} · ${fmtMin(l.secondi)}<br>
+        ${[l.controllo ? `Controllo · ${l.rep_completate || 0} ripetizioni${l.senza_errori != null ? ' · ' + (l.senza_errori ? 'senza errori' : 'con errori') : ''}` : `Rep ${l.rep_completate || 0}/4`, l.rep1_pulita != null ? 'Rep 1 ' + (l.rep1_pulita ? 'pulita' : 'non pulita') : '', l.tempo_rep4 != null ? 'Rep 4 a ' + l.tempo_rep4 + ' bpm' : '', l.bpm_rep2 != null ? (l.vincolo_rep2 || 'Rep 2') + ' a ' + l.bpm_rep2 + ' bpm' : '', l.bpm_rep3 != null ? (l.vincolo_rep3 || 'Rep 3') + ' a ' + l.bpm_rep3 + ' bpm' : '', l.arresto ? 'arresto' : '', l.drop_out ? 'drop-out' : ''].filter(Boolean).map(esc).join(' · ')}
+        ${testTesto(l) ? `<br>${esc(testTesto(l))}` : ''}${vincLogTesto(l) ? `<br><span class="muted">Varianti:</span> ${esc(vincLogTesto(l))}` : ''}
+        ${l.diagnosi ? `<br><span class="muted">Diagnosi:</span> ${esc(l.diagnosi)}` : ''}${l.note ? `<br><span class="muted">Note:</span> ${esc(l.note)}` : ''}</div>`);   // 5.0: le ultime voci in vista, il resto da aprire
   app.innerHTML = header(f ? 'bb. ' + f.battute : fid, f ? f.titolo : '', '#frammenti') + `<main class="wrap">
     ${f ? scoreOpen(f) : ''}
     <section class="card"><div class="row stat3"><div><div class="label">Minuti totali</div><div class="statv">${fmtMinRound(tot)}</div></div>
       <div><div class="label">Voto</div><div class="statv">${iv ? esc(iv.s.breve || iv.s.nome) : '—'}</div></div>
-      <div><div class="label">Ultimi bpm</div><div class="statv">${points.length ? points[points.length - 1].v : '—'}</div></div></div>
-      ${f ? `<div class="optrow" style="border-top:1px solid var(--line);margin-top:10px;padding-bottom:0"><span><b>${nuovo ? 'Frammento nuovo: niente voto' : sc ? esc(votoTesto(fid)) : 'Ancora nessun voto'}</b>${(sub => sub ? `<br><span class="small muted">${sub}</span>` : '')(nuovo ? (e => e && e.esito === 'non_regge' ? 'non reggeva · ' + fmtDayMonth(e.data) : D.da_testare.some(x => x.frammento === fid) ? 'in «Nuovi da testare»' : 'il voto parte quando passa ai consolidati')(ultimoEsito(fid)) : iv ? (isResistenza(f) ? 'frammento di resistenza' : '') : 'arriva con il test della prima Rep 1 del giorno')}</span>${nuovo ? `<button class="btn primary inline" style="margin:0" data-act="consolida" data-id="${esc(fid)}">Passa ai consolidati</button>` : `<span class="obtns"><button class="btn inline" style="margin:0" data-act="votomano" data-id="${esc(fid)}">Voto a mano</button>${sc ? `<button class="btn inline" style="margin:0" data-act="rinvia" data-id="${esc(fid)}">${sc.rinvio ? 'Rinvio' : 'Rinvia'}</button>` : ''}<button class="btn inline" style="margin:0" data-act="ciclo" data-id="${esc(fid)}">${D.cicli[fid] ? `Ciclo intensivo ${D.cicli[fid].n}+${D.cicli[fid].m}` : 'Ciclo intensivo'}</button></span>`}</div>` : ''}</section>
-    ${f ? statoRiga(fid, true) : ''}
+      ${points.length ? `<div><div class="label">Ultimi bpm</div><div class="statv">${points[points.length - 1].v}</div></div>` : ''}</div>
+      ${f ? `<div class="optrow" style="border-top:1px solid var(--line);margin-top:10px;padding-bottom:0"><span><b>${nuovo ? 'Frammento nuovo: niente voto' : sc ? esc(votoTesto(fid)) : 'Ancora nessun voto'}</b>${(sub => sub ? `<br><span class="small muted">${sub}</span>` : '')(nuovo ? (e => e && e.esito === 'non_regge' ? 'non reggeva · ' + fmtDayMonth(e.data) : D.da_testare.some(x => x.frammento === fid) ? 'in «Nuovi da testare»' : 'il voto parte quando passa ai consolidati')(ultimoEsito(fid)) : iv ? (isResistenza(f) ? 'frammento di resistenza' : '') : 'arriva con il test della prima Rep 1 del giorno')}</span>${nuovo ? `<button class="btn primary inline" style="margin:0" data-act="consolida" data-id="${esc(fid)}">Passa ai consolidati</button>` : ''}</div>${nuovo ? '' : `<div class="obtns"><button class="btn" data-act="votomano" data-id="${esc(fid)}">Voto a mano</button>${sc ? `<button class="btn" data-act="rinvia" data-id="${esc(fid)}">${sc.rinvio ? 'Rinvio' : 'Rinvia'}</button>` : ''}<button class="btn" data-act="ciclo" data-id="${esc(fid)}">${D.cicli[fid] ? `Ciclo intensivo ${D.cicli[fid].n}+${D.cicli[fid].m}` : 'Ciclo intensivo'}</button></div>`}` : ''}</section>
+    ${f ? statoRiga(fid, true) : ''}${unCard}
     ${fermo ? `<div class="hint">${fmtText(AVV.due_settimane || CATALOGO.regole_slot.verifica_2_settimane)}</div>` : ''}
     ${votoCard + tempoCard}
     ${vst.length ? `<section class="card"><div class="label">Varianti usate</div><p class="small muted" style="margin:4px 0 6px">Per ogni variante: in quanti giorni l'hai usata e di quanti stati è cambiato, in media, il voto del test al giorno di studio successivo.</p>
       ${vst.map(([lab, x]) => `<div class="logi">${esc(lab)}<br><span class="muted">${x.n} ${x.n === 1 ? 'giorno' : 'giorni'} · al test successivo ${x.tot ? (x.delta >= 0 ? '+' : '−') + fmtV(Math.abs(x.delta / x.tot)) + ' stati in media (' + x.tot + ')' : '—'}</span></div>`).join('')}</section>` : ''}
     <section class="card"><div class="label">Cronologia</div>
-      ${[...h].reverse().map(l => `<div class="logi"><b style="text-transform:capitalize">${esc(fmtDateShort(l.data))}</b> · circuito ${l.circuito}, andata ${l.andata}, slot ${esc(l.etichetta)} · ${fmtMin(l.secondi)}<br>
-        ${[l.controllo ? `Controllo · ${l.rep_completate || 0} ripetizioni${l.senza_errori != null ? ' · ' + (l.senza_errori ? 'senza errori' : 'con errori') : ''}` : `Rep ${l.rep_completate || 0}/4`, l.rep1_pulita != null ? 'Rep 1 ' + (l.rep1_pulita ? 'pulita' : 'non pulita') : '', l.tempo_rep4 != null ? 'Rep 4 a ' + l.tempo_rep4 + ' bpm' : '', l.bpm_rep2 != null ? (l.vincolo_rep2 || 'Rep 2') + ' a ' + l.bpm_rep2 + ' bpm' : '', l.bpm_rep3 != null ? (l.vincolo_rep3 || 'Rep 3') + ' a ' + l.bpm_rep3 + ' bpm' : '', l.arresto ? 'arresto' : '', l.drop_out ? 'drop-out' : ''].filter(Boolean).map(esc).join(' · ')}
-        ${testTesto(l) ? `<br>${esc(testTesto(l))}` : ''}${vincLogTesto(l) ? `<br><span class="muted">Varianti:</span> ${esc(vincLogTesto(l))}` : ''}
-        ${l.diagnosi ? `<br><span class="muted">Diagnosi:</span> ${esc(l.diagnosi)}` : ''}${l.note ? `<br><span class="muted">Note:</span> ${esc(l.note)}` : ''}</div>`).join('') || '<p class="muted" style="margin:8px 0 0">Ancora nessun dato.</p>'}
+      ${crono.slice(0, CRONO).join('') || '<p class="muted" style="margin:8px 0 0">Ancora nessun dato.</p>'}
+      ${crono.length > CRONO ? `<details class="sub2" style="margin:10px 0 0"><summary>Prima (${crono.length - CRONO})</summary><div>${crono.slice(CRONO).join('')}</div></details>` : ''}
     </section>
     ${f ? `<details class="sub2"><summary>Scheda del frammento</summary><div>${previewHtml(f, true)}</div></details>` : ''}
   </main>`;

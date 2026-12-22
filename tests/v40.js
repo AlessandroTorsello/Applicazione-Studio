@@ -14,7 +14,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   // dati di una 3.8 con lo stile Salvia scelto a mano
   await p.goto(U); await w();
   const vecchi = await p.evaluate(() => {
-    const d = defaultData(); d.impostazioni = Object.assign(d.impostazioni, { stile: 'salvia', stile_scelto: true, tema: 'chiaro', visto_versione: '3.8.0' });
+    const d = defaultData(); d.impostazioni = Object.assign(d.impostazioni, { stile: 'salvia', stile_scelto: true, tema: 'chiaro', visto_versione: '3.8.0', rep_per_rep: true });
     d.sessioni = [{ id: 'x1', data: dayAdd(todayStr(), -1), tipo: 'libera', brani: ['op111'], log: [{ brano: 'op111', secondi: 1200 }] }];
     d.stato_frammenti = { 'rach39-6-1-5': 'consolidato' }; d.riascolti = [{ frammento: 'rach39-6-1-5', data: dayAdd(todayStr(), -2), voto: 4, fonte: 'mano' }];   // 4.2: 4 = Non regge, pausa di 1 giorno
     D = d; save(); return JSON.stringify(d);
@@ -30,11 +30,11 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(await p.locator('.qlist .vchip').first().innerText() === 'Non regge', 'home: il passaggio più in ritardo, col suo stato');
   // lo stile si può ancora cambiare e la scelta resta
   await p.evaluate(() => { location.hash = '#settings'; }); await w();
-  await p.click('[data-act="stile"][data-v="salvia"]'); await w();
+  await p.click('#imp-aspetto summary'); await p.click('[data-act="stile"][data-v="salvia"]'); await w();
   await p.reload(); await w(600);
   ok(await p.evaluate(() => document.documentElement.dataset.stile) === 'salvia', 'uno stile scelto dopo la 4.0 resta');
   await p.evaluate(() => { location.hash = '#settings'; }); await w();
-  await p.click('[data-act="tema"][data-v="auto"]'); await w();
+  await p.click('#imp-aspetto summary'); await p.click('[data-act="tema"][data-v="auto"]'); await w();
   ok(await p.evaluate(() => D.impostazioni.tema) === 'auto', 'tema «Come il telefono»');
   await p.click('[data-act="stile"][data-v="quadrante"]'); await w();
   // ritagli

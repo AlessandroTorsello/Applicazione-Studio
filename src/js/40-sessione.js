@@ -11,6 +11,7 @@ function startSession(modo) {
   D.sessione_aperta = { tipo: 'circuito', modo, id: 's' + now.toString(36), data: todayStr(), inizio: new Date(now).toISOString(), circuiti: circ,
     pos: { c: 0, a: 1, s: 0, r: 1 }, cur: newCur(), dropout: {}, vincoli: {}, log: [],
     timer: { sess: 0, slot: 0, since: now, seen: now } };
+  if (modo === 'scritti') riprendiRimasti(D.sessione_aperta);
   azzeraBozza();
   save(); replaceTo('#run');
 }
@@ -33,6 +34,7 @@ function advance(S, p) {
   for (let g = 0; g < 100000; g++) {
     if (c >= CC.length) return null;
     const ci = CC[c];
+    if (!ci.slot.length) { c++; a = 1; s = 0; continue; }   // 5.0: circuito svuotato (i suoi passaggi sono stati spostati)
     if (s >= ci.slot.length) { s = 0; a++; }
     if (a > ci.andate_previste) { c++; a = 1; s = 0; continue; }
     if (!isDropped(S, c, a, ci.slot[s])) return { c, a, s, r: 1 };
@@ -46,7 +48,7 @@ function retreat(S, p) {
     if (s < 0) {
       a--;
       if (a < 1) { c--; if (c < 0) return null; a = CC[c].andate_previste; }
-      s = CC[c].slot.length - 1;
+      s = CC[c].slot.length - 1; if (s < 0) continue;
     }
     if (!isDropped(S, c, a, CC[c].slot[s])) return { c, a, s };
     s--;
@@ -78,7 +80,7 @@ function finalizeSlot(S, rc) {
     else { vincLog(e, S, sl.frammento, rc); if (S.cur.test && S.cur.voto != null) { e.test = S.cur.test; e.voto = S.cur.voto; if (S.cur.stato) e.stato = S.cur.stato; if (S.cur.cieco) e.cieco = true; if (S.cur.tardi) e.tardi = true; e.app = APP_VERSION; } }
     if (bpm[2] != null) e.bpm_rep2 = bpm[2]; if (bpm[3] != null) e.bpm_rep3 = bpm[3];
   }
-  if ((rc != null && rc > 0) || e.test || e.secondi >= (S.modo === 'libero' ? 1 : 5)) S.log.push(e);
+  if ((rc != null && rc > 0) || e.test || e.drop_out || e.secondi >= (S.modo === 'libero' ? 1 : 5)) S.log.push(e);   // 5.0: un drop-out resta sempre, così si può annullare
   S.timer.slot = 0; S.cur = newCur();
 }
 function moveNext(S) {
@@ -88,17 +90,57 @@ function moveNext(S) {
   else if (n.a !== prev.a) toast(`Andata ${n.a} di ${S.circuiti[n.c].andate_previste}`);
   S.pos = n; save(); render();
 }
-function closeSession(silent) {
-  const S = D.sessione_aperta; if (!S) return;
+/* Da sessione aperta a voce dello storico (chiude lo slot o il tratto in corso). */
+function chiudiVoce(S) {
   fold(S.timer);
   if (S.tipo === 'libera') freeSeg(S);
   else if (S.tipo === 'cucitura') { if (S.pos.r > 1 || S.timer.slot >= 5) cucFinalize(S, S.pos.r - 1); }
   else if (S.tipo === 'prova') { if (S.timer.slot >= 1) provaFinalize(S); }
-  else if (S.pos.r > 1 || S.timer.slot >= 5) finalizeSlot(S, S.modo === 'libero' ? null : S.pos.r - 1);
+  else if (S.pos.r > 1 || S.cur.rep || S.timer.slot >= 5) finalizeSlot(S, S.modo === 'libero' ? null : repOra(S));
   const ses = { id: S.id, tipo: S.tipo || 'circuito', modo: S.modo || null, data: S.data, inizio: S.inizio, fine: new Date().toISOString(), secondi_cronometro: Math.round(S.timer.sess), circuiti: S.circuiti || [], brani: S.brani || undefined, studiati: S.studiati || undefined, brano: S.brano || undefined, frammenti: S.frammenti || undefined, log: S.log };
-  D.sessioni.push(ses); D.sessione_aperta = null; save();
+  segnaMemoria([ses]);
+  return ses;
+}
+function closeSession(silent) {
+  const S = D.sessione_aperta; if (!S) return;
+  const ses = chiudiVoce(S);
+  D.sessioni.push(ses); D.sessione_aperta = null; salvaRimasti(S); save();
   if (!silent) { navDepth = 0; replaceTo('#summary/' + ses.id); }
 }
+/* ---- circuiti rimasti (5.0) ----
+   «Termina e salva» tiene i passaggi preparati e mai suonati, circuito per circuito, in D.rimasti; Oggi li ripropone con
+   «Riprendi». Escono dall'elenco quando li metti in una sessione o quando nel frattempo ricevono un voto. */
+const suonato = l => l.frammento && (l.rep_completate > 0 || l.test || l.drop_out);
+const soloSlot = (cc, ok) => cc.map(c => ({ andate: c.andate, slot: c.slot.filter(ok) })).filter(c => c.slot.length);
+function salvaRimasti(S) {
+  if (S.tipo !== 'circuito' || S.modo === 'libero') return;
+  const fatti = new Set(S.log.filter(suonato).map(l => l.frammento)), visti = new Set(), una = id => id && !fatti.has(id) && !visti.has(id) && !!visti.add(id);
+  const nuovi = soloSlot(S.circuiti.map(c => ({ andate: c.andate_previste, slot: c.slot.map(x => x.frammento) })), una), prima = rimastiOra();
+  if (nuovi.length) D.rimasti = { sid: S.id, data: S.data, ora: new Date().toISOString(), circuiti: [...nuovi, ...(prima ? soloSlot(prima.circuiti, una) : [])] };
+}
+function rimastiOra() {
+  const R = D.rimasti; if (!R) return null;
+  const M = mappaVoti(), dopo = new Set();
+  allSessions().forEach(s => { if (s.id !== R.sid && s.inizio > R.ora) (s.log || []).filter(suonato).forEach(l => dopo.add(l.frammento)); });
+  const circuiti = soloSlot(R.circuiti, id => { const f = fr(id), x = M.get(id); return f && !C.fnasc.has(id) && !C.hidden.has(f.brano) && !eNuovo(id) && !dopo.has(id) && !(x && x.ultimo.d >= R.data); });
+  return circuiti.length ? { data: R.data, circuiti, n: circuiti.reduce((a, c) => a + c.slot.length, 0) } : null;
+}
+/* I passaggi della sessione che parte escono dai rimasti; se la scarti tornano (rimasti_prima). */
+function riprendiRimasti(S) {
+  const R = D.rimasti; if (!R) return;
+  const dentro = new Set(S.circuiti.flatMap(c => c.slot.map(x => x.frammento)));
+  if (!R.circuiti.some(c => c.slot.some(id => dentro.has(id)))) return;
+  const cc = soloSlot(R.circuiti, id => !dentro.has(id));
+  S.rimasti_prima = R; D.rimasti = cc.length ? Object.assign({}, R, { circuiti: cc }) : null;
+}
+async function riprendi() {
+  const R = rimastiOra(), B = D.bozza; if (!R) return;
+  if (B.selezionati.length && !(await ask({ title: 'Lasciare la scelta in corso?', text: `Hai già scelto ${B.selezionati.length === 1 ? 'un passaggio' : B.selezionati.length + ' passaggi'}: al loro posto entrano i circuiti rimasti.`, ok: 'Riprendi i circuiti rimasti' }))) return;
+  B.cfg.tipo = 'circuito'; B.cfg.modo = 'scritti';
+  B.circuiti = R.circuiti.map(c => ({ andate: c.andate, slot: [...c.slot] })); B.selezionati = R.circuiti.flatMap(c => c.slot);
+  save(); go('#compose');
+}
+const nCircuiti = n => n === 1 ? '1 circuito' : n + ' circuiti', nPassaggi = n => n === 1 ? '1 passaggio' : n + ' passaggi';
 function resumeIfPaused(S) { if (!S.timer.since) { S.timer.since = Date.now(); toast('Cronometro ripreso'); } }
 
 /* ---- schermo acceso ---- */
@@ -167,6 +209,7 @@ SCREENS.run = () => {
   if (S.tipo === 'prova') return renderProva(S);
   if (S.modo === 'libero') return renderLib(S);
   if (ctrlSlot(S)) return renderCtrl(S);
+  if (unTocco(S)) return renderTocco(S);
   const { c, a, s, r } = S.pos, circ = S.circuiti[c], sl = circ.slot[s], f = fr(sl.frammento) || { battute: sl.frammento, titolo: '(frammento non trovato)', andate: {} };
   /* 3.5: Rep 1 (test a freddo) solo alla prima andata del frammento nella sessione; dopo, una Rep di contesto.
      Rep 2 e Rep 3 con la variante scelta da te; Rep 4 è un'esecuzione, senza metronomo né domande. */
@@ -184,7 +227,6 @@ SCREENS.run = () => {
   else body = fmtText(slotTesto('rep4')) + (f.rep4_verifica ? `<span class="vlabel">Verifica</span>` + fmtText(f.rep4_verifica) : '');
   const nome = r === 1 ? (prima ? 'Rep 1' : 'Contesto') : 'Rep ' + r;
   const dots = `<span class="dots" aria-label="${nome}, passo ${r} di 4">${[1, 2, 3, 4].map(i => `<span class="dot ${i < r ? 'done' : i === r ? 'cur' : ''}"></span>`).join('')}</span>`;
-  const canBack = r > 1 || !!retreat(S, S.pos);
   const poi = r === 1 ? (eTest ? 'poi: voto del test, quindi Rep 2' : 'poi: Rep 2') : (r === 2 || r === 3) && usaMetronomo(x) ? `poi: bpm (facoltativi), quindi ${r === 2 ? 'Rep 3' : 'Rep 4'}` : r === 2 ? 'poi: Rep 3' : r === 3 ? 'poi: Rep 4' : nextInfo(S);
   app.innerHTML = runHead(S, { dots, lines: `<div class="l2">${esc(branoNome(f.brano))}</div>
     <div class="l3"><span class="grow"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}</span>${fr(fid) && !eNuovo(fid) ? cicloBtn(fid) : ''}${scoreBtn(f, 'run:')}</div>` }) + `
@@ -206,10 +248,11 @@ SCREENS.run = () => {
     <details class="sub2" ${S.cur.note ? 'open' : ''}><summary>Note${S.cur.note ? ' ✎' : ''}</summary><div><textarea id="note" placeholder="Annotazioni su questo slot">${esc(S.cur.note)}</textarea></div></details>
     <details class="sub2"><summary>Nodo motorio</summary><div>${fmtText(f.nodo_motorio)}</div></details>
     ${f.note ? `<details class="sub2"><summary>Note del frammento</summary><div>${fmtText(f.note)}</div></details>` : ''}
-    <details class="sub2"><summary>Regole fisse</summary><div><div class="label">Rep 2-3</div><p>${fmtText(CATALOGO.regole_slot.rep2_3)}</p><div class="label">Varianti e andate</div><p>${fmtText(slotTesto('andate'))}</p><div class="label">Regola di arresto</div><p>${fmtText(CATALOGO.regole_slot.arresto)}</p></div></details>
+    <details class="sub2"><summary>Regole fisse</summary><div><div class="label">Rep 2-3</div><p>${fmtText(slotTesto('rep2_3'))}</p><div class="label">Varianti e andate</div><p>${fmtText(slotTesto('andate'))}</p><div class="label">Regola di arresto</div><p>${fmtText(slotTesto('arresto'))}</p></div></details>
+    <button class="link" data-act="repperrep">Un tocco per slot</button>
   </main>
   <div class="bar"><div class="inner">
-    <div class="sec"><button class="btn" data-act="repback" ${canBack ? '' : 'disabled'}>${r > 1 ? '‹ Indietro' : '‹ Slot precedente'}</button><button class="btn" data-act="skipslot">Salta slot ›</button></div>
+    <div class="sec">${backBtn(S)}<button class="btn" data-act="skipslot">Salta slot ›</button></div>
     <button class="btn primary fatto" data-act="fatto">Fatto<small>${esc(poi)}</small></button>
   </div></div>`;
   $('#arresto').addEventListener('change', e => { S.cur.arresto = e.target.checked; save(); });
@@ -217,6 +260,83 @@ SCREENS.run = () => {
   bindIstruzioni();
   runTicker(S);
 };
+/* ---- un tocco per slot (5.0) ----
+   Quasi tutti gli slot finiscono a 4 Rep su 4: dopo il voto un solo tasto chiude lo slot. Rep fatte, varianti,
+   arresto, note e istruzioni stanno sotto «Altro», con la guida Rep per Rep della 3.5 (D.impostazioni.rep_per_rep). */
+const unTocco = S => S.tipo === 'circuito' && S.modo !== 'libero' && !D.impostazioni.rep_per_rep && !ctrlSlot(S);
+const fidOra = S => S.circuiti[S.pos.c].slot[S.pos.s].frammento;
+const chiudeSlot = S => !(S.pos.r === 1 && chiedeTest(S, fidOra(S)));   // falso solo quando manca ancora il test
+const repFatte = S => S.cur.rep >= 1 && S.cur.rep <= 4 ? S.cur.rep : 4;
+/* Rep da scrivere se lo slot si chiude prima di «Fatto» (fine della sessione, slot saltato). */
+const repOra = S => S.cur.rep ? S.cur.rep : S.pos.r - 1;
+let altroDi = null;   // slot con «Altro» aperto: passando al successivo si richiude
+function renderTocco(S) {
+  const { c, a, s, r } = S.pos, sl = S.circuiti[c].slot[s], fid = sl.frammento, f = fr(fid) || { battute: fid, titolo: '(frammento non trovato)', andate: {} };
+  const test = !chiudeSlot(S), prima = primaVolta(S, fid), n = repFatte(S), qui = `${c}|${a}|${s}`, vr = [2, 3].map(k => [k, varianteDi(S, fid, k)]);
+  const usate = vr.filter(x => x[1] !== LIBERO).map(x => `Rep ${x[0]}: ${varianteNome(x[1])}`), sOggi = statoOggi(S, fid), ctx = contestoBatt(f) || '±2 battute';
+  const istr = (test || r > 1 || prima ? `<span class="vlabel">Rep 1</span>${fmtText(slotTesto('rep1'))}` : `<span class="vlabel">Rep 1, in contesto</span>${fmtText(AVV.contesto || '')}`)
+    + `<span class="vlabel">Rep 2-3</span>${fmtText(slotTesto('rep2_3'))}<span class="vlabel">Rep 4</span>${fmtText(slotTesto('rep4'))}${f.rep4_verifica ? `<span class="vlabel">Verifica</span>${fmtText(f.rep4_verifica)}` : ''}`;
+  app.innerHTML = runHead(S, { lines: `<div class="l2">${esc(branoNome(f.brano))}</div>
+    <div class="l3"><span class="grow"><b class="bat">${esc(f.battute)}</b>${esc(f.titolo)}</span>${fr(fid) && !eNuovo(fid) ? cicloBtn(fid) : ''}${scoreBtn(f, 'run:')}</div>` }) + `
+  <main class="wrap" style="padding-bottom:calc(200px + env(safe-area-inset-bottom))">
+    ${pausedBanner(S)}
+    ${scoreBox(f, 'run:')}
+    ${repRing(test ? { lab: 'Rep', big: 1, of: '/4', frac: 0 } : { lab: 'Rep', big: r < 4 ? r + '-4' : 4, frac: (r - 1) / 4 }, S)}
+    <div class="repnum sr">${test ? 'Rep 1<small>di 4</small>' : r < 4 ? `Rep da ${r} a 4` : 'Rep 4'}</div>
+    ${test ? `<p class="diag">Rep 1 è il test del giorno${infoVoto(fid) ? '' : ' · primo voto'}</p>` : ''}
+    ${r > 1 && S.cur.voto != null ? `<p class="diag">Test di oggi: ${esc(nomeVoto({ v: S.cur.voto, s: S.cur.stato }))} · <button class="link" data-act="votocambia">Cambia</button></p>` : ''}
+    ${senzaStato(S, fid) ? `<p class="diag">Oggi senza stato · <button class="link" data-act="statotardi">Dai lo stato</button></p>` : ''}
+    ${r === 1 && !prima ? `<p class="diag">Rep 1 in contesto: ${esc(ctx)}, all'85-90%</p>` : ''}
+    ${usate.length ? `<p class="diag">${esc(usate.join(' · '))}</p>` : ''}
+    ${isResistenza(f) ? avviso('Frammento di resistenza: dinamica scritta, test di PESO', AVV.resistenza) : sOggi && sOggi.liv >= LIV(VOTO.rep3_reale_da) && !test ? '<p class="diag">Rep 3 con dinamica e pedale reali</p>' : ''}
+    <button class="btn dropb" data-act="dropnow">Drop-out: esce subito dal circuito</button>
+    <details class="sub2 altro" id="altro" ${altroDi === qui ? 'open' : ''}><summary>Altro${S.cur.note ? ' ✎' : ''}</summary><div>
+      ${test ? '' : `<div class="optrow"><span>Rep fatte</span><div class="seg small">${[1, 2, 3, 4].map(k => `<button data-act="repfatte" data-n="${k}" class="${k === n ? 'on' : ''}" aria-pressed="${k === n}">${k}</button>`).join('')}</div></div>`}
+      <label class="tg"><input type="checkbox" id="arresto" ${S.cur.arresto ? 'checked' : ''}> <span>Regola di arresto applicata</span></label>
+      <textarea id="note" placeholder="Annotazioni su questo slot" aria-label="Note">${esc(S.cur.note)}</textarea>
+      <details class="sub2"><summary>Varianti di Rep 2 e Rep 3</summary><div>${vr.map(([k, x]) => `<div class="vrow"><span>Rep ${k} · <b>${esc(varianteNome(x))}</b></span><button class="link" data-act="vincolo" data-rep="${k}">${x === LIBERO ? 'Scegli variante' : 'Cambia variante'}</button></div>${suggRiga(S, f, k)}`).join('')}</div></details>
+      <details class="sub2"><summary>Istruzioni</summary><div class="instr">${istr}</div></details>
+      <details class="sub2"><summary>Nodo motorio</summary><div>${fmtText(f.nodo_motorio)}</div></details>
+      ${f.note ? `<details class="sub2"><summary>Note del frammento</summary><div>${fmtText(f.note)}</div></details>` : ''}
+      <button class="link" data-act="repperrep">Guidami Rep per Rep</button>
+    </div></details>
+  </main>
+  <div class="bar"><div class="inner">
+    <div class="sec">${backBtn(S)}<button class="btn" data-act="skipslot">Salta slot ›</button></div>
+    <button class="btn primary fatto" data-act="fatto">${test ? 'Fatto<small>poi: il voto</small>' : `Fatto, ${n} su 4<small>${esc(nextInfo(S))}</small>`}</button>
+  </div></div>`;
+  $('#arresto').addEventListener('change', e => { S.cur.arresto = e.target.checked; save(); });
+  $('#note').addEventListener('input', e => { S.cur.note = e.target.value; save(); });
+  $('#altro').addEventListener('toggle', e => { if (e.target.id === 'altro') altroDi = e.target.open ? qui : null; });
+  runTicker(S);
+}
+/* «Fatto, 4 su 4»: chiude lo slot. Con MET o CLIC chiede prima i bpm, facoltativi. */
+function chiudiTocco(S) {
+  const fid = fidOra(S), n = repFatte(S), reps = [2, 3].filter(k => k <= n && usaMetronomo(varianteDi(S, fid, k)));
+  const passo = i => { if (i < reps.length) return bpmSheet(S, reps[i], () => passo(i + 1)); finalizeSlot(S, n); moveNext(S); };
+  passo(0);
+}
+/* Il voto del test con un tocco solo (cambia = da «Cambia», a voto già dato). */
+function votoTocco(S, cambia) {
+  const prima = votoPrima(fidOra(S)), era = S.cur.voto != null ? statoVoto({ v: S.cur.voto, s: S.cur.stato }).id : null;
+  openSheet(`<h2>Voto del test</h2>
+    <p class="small muted" style="margin:-6px 0 4px">${cambia ? 'Tocca lo stato giusto.' : prima ? 'Alla cieca: il voto precedente lo vedi dopo.' : 'Primo voto di questo frammento.'}</p>
+    ${statiKeys(era)}
+    <button class="btn" id="r1no" style="margin-top:10px">${era ? 'Togli il voto' : 'Avanti senza voto'}</button>`, sh => {
+    /* cambiare stato dopo aver visto il voto precedente non è più alla cieca */
+    const fine = id => { segnaTest(S, id, !prima || !era || (id === era && S.cur.cieco !== false)); S.pos.r = Math.max(2, S.pos.r); save(); render(); };
+    $$('[data-sk]', sh).forEach(b => b.addEventListener('click', () => fine(b.dataset.sk)));
+    $('#r1no', sh).addEventListener('click', () => fine(null));
+  });
+}
+/* Scrive il voto del test nello slot in corso (null = nessun voto) e dice quando torna e com'era prima. */
+function segnaTest(S, id, cieco) {
+  const fid = fidOra(S), st = STATO.get(id), prima = votoPrima(fid);
+  if (!st) { S.cur.voto = null; delete S.cur.stato; delete S.cur.cieco; delete S.cur.test; return; }
+  S.cur.voto = st.valore; S.cur.stato = st.id; S.cur.cieco = cieco !== false; S.cur.test = { g: todayStr() }; chiudiRinvio(fid, 'voto');
+  setTimeout(() => toast(`${st.nome} · ${tornaTesto(fid)}${prima ? ` · prima: ${nomeVoto(prima)}, ${giorniTra(prima.d, todayStr()) === 1 ? 'ieri' : giorniTra(prima.d, todayStr()) + ' giorni fa'}` : ''}`, 4000), 60);
+}
+
 /* Prima volta del frammento in questa sessione (vale anche per un frammento aggiunto a sessione in corso). */
 /* 4.9.4: uno slot saltato alla Rep 1 (nessuna Rep fatta, nessun voto) non conta: il test si chiede all'andata dopo. */
 const primaVolta = (S, fid) => !S.log.some(l => l.frammento === fid && (l.rep_completate == null || l.rep_completate > 0 || l.test));
@@ -232,7 +352,6 @@ function contestoBatt(f) {
 }
 function renderLib(S) {
   const { c, s } = S.pos, circ = S.circuiti[c], sl = circ.slot[s], T = S.timer;
-  const canBack = !!retreat(S, S.pos);
   app.innerHTML = runHead(S, {}) + `
   <main class="wrap" style="padding-bottom:calc(200px + env(safe-area-inset-bottom))">
     ${pausedBanner(S)}
@@ -245,7 +364,7 @@ function renderLib(S) {
     <details class="sub2" ${S.cur.note ? 'open' : ''}><summary>Note${S.cur.note ? ' ✎' : ''}</summary><div><textarea id="note" placeholder="Annotazioni su questo slot">${esc(S.cur.note)}</textarea></div></details>
   </main>
   <div class="bar"><div class="inner">
-    <div class="sec"><button class="btn" data-act="repback" ${canBack ? '' : 'disabled'}>‹ Slot precedente</button><button class="btn" data-act="runmenu">Menu</button></div>
+    <div class="sec">${backBtn(S)}<button class="btn" data-act="runmenu">Menu</button></div>
     <button class="btn primary fatto" data-act="fatto">Fatto<small>${esc(nextInfo(S))}</small></button>
   </div></div>`;
   $('#note').addEventListener('input', e => { S.cur.note = e.target.value; save(); });
@@ -255,25 +374,39 @@ function renderLib(S) {
    già nell'andata in corso. S.dropout[circuito|slot] = andata da cui è fuori (isDropped: a >= quella). */
 async function dropNow() {
   const S = D.sessione_aperta; if (!S || !S.circuiti) return;
-  const sl = S.circuiti[S.pos.c].slot[S.pos.s], lab = sl.frammento ? 'bb. ' + frLabel(sl.frammento) : branoCorto(sl.brano);
-  if (!(await ask({ title: 'Drop-out?', text: `${lab} esce subito dal circuito, per tutte le andate che restano. Il tempo fatto finora resta registrato.`, ok: 'Drop-out' }))) return;
-  if (D.sessione_aperta !== S) return;
+  const sl = S.circuiti[S.pos.c].slot[S.pos.s], lab = sl.frammento ? 'bb. ' + frLabel(sl.frammento) : branoCorto(sl.brano), testo = `${lab} esce subito dal circuito, per tutte le andate che restano. Il tempo fatto finora resta registrato.`;
+  const conta = unTocco(S) && chiudeSlot(S);   // 5.0: con un tocco per slot le Rep fatte non si sanno, quindi le chiede qui
+  const n = conta ? await quanteRep(testo, S.pos.r > 1 ? 1 : 0) : (await ask({ title: 'Drop-out?', text: testo, ok: 'Drop-out' })) ? repOra(S) : null;
+  if (n == null || D.sessione_aperta !== S) return;
   resumeIfPaused(S);
   S.cur.drop_out = true;
-  const rc = S.modo === 'libero' ? null : ctrlSlot(S) ? S.pos.r - 1 : S.pos.r - 1;
-  finalizeSlot(S, rc, true);
+  finalizeSlot(S, S.modo === 'libero' ? null : n);
   S.dropout[S.pos.c + '|' + slotKey(sl)] = S.pos.a;
   toast(`Drop-out: ${lab}`);
   moveNext(S);
 }
+/* Conferma del drop-out con le Rep fatte: un tocco sul numero basta. Restituisce il numero oppure null. */
+function quanteRep(testo, da) {
+  return new Promise(res => {
+    openSheet(`<h2>Drop-out: quante Rep hai fatto?</h2><p class="asktext">${esc(testo)}</p>
+      <div class="yn">${[0, 1, 2, 3, 4].filter(k => k >= da).map(k => `<button data-rp="${k}">${k}</button>`).join('')}</div>
+      <button class="btn" id="ask-no">Annulla</button>`, sh => {
+      askResolve = res;
+      const done = v => { askResolve = null; closeOverlays(); res(v); };
+      $$('[data-rp]', sh).forEach(b => b.addEventListener('click', () => done(Number(b.dataset.rp))));
+      $('#ask-no', sh).addEventListener('click', () => done(null));
+    });
+  });
+}
 function onFatto() {
   const S = D.sessione_aperta; if (!S) return;
-  if (Date.now() - lastRender < 350) return; // evita che un doppio tocco salti una Rep
+  if (Date.now() - lastRender < (unTocco(S) ? 700 : 350)) return; // evita che un doppio tocco salti una Rep o uno slot
   resumeIfPaused(S);
   if (S.tipo === 'cucitura') return cucFatto(S);
   if (S.tipo === 'prova') { provaFinalize(S); S.pos.r = 1; S.timer.slot = 0; closeSession(); return; }
   if (S.modo === 'libero') { finalizeSlot(S, null); moveNext(S); return; }
   if (ctrlSlot(S)) return ctrlFatto(S);
+  if (unTocco(S)) return chiudeSlot(S) ? chiudiTocco(S) : votoTocco(S);
   const r = S.pos.r, fid = S.circuiti[S.pos.c].slot[S.pos.s].frammento;
   if (r === 1) {
     if (chiedeTest(S, fid)) return rep1Sheet(S);
@@ -297,11 +430,7 @@ function rep1Sheet(S) {
     <button class="btn primary xl" id="r1ok">Avanti a Rep 2</button>`, sh => {
     bindStatiKeys(sh, id => { scelto = id; });
     $('#r1ok', sh).addEventListener('click', () => {
-      if (scelto) {
-        const st = STATO.get(scelto);
-        S.cur.voto = st.valore; S.cur.stato = st.id; S.cur.cieco = true; S.cur.test = { g: todayStr() }; chiudiRinvio(fid, 'voto');
-        setTimeout(() => toast(`${st.nome}${prima ? ` · prima: ${nomeVoto(prima)}, ${giorniTra(prima.d, todayStr()) === 1 ? 'ieri' : giorniTra(prima.d, todayStr()) + ' giorni fa'}` : ''}`, 4000), 60);
-      } else { S.cur.voto = null; delete S.cur.stato; delete S.cur.cieco; delete S.cur.test; }
+      segnaTest(S, scelto);
       S.pos.r = 2; save(); render();
     });
   });
@@ -316,24 +445,42 @@ function statoTardiSheet() {
       save(); closeSheet(); render(); toast(st.nome + ' salvato'); });
   });
 }
+/* Dove porta «Slot precedente». 5.0: se l'ultima cosa fatta è un drop-out, torna su quel passaggio e lo rimette in circuito
+   (prima lo scavalcava e riapriva quello ancora prima, che finiva registrato due volte). */
+function indietro(S) {
+  const p = retreat(S, S.pos), u = S.log[S.log.length - 1], ord = x => (x.c * 1e3 + x.a) * 1e3 + x.s;
+  if (u && u.drop_out) {
+    const c = S.circuiti.findIndex(x => x.n === u.circuito), i = c < 0 ? -1 : S.circuiti[c].slot.findIndex(x => x.etichetta === u.etichetta && (x.frammento || null) === (u.frammento || null));
+    if (i >= 0 && isDropped(S, c, u.andata, S.circuiti[c].slot[i])) { const d = { c, a: u.andata, s: i, drop: true }; if (!p || ord(d) > ord(p)) return d; }
+  }
+  return p;
+}
+function backBtn(S) {
+  const p = S.pos.r > 1 ? {} : indietro(S);
+  return `<button class="btn" data-act="repback" ${p ? '' : 'disabled'}>${S.pos.r > 1 ? '‹ Indietro' : p && p.drop ? '‹ Annulla drop-out' : '‹ Slot precedente'}</button>`;
+}
 function repBack() {
   const S = D.sessione_aperta; if (!S) return;
-  if (S.pos.r > 1) { S.pos.r--; save(); render(); return; }
-  const p = retreat(S, S.pos); if (!p) return;
+  if (S.pos.r > 1) { if (unTocco(S)) S.pos.r = 1; else S.pos.r--; save(); render(); return; }
+  const p = indietro(S); if (!p) return;
   fold(S.timer);
-  const circ = S.circuiti[p.c], sl = circ.slot[p.s], last = S.log[S.log.length - 1];
-  const cur = S.timer.slot;
-  if (last && last.circuito === circ.n && last.andata === p.a && last.etichetta === sl.etichetta) {
-    S.log.pop();
+  const circ = S.circuiti[p.c], sl = circ.slot[p.s], cur = S.timer.slot;
+  let k = S.log.length - 1; while (k >= 0 && !(S.log[k].circuito === circ.n && S.log[k].andata === p.a && S.log[k].etichetta === sl.etichetta && (S.log[k].frammento || null) === (sl.frammento || null))) k--;
+  if (p.drop) { delete S.dropout[p.c + '|' + slotKey(sl)]; toast('Di nuovo nel circuito'); }
+  if (k >= 0) {
+    const last = S.log.splice(k, 1)[0], rc = last.rep_completate || 0;
     S.cur = Object.assign(newCur(), { voto: last.voto == null ? null : last.voto, stato: last.stato || null, arresto: !!last.arresto, note: last.note || '' });
     if (last.cieco) S.cur.cieco = true; if (last.tardi) S.cur.tardi = true;
-    if (last.test) S.cur.test = last.test;
+    if (last.test) { S.cur.test = last.test; if (!last.cieco) S.cur.cieco = false; }
     if (last.bpm_rep2 != null) S.cur.bpm[2] = last.bpm_rep2; if (last.bpm_rep3 != null) S.cur.bpm[3] = last.bpm_rep3;
     S.timer.slot = (last.secondi || 0) + cur;
-    S.pos = { c: p.c, a: p.a, s: p.s, r: S.modo === 'libero' ? 1 : sl.ctrl ? Math.min(CTRL_MAX, Math.max(1, last.rep_completate || 1)) : last.rep_completate >= 4 ? 4 : Math.max(1, (last.rep_completate || 0) + 1) };
-  } else {
-    S.cur = newCur(); S.pos = { c: p.c, a: p.a, s: p.s, r: S.modo === 'libero' || sl.ctrl ? 1 : 4 };
-  }
+    S.pos = { c: p.c, a: p.a, s: p.s, r: 1 };
+    if (S.modo !== 'libero') {
+      if (sl.ctrl) S.pos.r = Math.min(CTRL_MAX, Math.max(1, last.rep_completate || 1));
+      else if (unTocco(S)) { S.pos.r = last.test || rc ? 2 : 1; if (S.pos.r === 2 && !last.test && !primaVolta(S, sl.frammento)) S.pos.r = 1; if (rc) S.cur.rep = Math.min(4, rc); }
+      else S.pos.r = rc >= 4 ? 4 : Math.max(1, rc + 1);
+    }
+  } else { S.timer.slot = cur; S.cur = newCur(); S.pos = { c: p.c, a: p.a, s: p.s, r: 1 }; }   // slot non registrato (saltato subito): riparte dalla Rep 1
   save(); render();
 }
 function runMenu() {
@@ -346,8 +493,8 @@ function runMenu() {
     ${S.tipo !== 'libera' && S.modo !== 'libero' ? '<button class="btn" data-act="go" data-h="#rules">Sigle e regole</button>' : ''}
     <button class="btn" data-act="go" data-h="#home">Vai alla home (la sessione resta aperta)</button>
     <button class="btn primary" data-act="endsession">Termina e salva la sessione</button>
-    <button class="btn danger" data-act="discard">Scarta la sessione (non salvarla)</button>
-    <button class="btn" data-act="closesheet">Chiudi</button>`);
+    <button class="btn" data-act="closesheet">Chiudi</button>
+    <button class="btn danger" data-act="discard" style="margin-top:34px">Scarta la sessione (non salvarla)</button>`);
 }
 
 /* ---- circuito modificabile durante la sessione (3.5) ----
@@ -382,13 +529,30 @@ function circAddSheet() {
     ${list.map(f => `<button class="btn two" data-add="${esc(f.id)}"><b><span class="bat">${esc(f.battute)}</span> ${esc(f.titolo)}</b><span>${esc(votoTesto(f.id, M) || 'nessun voto finora')}</span></button>`).join('') || '<p class="muted">Tutti i frammenti di questo brano sono già nel circuito.</p>'}
     <button class="btn" id="cano">Torna al circuito</button>`, sh => {
     $('#cab', sh).addEventListener('change', e => { circAddBrano = e.target.value; circAddSheet(); });
-    $$('[data-add]', sh).forEach(b => b.addEventListener('click', () => {
-      const fid = b.dataset.add, usate = new Set(circ.slot.map(x => x.etichetta));
-      let k = circ.slot.length; while (usate.has(slotLab(k, c))) k++;
-      const sl = { etichetta: slotLab(k, c), frammento: fid };
-      circ.slot.push(sl); delete S.dropout[c + '|' + slotKey(sl)];
+    $$('[data-add]', sh).forEach(b => b.addEventListener('click', async () => {
+      const fid = b.dataset.add, poi = S.circuiti.findIndex((x, k) => k > c && x.slot.some(sl => sl.frammento === fid));
+      if (poi >= 0) {   // 5.0: è già previsto più avanti: meglio saperlo prima di suonarlo due volte
+        const r = await ask({ title: `È già nel circuito ${S.circuiti[poi].n}`, text: `bb. ${frLabel(fid)} è previsto più avanti in questa sessione.`, ok: 'Spostalo qui', alt: 'Aggiungilo anche qui' });
+        if (D.sessione_aperta !== S || S.pos.c !== c) return;
+        if (!r) { circAddSheet(); return; }
+        if (r === true) S.circuiti.forEach((x, k) => { if (k > c) x.slot = x.slot.filter(sl => sl.frammento !== fid); });
+      }
+      const sl = aggiungiSlot(S, c, fid);
       save(); toast(`Aggiunto ${sl.etichetta} · bb. ${frLabel(fid)}`); render(); circEditSheet();
     }));
     $('#cano', sh).addEventListener('click', () => circEditSheet());
   });
+}
+/* Mette un passaggio in fondo al circuito in corso. 5.0: se era in drop-out riusa il suo slot (prima ne creava un secondo e il
+   passaggio tornava due volte per andata). */
+function aggiungiSlot(S, c, fid) {
+  const slot = S.circuiti[c].slot, i = slot.findIndex(x => x.frammento === fid);
+  if (i >= 0) {
+    const sl = slot[i]; delete S.dropout[c + '|' + slotKey(sl)];
+    if (c === S.pos.c && i < S.pos.s) { slot.splice(i, 1); slot.push(sl); S.pos.s--; }   // in questa andata il suo turno era già passato
+    return sl;
+  }
+  const usate = new Set(slot.map(x => x.etichetta)); let k = slot.length; while (usate.has(slotLab(k, c))) k++;
+  const sl = { etichetta: slotLab(k, c), frammento: fid };
+  slot.push(sl); return sl;
 }

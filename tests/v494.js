@@ -75,12 +75,12 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
     setCiclo(id, 3, 5); D.cicli[id].dal = dayAdd(t, -8); const z = statoCiclo(id).rit; setCiclo(id, null);
     return { a, b, c, d, z };
   });
-  ok(x.a === -9 && x.b === -6 && x.c === -9 && x.d === 6, 'rinvio: chiuso dal voto, riattivato se togli il voto, toglibile a mano ' + JSON.stringify(x));
+  ok(x.a === -9 && x.b === -4 && x.c === -9 && x.d === 6, 'rinvio: chiuso dal voto, riattivato se togli il voto, toglibile a mano ' + JSON.stringify(x));
   ok(x.z === 8, 'ciclo intensivo mai iniziato: 8 giorni di ritardo');
 
   /* 4. slot saltato e stato dato dopo */
   p = await nuova();
-  await p.evaluate(() => { D.impostazioni.visto_versione = APP_VERSION; const l = C.frammenti.filter(f => f.brano === 'op111').slice(0, 2).map(f => f.id); window.L = l;
+  await p.evaluate(() => { D.impostazioni.visto_versione = APP_VERSION; D.impostazioni.rep_per_rep = true; const l = C.frammenti.filter(f => f.brano === 'op111').slice(0, 2).map(f => f.id); window.L = l;
     l.forEach(id => { D.stato_frammenti[id] = 'consolidato'; }); D.bozza.circuiti = [{ andate: 3, slot: l }]; startSession('scritti'); });
   const w = async (ms = 500) => { await p.clock.runFor(ms); await p.waitForTimeout(60); };
   await w(8000); await p.click('[data-act="skipslot"]'); await w();

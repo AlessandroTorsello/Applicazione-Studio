@@ -211,9 +211,25 @@ SCREENS.compose = () => {
     ${nSlot > 1 ? '<button class="btn" data-act="mescola">Mescola</button>' : ''}
     ${circs}
     <button class="btn" data-act="addcirc">+ Nuovo circuito</button>
-  </main><div class="bar"><div class="inner"><p class="barnote">${nCirc} ${nCirc === 1 ? 'circuito' : 'circuiti'} · ${nSlot} slot in tutto</p><button class="btn primary xl" data-act="start">Inizia</button></div></div>`;
+  </main><div class="bar"><div class="inner"><p class="barnote">${nCircuiti(nCirc)} · ${nSlot} slot in tutto${durataTesto(B.circuiti)}</p><button class="btn primary xl" data-act="start">Inizia</button></div></div>`;
   $$('select[data-addslot]').forEach(s => s.addEventListener('change', () => { if (!s.value) return; B.circuiti[+s.dataset.addslot].slot.push(s.value); save(); render(); }));
 };
+/* 5.0: quanto durerà, a occhio. Secondi per slot nei circuiti delle ultime quattro settimane, secondo lo stato che il
+   passaggio aveva prima (-1 = mai votato). È un'informazione, non un tempo da rispettare. */
+function durataTesto(circuiti) {
+  const t = todayStr(), M = mappaVoti(), per = new Map(), tot = [0, 0];
+  D.sessioni.forEach(s => {
+    if (s.tipo !== 'circuito' || s.modo === 'libero' || aMemoria(s) || giorniTra(s.data, t) > 28) return;
+    const vis = new Map(); s.log.forEach(l => { if (l.frammento) { const k = l.circuito + '|' + l.frammento, x = vis.get(k) || { c: l.circuito, fid: l.frammento, sec: 0 }; x.sec += l.secondi || 0; vis.set(k, x); } });
+    vis.forEach(x => {
+      const c = (s.circuiti || []).find(y => y.n === x.c), v = M.get(x.fid), prima = v ? v.storia.filter(e => e.d < s.data).pop() : null; if (!c || !(c.andate_previste > 0)) return;
+      const liv = prima ? statoVoto(prima).liv : -1, y = per.get(liv) || [0, 0], m = x.sec / c.andate_previste; y[0] += m; y[1]++; per.set(liv, y); tot[0] += m; tot[1]++;
+    });
+  });
+  if (tot[1] < 10) return '';
+  const sec = circuiti.reduce((a, c) => a + c.andate * c.slot.reduce((b, id) => { const v = M.get(id), y = per.get(v ? statoVoto(v.ultimo).liv : -1); return b + (y && y[1] >= 5 ? y[0] / y[1] : tot[0] / tot[1]); }, 0), 0);
+  return sec ? ` · circa ${fmtMinRound(Math.max(1, Math.round(sec / 300)) * 300)}` : '';
+}
 /* 4.5: «Mescola». Ridistribuisce i frammenti già nei circuiti (stesso numero di slot per circuito, andate invariate).
    In ordine di importanza: 1) mai due frammenti dello stesso brano uno dopo l'altro (anche dall'ultimo slot al primo,
    perché il circuito si ripete); 2) frammenti vicini nella partitura in circuiti diversi; se devono stare nello stesso

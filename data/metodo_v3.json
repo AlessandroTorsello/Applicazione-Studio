@@ -1,6 +1,6 @@
 {
  "versione": 3,
- "fonte": "Metodo dei circuiti, versione 3 (proposta dell'11/11/2026, dal confronto «Rivedere il metodo di studio»), con la revisione del 12/11/2026 (voto in decimi). Soglie, calo del voto e tabella degli errori sono scelte di lavoro, non dati di letteratura: vanno corrette con l'uso. Revisione 3.5 del 12/11/2026, decisa da Alessandro: varianti scelte liberamente, Rep di contesto, variante MET, drop-out immediato, bpm solo di monitoraggio.",
+ "fonte": "Metodo dei circuiti, versione 3 (11/11/2026), con le revisioni decise da Alessandro fino al 22/12/2026. Pause, soglie e tabella degli errori sono scelte di lavoro, non dati di letteratura: vanno corrette con i voti.",
  "brani": {
   "op111": {
    "metrica": "tempo"
@@ -123,7 +123,7 @@
   "pausa_famiglia": 2,
   "passo": 0.5,
   "prova_sporco": 5,
-  "nota": "Revisione del 12/11/2026, chiesta da Alessandro: voto in decimi al posto dei livelli 0-4 e di «Rep 1 pulita sì/no». Calo di 0,25 al giorno (un 10 torna da ripassare dopo 12 giorni), soglia 7, pausa di famiglia di 2 giorni: scelte di lavoro da correggere con l'uso. Dal 12/11/2026 (3.3) niente riascolto settimanale: basta il voto del test. Dalla 3.5 la verifica a due settimane avvisa solo se il voto del test a freddo non sale e resta sotto 8,5. Dalla 3.6 (18/11/2026, chiesto da Alessandro) «Da ripassare» solo sotto 6, in ordine di voto crescente; la soglia 7 resta per la Rep 3 reale. Dalla 4.2 (1/12/2026, chiesto da Alessandro) il voto è uno di cinque stati (Pronto, Quasi, Pulito lento, Sufficiente, Non regge) e non cala più: ogni stato fissa una pausa in giorni prima del ritest (21, 14, 6, 2, 1), «Da ripassare» elenca le pause finite per giorni di ritardo, il voto si dà alla cieca. I voti in decimi già dati valgono lo stato della loro fascia (campo «da»). Le pause sono scelte di lavoro: 14 giorni è il limite dei dati del 1/12/2026 (nessun calo misurabile fino a 13 giorni), da ricalibrare a metà gennaio 2027. decadimento, soglia, ripasso e verifica_sotto restano solo per i dati vecchi. Dalla 4.2.1 (2/12/2026, chiesto da Alessandro) Inciampa si chiama Sufficiente e ha una pausa di 2 giorni (prima 3); la Prova non fa più eccezione: un frammento sporco torna dopo 2 giorni come ogni Sufficiente. L'id resta «inciampa» per non toccare i voti salvati.",
+  "nota": "Revisione del 12/11/2026, chiesta da Alessandro: voto in decimi al posto dei livelli 0-4 e di «Rep 1 pulita sì/no». Calo di 0,25 al giorno (un 10 torna da ripassare dopo 12 giorni), soglia 7, pausa di famiglia di 2 giorni: scelte di lavoro da correggere con l'uso. Dal 12/11/2026 (3.3) niente riascolto settimanale: basta il voto del test. Dalla 3.5 la verifica a due settimane avvisa solo se il voto del test a freddo non sale e resta sotto 8,5. Dalla 3.6 (18/11/2026, chiesto da Alessandro) «Da ripassare» solo sotto 6, in ordine di voto crescente; la soglia 7 resta per la Rep 3 reale. Dalla 4.2 (1/12/2026, chiesto da Alessandro) il voto è uno di cinque stati (Pronto, Quasi, Pulito lento, Sufficiente, Non regge) e non cala più: ogni stato fissa una pausa in giorni prima del ritest (21, 14, 6, 2, 1), «Da ripassare» elenca le pause finite per giorni di ritardo, il voto si dà alla cieca. I voti in decimi già dati valgono lo stato della loro fascia (campo «da»). Le pause sono scelte di lavoro: 14 giorni è il limite dei dati del 1/12/2026 (nessun calo misurabile fino a 13 giorni), da ricalibrare a metà gennaio 2027. decadimento, soglia, ripasso e verifica_sotto restano solo per i dati vecchi. Dalla 4.2.1 (2/12/2026, chiesto da Alessandro) Inciampa si chiama Sufficiente e ha una pausa di 2 giorni (prima 3); la Prova non fa più eccezione: un frammento sporco torna dopo 2 giorni come ogni Sufficiente. L'id resta «inciampa» per non toccare i voti salvati. Dalla 5.0 (22/12/2026, chiesto da Alessandro) la pausa dello stato è solo quella di partenza; poi ogni passaggio ha la sua linea («linea»): un passo F che moltiplica la pausa, cresce quando il passaggio resta almeno Quasi (tiene, fino a 2,5 volte se la pausa era lunga), scende quando perde almeno un punto sotto Quasi (cala) e di poco quando resta fermo sotto Quasi (fermo). Parametri scelti su 272 ritest (circa 2 per passaggio): prevedono i ritest quanto le pause fisse accorciate del 40% (verosimiglianza -76,5 contro -76,9; pause fisse di allora -85,1), quindi i dati non provano ancora che le linee funzionino meglio. Da rivedere a metà gennaio 2027.",
   "riferimenti": [
    [
     "10",
@@ -201,7 +201,18 @@
   ],
   "rep3_reale_da": "lento",
   "verifica_sotto_stato": "quasi",
-  "prova_sporco_stato": "inciampa"
+  "prova_sporco_stato": "inciampa",
+  "linea": {
+   "stato": "quasi",
+   "tiene": 0.12,
+   "cala": 0.7,
+   "fermo": 0.9,
+   "min": 0.35,
+   "max": 2.5,
+   "pausa_max": 30,
+   "pausa_prima": 21,
+   "conferma": 7
+  }
  },
  "avvisi": {
   "test": "Prima Rep 1 di oggi: è il test. Dopo, uno dei cinque stati, alla cieca.",
@@ -212,7 +223,8 @@
   "cucitura_fila": "I due frammenti di fila, una volta, all'85-90%.",
   "metrica_suono": "Per questo brano la metrica è il suono: il tempo è facoltativo, il voto del test riguarda il suono.",
   "contesto": "Il frammento con 2 battute prima e 2 dopo, all'85-90%. Non è un test: nessun voto.",
-  "due_settimane": "Da due settimane il voto del test a freddo non sale e resta sotto Quasi: torna a Rep 2-3 al 70-80% uniforme."
+  "due_settimane": "Da due settimane il voto del test a freddo non sale e resta sotto Quasi: torna a Rep 2-3 al 70-80% uniforme.",
+  "linea": "La prima pausa dipende solo dallo stato, poi segue questo passaggio. Se al ritest resta almeno Quasi si allunga, e di più quando è passato molto tempo. Se scende sotto Quasi si accorcia di circa un terzo. Se resta fermo sotto Quasi si accorcia poco.\nLe pause accanto ai voti passati sono ricalcolate con questa regola, non quelle di allora."
  },
  "regole_slot": {
   "rep2_3": "Pulsazione al 70-80%, senza pedale e a mp anche dove è scritto ff. Attenzione sul vincolo. Se Rep 1 ha individuato un quarto preciso, lavora solo da mezza battuta prima a mezza battuta dopo. Con voto del test di oggi da 7 in su la Rep 3 è con dinamica e pedale reali. Nei frammenti di resistenza Rep 2-3 sono sempre nella dinamica scritta.",
@@ -223,48 +235,56 @@
  },
  "regole": [
   {
-   "titolo": "Varianti scelte da te",
-   "testo": "Per Rep 2 e Rep 3 di ogni frammento scegli tu la variante, una per una: una sigla dell'indice, una tecnica scritta da te, oppure nessuna (Rep libera). Si parte da «nessuna».\nLa tabella degli errori qui sotto e i testi Rep 2/Rep 3 del catalogo restano come suggerimenti, non come istruzioni.\nLa variante scelta resta per le andate successive della sessione finché non la cambi, e viene registrata per vedere poi quali funzionano."
+   "titolo": "Voto in cinque stati",
+   "testo": "Il test è la prima Rep 1 del giorno per quel passaggio. Subito dopo scegli uno stato, alla cieca: il voto precedente compare solo dopo.\nPronto = al tempo, pulito, suono giusto e con brio. Quasi = un piccolo difetto o manca un po' di brio. Pulito lento = pulito ma sotto tempo, o suono non ancora giusto. Sufficiente = un errore o un'esitazione in un punto. Non regge = errori in più punti o fermate.\nVale un voto al giorno. Senza stato il test non conta e viene richiesto la volta dopo. Un voto si può dare anche a mano, dalla pagina del passaggio.\nI voti in decimi dati fino al 1° dicembre 2026 valgono lo stato della loro fascia: 9,5-10 Pronto, 8-9 Quasi, 7-7,5 Pulito lento, 4,5-6,5 Sufficiente, sotto Non regge."
   },
   {
-   "titolo": "Rep di contesto",
-   "testo": "Rep 1 è il test a freddo solo alla prima andata del frammento nella sessione. Nelle andate dopo, al suo posto, si suona il frammento con 2 battute prima e 2 dopo, all'85-90%, senza voto."
+   "titolo": "La pausa di ogni passaggio",
+   "testo": "Dopo il voto parte una pausa, poi il passaggio torna in «Da ripassare». La prima volta conta solo lo stato; da lì ogni passaggio segue la sua linea, come una carta di Anki.\nResta almeno Quasi: la pausa si allunga, e di più se era passato molto tempo. Scende sotto Quasi: si accorcia. Resta fermo sotto Quasi: si accorcia poco. Sale: la pausa cresce già con lo stato. Due Quasi possono quindi tornare in giorni molto diversi.\nPause di partenza con retention al 90%: Pronto 21 giorni, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1. Retention e pausa massima si cambiano in Analisi › Carico. Finché un passaggio non ha tenuto almeno una volta, la pausa non supera 21 giorni.\nNella pagina del passaggio vedi ogni voto con la pausa che ne è uscita."
   },
   {
-   "titolo": "Metronomo e bpm",
-   "testo": "Il metronomo si usa solo nelle varianti MET e CLIC, quando le scegli. Dopo una di queste l'app chiede i bpm, ma si può lasciare vuoto e andare avanti: servono solo come monitoraggio. Rep 4 è un'esecuzione, senza metronomo.\nNessuna regola su quando alzare il metronomo: lo alzi quando senti il passaggio.\nLa cronologia dei bpm nella pagina del frammento usa i bpm di MET e CLIC."
+   "titolo": "Da ripassare e carico",
+   "testo": "«Da ripassare» elenca le pause finite, dal ritardo più grande. I consolidati mai votati non compaiono: li aggiungi tu.\nSe un giorno supera il massimo, i passaggi in più passano ai giorni in cui di solito studi: prima quelli meno in ritardo rispetto alla loro pausa. La nuova data resta finché non dai un voto.\nPuoi rinviare un passaggio a mano, o ridurre un giorno in Analisi › Carico."
+  },
+  {
+   "titolo": "Ciclo intensivo",
+   "testo": "Il passaggio si studia per alcuni giorni e poi resta in pausa, con i numeri che scegli tu. Un giorno saltato sposta tutto. Finché è attivo decide il ciclo, non la pausa del passaggio."
+  },
+  {
+   "titolo": "Un tocco per slot",
+   "testo": "Dopo il voto suoni le altre Rep e chiudi lo slot con un tocco: 4 su 4. In «Altro» dici se ne hai fatte meno e trovi varianti, note, istruzioni e la guida Rep per Rep, che si sceglie anche in Impostazioni."
   },
   {
    "titolo": "Drop-out e circuito modificabile",
-   "testo": "Il drop-out lo decidi tu, in qualsiasi Rep: il frammento esce subito dal circuito.\nDurante un circuito puoi aggiungere frammenti non previsti (entrano in fondo, già nell'andata in corso) o toglierne altri, tranne quello in cui sei. Le regole di composizione dei circuiti non cambiano."
+   "testo": "Il drop-out lo decidi tu, in qualsiasi momento: il passaggio esce subito dal circuito e il voto non cambia. «Slot precedente» lo riporta dentro.\nDurante un circuito puoi aggiungere passaggi (entrano in fondo, già da questa andata) o toglierne altri, tranne quello in cui sei. Se chiudi prima della fine, i circuiti non suonati restano pronti in Oggi."
   },
   {
-   "titolo": "Voto in cinque stati",
-   "testo": "Il test vero è la prima Rep 1 del giorno per quel frammento. Subito dopo scegli uno stato, che tiene insieme pulizia al tempo e suono, per tutti i brani. Le altre Rep 1 dello stesso giorno non contano. Se il test resta senza stato non conta: al ripasso successivo viene chiesto di nuovo.\nPronto = al tempo, pulito, suono giusto e con brio; Quasi = da buono a molto buono, un piccolo difetto o manca un po' di brio; Pulito lento = pulito ma sotto tempo, o suono non ancora giusto; Sufficiente = un errore o un'esitazione in un punto; Non regge = errori in più punti o fermate.\nIl voto si dà alla cieca: il voto precedente compare solo dopo, nel messaggio di conferma.\nIl voto non cala. Ogni stato fissa una pausa prima del ritest: Pronto 21 giorni, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1. Un frammento mai votato non entra nella lista.\n«Da ripassare oggi», in cima alla scelta dei passaggi: i frammenti con la pausa finita, dal ritardo più grande. Non ci sono date fisse: le pause dicono quando un frammento torna disponibile, il resto lo scegli tu.\nI voti in decimi dati fino alla 4.1 valgono lo stato della loro fascia: 9,5-10 Pronto, 8-9 Quasi, 7-7,5 Pulito lento, 4,5-6,5 Sufficiente, sotto Non regge.\nCiclo intensivo (dalla 4.3): un frammento si studia per alcuni giorni (3 di partenza) e poi resta in pausa (6 di partenza); un giorno saltato sposta tutto. Finché è attivo decide il ciclo, non la pausa dello stato.\nIl drop-out dentro la sessione non cambia il voto. Un voto si può anche dare a mano dalla pagina del frammento."
+   "titolo": "Varianti e metronomo",
+   "testo": "Per Rep 2 e Rep 3 scegli tu la variante, in «Altro»: una sigla dell'indice, una tecnica tua, oppure nessuna. La tabella degli errori qui sotto e i testi del catalogo sono suggerimenti. La scelta resta per le andate dopo e viene registrata.\nIl metronomo si usa solo in MET e CLIC. I bpm sono facoltativi: servono a seguire la velocità del passaggio."
   },
   {
    "titolo": "Condizioni reali più spesso",
-   "testo": "Voto del test di oggi Sufficiente o Non regge: Rep 2-3 a mp e senza pedale.\nVoto del test di oggi da Pulito lento in su: Rep 3 con dinamica e pedale reali, mantenendo la variante. Due Rep su quattro sono in condizioni reali.\nFrammenti di resistenza del Mephisto (ottave e accordi ribattuti in f e ff): Rep 2-3 sempre nella dinamica scritta, con il test di PESO (polso mobile durante lo stop). Se l'avambraccio si indurisce, ci si ferma."
+   "testo": "Stato di oggi Sufficiente o Non regge: Rep 2-3 a mp e senza pedale. Da Pulito lento in su: Rep 3 con dinamica e pedale reali.\nFrammenti di resistenza del Mephisto (ottave e accordi ribattuti in f e ff): Rep 2-3 sempre nella dinamica scritta, con il test di PESO (polso mobile durante lo stop). Se l'avambraccio si indurisce, ci si ferma."
   },
   {
    "titolo": "Prova",
-   "testo": "Una sezione o il brano intero, una sola volta, senza fermarsi, registrata. Dopo, al riascolto, si segnano i punti sporchi: i frammenti che li contengono passano a Sufficiente (se erano più avanti) e tornano in «Da ripassare» dopo 2 giorni, come ogni Sufficiente."
+   "testo": "Una sezione o il brano intero, una sola volta, senza fermarsi, registrata. Al riascolto segni i punti sporchi: quei passaggi passano a Sufficiente (se erano più avanti) e tornano dopo pochi giorni."
   },
   {
-   "titolo": "Verifica a due settimane",
-   "testo": "Per tutti i brani: se il voto del test a freddo non sale in due settimane e resta sotto Quasi, la pagina del frammento lo segnala. Il voto tiene insieme pulizia al tempo e suono (dalla 3.7.1 non c'è più una metrica per brano)."
+   "titolo": "Passaggi fermi, unire e dividere",
+   "testo": "Analisi › Brani mostra ogni brano passaggio per passaggio e segna le zone ferme: tre o più passaggi attaccati, tutti sotto Quasi. Analisi › Passaggi elenca chi ha tre voti di fila sotto Quasi.\nSe in due settimane il voto del test non sale e resta sotto Quasi, la pagina del passaggio lo segnala.\nDue passaggi attaccati e almeno Quasi da due voti si possono unire. Quello unito torna quando toccava al primo dei due e comincia una linea sua. Se scende sotto Quasi, l'app propone di dividerlo: tornano i due di prima, con i loro voti."
   },
   {
-   "titolo": "Frammenti nuovi e consolidati",
-   "testo": "Ogni frammento è «nuovo» o «consolidato». Un brano entra con un aggiornamento dell'app e i suoi frammenti partono nuovi (oggi il Nabucco).\nNei circuiti vanno solo i consolidati. I nuovi si studiano in sessione libera: lì segni, se vuoi, quelli studiati.\nDal giorno dopo compaiono in home, in «Nuovi da testare»: una volta a freddo, al tempo di lavoro. «Regge» lo passa ai consolidati (basta una volta, decidi tu); «Non regge» lo lascia nuovo e lo toglie dalla coda.\nUn frammento appena consolidato non ha voto: lo scegli tu per un circuito e il primo test del giorno gli dà il voto. Si passa ai consolidati anche a mano, dalla scheda del brano o dalla pagina del frammento."
+   "titolo": "Passaggi nuovi e consolidati",
+   "testo": "Nei circuiti vanno solo i consolidati. I nuovi si studiano in sessione libera, dove segni quelli studiati; dal giorno dopo compaiono in «Nuovi da testare»: una volta, a freddo, al tempo di lavoro.\n«Regge» passa il passaggio ai consolidati e fissa il primo circuito dopo 3 giorni, che gli dà il primo voto. «Non regge» lo lascia nuovo. Si passa ai consolidati anche a mano, dalla scheda del brano o dalla pagina del passaggio."
   },
   {
    "titolo": "Studiare un passaggio nuovo (sessione libera)",
    "testo": "Indicazioni, non regole dell'app.\nPrima: leggi tutta la sezione, trova la struttura, decidi diteggiatura e pedale.\nPoi, frammento per frammento: mani unite presto; tempo che cambia (lento, poi a scatti più veloci), non fisso; suono vero da subito; varianti di mappa (BLOC, NODO, MUTA, CIECO, DIN, MENT). Fine quando lo suoni giusto 3 volte di fila, al massimo 8 tentativi.\nAlla fine: la sezione intera, lenta, senza fermarti."
   },
   {
-   "titolo": "Scelta dei passaggi",
-   "testo": "Nella scelta dei passaggi i frammenti di ogni brano sono in ordine di battuta, dall'inizio alla fine (per estratto, se il brano ne ha più d'uno). In «Per scadenza» tutti i frammenti consolidati, da quello che tocca prima. Il tipo di sessione Cucitura non c'è più: per le giunture basta la Prova."
+   "titolo": "Voti a memoria",
+   "testo": "Se una sessione ha almeno 10 voti e meno di 20 secondi per slot, l'app la considera votata a memoria: gli stati valgono, ma non dicono quanto i passaggi hanno tenuto e non spostano la loro pausa. Si cambia dal riepilogo della sessione."
   }
  ],
  "nuovi": {
@@ -279,7 +299,8 @@
   "slot": "Brano nuovo: 5-7 ripetizioni di puro controllo al 50-65%, alternando le due varianti che scegli tu (A e B), oppure nessuna. Niente Rep 1 a freddo, niente Rep 4, nessun test e nessun voto.",
   "soglia": "Proposta dell'analisi del Nabucco, non una regola: un frammento è pronto per lo slot da 4 Rep quando regge note e diteggiatura al 65% senza errori per due sessioni.",
   "fonte": "«Come usare il documento» dell'analisi del Nabucco (12/11/2026), che riporta il metodo di Alessandro per i passaggi nuovi.",
-  "nota_3_7": "Dalla 3.7 lo slot di controllo non si crea più (i nuovi non entrano nei circuiti): questi numeri servono solo alle sessioni aperte prima dell'aggiornamento e allo storico."
+  "nota_3_7": "Dalla 3.7 lo slot di controllo non si crea più (i nuovi non entrano nei circuiti): questi numeri servono solo alle sessioni aperte prima dell'aggiornamento e allo storico.",
+  "primo_circuito": 3
  },
  "sigle_aggiunte": [
   {
@@ -291,12 +312,17 @@
   }
  ],
  "superate": {
-  "rep1": "Test a freddo all'85-95%, solo alla prima andata del frammento nella sessione, poi un voto da 0 a 10. Niente riga di diagnosi. Nelle andate dopo, al posto di Rep 1 c'è la Rep di contesto: il frammento con 2 battute prima e 2 dopo, all'85-90%.",
+  "rep1": "Test a freddo all'85-95%, la prima volta del giorno, poi uno dei cinque stati. Nelle andate dopo, al suo posto, la Rep di contesto: il passaggio con 2 battute prima e 2 dopo, all'85-90%, senza voto.",
+  "rep2_3": "Pulsazione al 70-80%, senza pedale e a mp anche dove è scritto ff, con la variante che scegli tu o nessuna. Se la Rep 1 ha individuato un punto preciso, lavora solo da mezza battuta prima a mezza battuta dopo. Se lo stato di oggi è almeno Pulito lento, la Rep 3 è con dinamica e pedale reali. Nei frammenti di resistenza Rep 2-3 sono sempre nella dinamica scritta.",
   "rep4": "85-100%, pedale e dinamiche reali. È un'esecuzione: niente metronomo e nessuna domanda alla fine. Attenzione al suono, non alle dita.",
-  "andate": "Le varianti di Rep 2 e Rep 3 le scegli tu, una per una, dall'indice delle sigle, oppure nessuna. La tabella degli errori e i testi del catalogo sono solo suggerimenti. La scelta resta per le andate successive finché non la cambi. Andata 4 solo se il frammento non è in drop-out.",
-  "drop_out": "Quando lo decidi tu: il frammento esce subito dal circuito, già dall'andata in corso. Non cambia il voto.",
-  "da_annotare": "Il voto del test (prima Rep 1 del giorno) e le varianti usate. I bpm solo dopo una variante MET o CLIC, e sono facoltativi.",
-  "verifica_2_settimane": "Per tutti i brani: se in due settimane il voto del test a freddo non sale e resta sotto 8,5, torna a Rep 2-3 al 70-80% uniforme."
+  "andate": "Le varianti restano per le andate dopo finché non le cambi. Un passaggio in drop-out non torna nelle andate che restano.",
+  "drop_out": "Quando lo decidi tu: il passaggio esce subito dal circuito, già dall'andata in corso. Non cambia il voto.",
+  "arresto": "Due errori nello stesso punto con la stessa variante: scendi di 8-10 clic o accorcia il passaggio.",
+  "verifica_2_settimane": "Se in due settimane il voto del test non sale e resta sotto Quasi, torna a Rep 2-3 al 70-80% uniforme."
  },
- "lezione": {"frazione": 0.5, "tetto": 2, "nota": "4.6 (11/12/2026, chiesto da Alessandro): i passaggi consolidati dei brani suonati a lezione tornano dopo frazione × pausa dello stato (arrotondata in su, almeno 1 giorno), contata dal giorno della lezione; mai prima della scadenza che avevano, mai oltre tetto × pausa dall'ultimo voto. Suonare a lezione non è un test: per questo metà pausa e non la pausa intera."}
+ "lezione": {
+  "frazione": 0.5,
+  "tetto": 2,
+  "nota": "4.6 (11/12/2026, chiesto da Alessandro): i passaggi consolidati dei brani suonati a lezione tornano dopo frazione × la loro pausa (arrotondata in su, almeno 1 giorno; fino alla 4.9 la pausa era quella dello stato), contata dal giorno della lezione; mai prima della scadenza che avevano, mai oltre tetto × pausa dall'ultimo voto. Suonare a lezione non è un test: per questo metà pausa e non la pausa intera."
+ }
 }

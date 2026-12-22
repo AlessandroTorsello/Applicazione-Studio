@@ -29,6 +29,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const N1 = 'nabucco-sinfonia-1-16', A = 'op111-6-10';
 
   await p.goto(U); await w();
+  await p.evaluate(() => { D.impostazioni.rep_per_rep = true; save(); });   // qui si prova la guida Rep per Rep; il tocco unico è in tests/v500.js
   /* --- 1. Nabucco: un brano, due estratti --- */
   const cat = await p.evaluate(() => ({ n: C.frammenti.filter(f => f.brano === 'nabucco').length, sez: sezioniDi('nabucco'), st: statoDi('nabucco'), altri: ['op111', 'op111-2', 'mephisto', 'scriabin28'].map(statoDi),
     ord: inOrdine('nabucco').map(f => f.id), prio: prioDi('nabucco').length, senza: ['op111', 'op111-2', 'mephisto', 'scriabin28'].map(x => sezioniDi(x).length) }));
@@ -90,7 +91,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
 
   /* --- 3. editor: brano nuovo, divisione in frammenti --- */
   await p.goto(U + '#settings'); await w();
-  await p.click('[data-act="newbrano"]'); await w(); await p.fill('#nbn', 'Chopin, Ballata n. 4'); await shot('nuovo-brano'); await p.click('#nbok'); await w(700);
+  await p.click('#imp-brani summary'); await p.click('[data-act="newbrano"]'); await w(); await p.fill('#nbn', 'Chopin, Ballata n. 4'); await shot('nuovo-brano'); await p.click('#nbok'); await w(700);
   const bid = (await hash()).replace('#brano/', '');
   ok((await hash()).startsWith('#brano/u-chopin') && (await D()).stato[bid] === 'nuovo', 'brano aggiunto: si apre la sua scheda, stato nuovo');
   await shot('brano-vuoto');
@@ -169,7 +170,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   /* --- 6. dati e novità --- */
   await p.evaluate(() => { D.impostazioni.visto_versione = '3.0.0'; save(); });
   await p.goto(U + '#home'); await p.reload(); await w(900);
-  ok(await p.locator('.sheet.on').count() === 1 && (await txt('.sheet.on .news')).includes('3.1'), 'chi arriva dalla 3.0 vede le novità della 3.1');
+  ok(await p.locator('.sheet.on').count() === 1 && (await txt('.sheet.on h2')).includes('versione 5'), 'chi arriva dalla 3.0 vede le novità della 5');
   await shot('novita-31');
   d = await D();
   ok(d.impostazioni.visto_versione === await p.evaluate(() => APP_VERSION) && d.sessioni.length === 1 && d.frammenti_utente.length === 8 && d.stato_frammenti['nabucco-sinfonia-1-16'] === 'nuovo', 'dati mantenuti dopo il riavvio: ' + d.sessioni.length);

@@ -1,6 +1,6 @@
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '4.9.4';
+const APP_VERSION = '5.0.0';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -46,6 +46,9 @@ function defaultData() {
     cicli: {},    // 4.3: cicli di studio per frammento { fid: { n, m, dal, ora, app } }
     bilancio: { giorno: null, voci: {} },   // 4.8: passaggi spostati dal bilanciamento all'apertura del giorno { fid: { d: data del voto, fino } }
     rinvii: [],   // 4.2.1: passaggi rinviati a mano { frammento, il, ora, giorni, fino, app, tolto? }
+    cestino: [],      // 5.0: sessioni scartate o eliminate negli ultimi 30 giorni (55-cestino.js)
+    rimasti: null,    // 5.0: circuiti preparati e non suonati { sid, data, circuiti: [{ andate, slot: [fid] }] } (40-sessione.js)
+    unioni_no: [],    // 5.0: unioni proposte e rifiutate { a, b, il } (50-storico.js)
     livelli: {}, riascolti: [], metrica: {},   // livelli: dati della 3.0-3.1, conservati ma non più usati (dalla 3.2 il voto in decimi si calcola dal registro e da riascolti)
     sessione_aperta: null, sessioni: [],
     bozza: { selezionati: [], circuiti: [], circuiti_lib: [], brani_liberi: [], cfg: { tipo: 'circuito', slot: 3, andate: 3, modo: 'scritti' } }
@@ -59,10 +62,13 @@ function normalize(d) {
   out.catalogo_importato = Object.assign(defaultData().catalogo_importato, (d && d.catalogo_importato) || {});
   out.bozza = Object.assign(defaultData().bozza, (d && d.bozza) || {});
   out.bozza.cfg = Object.assign(defaultData().bozza.cfg, out.bozza.cfg || {});
-  ['frammenti_utente', 'brani_utente', 'famiglie_utente', 'sessioni', 'brani_nascosti', 'frammenti_nascosti', 'da_testare', 'esiti_nuovi', 'storia_frammenti', 'rinvii'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
+  ['frammenti_utente', 'brani_utente', 'famiglie_utente', 'sessioni', 'brani_nascosti', 'frammenti_nascosti', 'da_testare', 'esiti_nuovi', 'storia_frammenti', 'rinvii', 'cestino', 'unioni_no'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
   delete out.esportato;   // 4.2: parte solo del file di backup (elenco dei frammenti, rinomine, stati), si ricalcola a ogni backup
   ['frammenti_utente', 'brani_utente', 'famiglie_utente'].forEach(k => { out[k] = out[k].filter(x => x && typeof x === 'object' && x.id != null); });   // 4.9.4: una voce vuota non blocca l'avvio
   out.rinvii = out.rinvii.filter(r => r && r.frammento);
+  out.cestino = out.cestino.filter(x => x && x.ses && typeof x.ses === 'object' && Array.isArray(x.ses.log));
+  out.unioni_no = out.unioni_no.filter(x => x && x.a && x.b);
+  if (!out.rimasti || !Array.isArray(out.rimasti.circuiti)) out.rimasti = null;
   ['selezionati', 'circuiti', 'circuiti_lib', 'brani_liberi'].forEach(k => { if (!Array.isArray(out.bozza[k])) out.bozza[k] = []; });
   ['target', 'livelli', 'metrica', 'stato', 'stato_frammenti', 'cicli', 'bilancio'].forEach(k => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
   if (!Array.isArray(out.riascolti)) out.riascolti = [];
@@ -99,7 +105,7 @@ function rinominaFrammenti(out) {
     if (x && typeof x === 'object') { const o = {}; Object.keys(x).forEach(k => { o[map(k)] = walk(x[k]); }); return o; }
     return map(x);
   };
-  ['riascolti', 'sessioni', 'da_testare', 'esiti_nuovi', 'famiglie_utente', 'livelli', 'metrica', 'target', 'bozza', 'sessione_aperta', 'frammenti_utente', 'rinvii', 'cicli']
+  ['riascolti', 'sessioni', 'da_testare', 'esiti_nuovi', 'famiglie_utente', 'livelli', 'metrica', 'target', 'bozza', 'sessione_aperta', 'frammenti_utente', 'rinvii', 'cicli', 'cestino', 'rimasti', 'unioni_no']
     .forEach(k => { if (out[k] != null) out[k] = walk(out[k]); });
   const uniq = a => [...new Set(a)];
   out.frammenti_nascosti = out.frammenti_nascosti.filter(id => !R[id]);   // un vecchio pezzo nascosto non nasconde il frammento lungo
@@ -243,7 +249,14 @@ function fmtAgo(date) {
 /* Un foglio aperto aggiunge un passo alla cronologia: il tasto Indietro del telefono lo chiude
    invece di cambiare schermata. */
 let toastT;
-function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 2200); }
+function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.remove('az'); t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 2200); }
+/* 5.0: messaggio con un tasto (per esempio «Annulla»), che resta qualche secondo in più. */
+function toastAzione(msg, lab, fn, ms) {
+  toast(msg, ms || 8000);
+  const t = $('#toast'), b = document.createElement('button'); b.type = 'button'; b.textContent = lab;
+  b.addEventListener('click', () => { t.classList.remove('on', 'az'); clearTimeout(toastT); fn(); });
+  t.appendChild(b); t.classList.add('az');
+}
 let ovOpen = false, ovBackT = null, askResolve = null, pendingNav = null;
 function ovConsume() { const had = ovOpen || ovBackT != null; ovOpen = false; if (ovBackT) { clearTimeout(ovBackT); ovBackT = null; } return had; }
 function ovPush() {
@@ -309,16 +322,20 @@ function steps(list, cur) {
 }
 const ICO = {
   home: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  history: '<path d="M5 20V11M12 20V5M19 20v-6"/>',
-  rules: '<path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H19v14H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/><path d="M9 8.5h6"/>',
+  history: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/>',
+  analisi: '<path d="M5 20V11M12 20V5M19 20v-6"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'
 };
-const TABS = [['home', 'Oggi'], ['history', 'Storico'], ['rules', 'Sigle e regole'], ['settings', 'Impostazioni']];
+/* 5.0: «Analisi» (carico, brani, passaggi) al posto di «Sigle e regole», che ora si apre da Impostazioni (chiesto da Alessandro il
+   22/12/2026). Il tasto riapre l'ultima delle sue tre schede. */
+const TABS = [['home', 'Oggi'], ['history', 'Storico'], ['analisi', 'Analisi'], ['settings', 'Impostazioni']];
+let analisiTab = 'carico';
+const hashTab = id => '#' + (id === 'analisi' ? analisiTab : id);
 /* Barra in basso delle schermate principali; con una sessione aperta mostra sempre come riprenderla. */
 function tabs(cur, noResume) {
   const S = noResume ? null : D.sessione_aperta;
   return `<div class="tabwrap">${S ? `<button class="resume" data-act="go" data-h="#run"><span class="rdot ${S.timer.since ? '' : 'off'}"></span><span class="grow">${S.timer.since ? 'Sessione in corso' : 'Sessione in pausa'}</span><b data-live="sess">${fmtClock(S.timer.sess + tRun(S.timer))}</b><span class="rgo">Riprendi ›</span></button>` : ''}
-    <nav class="tabs">${TABS.map(([id, lab]) => `<button data-act="tab" data-h="#${id}" class="${id === cur ? 'on' : ''}" ${id === cur ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[id]}</svg><span>${lab}</span></button>`).join('')}</nav></div>`;
+    <nav class="tabs">${TABS.map(([id, lab]) => `<button data-act="tab" data-h="${hashTab(id)}" class="${id === cur ? 'on' : ''}" ${id === cur ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[id]}</svg><span>${lab}</span></button>`).join('')}</nav></div>`;
 }
 async function copyText(t) {
   if (window.AndroidApp) { try { window.AndroidApp.copy(t); toast('Copiato'); return; } catch (e) { } }
@@ -331,9 +348,10 @@ async function copyText(t) {
 }
 
 /* ---------------- navigazione ---------------- */
-let navDepth = 0;
+let navDepth = 0, passo = null;
 function navNow(h, push) {
   if (location.hash === h) { render(); return; }
+  passo = push ? 'avanti' : 'sostituisce';
   if (push) { navDepth++; location.hash = h; } else location.replace(h);
 }
 function flushNav() { if (pendingNav) { const p = pendingNav; pendingNav = null; navNow(p.h, p.push); } }
@@ -370,7 +388,16 @@ function liveTick() {
     else if (el.dataset.live === 'today') el.textContent = fmtMin(totals(dayLogs(todayStr())).tot);
   });
 }
-window.addEventListener('hashchange', render);
+/* 5.0: tornando indietro (tasto della schermata o del telefono) si ritrova il punto dell'elenco da cui si era partiti. */
+try { history.scrollRestoration = 'manual'; } catch (e) { }
+const passi = []; let hashOra = location.hash;
+window.addEventListener('hashchange', () => {
+  const y = window.scrollY, h = location.hash, m = passo; let torna = 0; passo = null;
+  if (m === 'avanti') { passi.push({ h: hashOra, y }); if (passi.length > 40) passi.shift(); }
+  else if (!m) while (passi.length) { const x = passi.pop(); if (x.h === h) { torna = x.y; break; } }
+  hashOra = h; render();
+  if (torna) window.scrollTo(0, torna);
+});
 
 /* ---------------- aggregati ---------------- */
 /* Lo slot in corso della sessione aperta, come voce provvisoria: così i minuti di oggi sono aggiornati. */

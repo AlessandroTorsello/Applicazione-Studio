@@ -367,6 +367,8 @@ Chiesto da Alessandro il 1/12/2026 (thread «Ripensare il calo del voto e i rite
 
 ### 17.1 Stati e pause
 
+*Dalla 5.0 queste sono solo le pause di partenza: poi ogni passaggio segue la sua (§ 25.1).*
+
 | Stato | Breve | Significato | Valore nel registro | Voti in decimi di prima | Pausa |
 |---|---|---|---|---|---|
 | Pronto | Pronto | al tempo, pulito, suono giusto e con brio: da suonare in pubblico | 10 | da 9,5 | 21 giorni |
@@ -461,6 +463,8 @@ Chiesto da Alessandro il 15/12/2026: nella scelta dei passaggi dei circuiti, un 
 
 ## 23. Carico, previsione, retention desiderata (app 4.8.0)
 
+*Dalla 5.0 la scheda è in Analisi › Carico; pause, massimo automatico e ordine degli spostamenti sono cambiati (§ 25.1-25.2).*
+
 Chiesto da Alessandro il 19/12/2026. Codice in `src/js/48-carico.js`, test `tests/v48.js`.
 
 - **Bilanciamento.** `scadenzaGrezza()` (§ 17-18) dà la scadenza naturale; `scadenza()` la corregge con il piano del carico. Per ogni giorno, se i passaggi in scadenza superano il massimo, si spostano i più consolidati (stato più alto, poi pausa più lunga) sul giorno successivo meno carico, solo se il giorno di arrivo resta più scarico di quello di partenza. Mai prima della scadenza naturale; limite = scadenza + un quarto della pausa dello stato, arrotondato per difetto (Pronto 5, Quasi 3, Pulito lento 1, Sufficiente e Non regge 0). Ciclo intensivo e rinvio attivo sono fissi ma contano nel carico. Massimo: scelto in «Carico» o automatico = max(6, ⌈1,25 × passaggi al giorno a regime⌉), con a regime = somma di 1/pausa degli stati correnti (ciclo: n/(n+m)). I passaggi in ritardo contano sul giorno 0.
@@ -492,3 +496,74 @@ Approvato da Alessandro il 22/12/2026 dopo l'analisi della 4.9.3 sul suo backup.
 - **Salvataggio illeggibile**: se `load()` fallisce con dati presenti, il testo resta in `circuiti_studio_v2` e in `circuiti_studio_v2_illeggibile`, `datiKO` blocca `save()` e un avviso propone di salvare l'originale in un file e ripristinare un backup. Le voci vuote negli elenchi dell'utente vengono scartate.
 - **Stato dato dopo**: se la Rep 1 si chiude senza stato, nello slot c'è «Dai lo stato» (registro: `tardi: true`). Uno slot saltato alla Rep 1 non fa più perdere il test all'andata dopo.
 - **Rinvio**: se si toglie il voto che l'aveva chiuso, vale di nuovo. **Ciclo intensivo** mai iniziato: in ritardo dal giorno di attivazione.
+
+## 25. Una pausa per ogni passaggio, sezione Analisi, un tocco per slot (app 5.0.0)
+
+Approvato da Alessandro il 22/12/2026 dopo la seconda analisi della 4.9.4 (dodici proposte, decise una per una), con la nuova disposizione delle sezioni chiesta lo stesso giorno. Le regole di composizione dei circuiti non cambiano. Test: `tests/v500.js`.
+
+### 25.1 Linea di ogni passaggio (sostituisce le pause uguali per stato dei § 17.1 e 23)
+
+Ogni passaggio matura e si dimentica a modo suo, quindi due Quasi possono tornare in giorni diversi. Codice in `src/js/46-linea.js`, parametri in `voto.linea` di `metodo_v3.json`.
+
+- **Pausa** = round(pausa dello stato × ρ × F). ρ = ln R / ln 0,90 viene dalla retention (§ 23). F è il passo del passaggio: parte da 1 e si ricalcola ogni volta da tutti i voti, uno per giorno, in ordine di data. Sotto Quasi F può solo accorciare; Non regge resta 1 giorno.
+- **Come cambia F** (g = giorni dal voto prima, P = pausa di partenza dello stato di prima, senza ρ):
+
+| Esito | Quando | F diventa |
+|---|---|---|
+| tiene | era almeno Quasi e lo è ancora | F × (1 + 0,12 × min(2,5; (1 − 0,90^(g/(P·F))) / 0,10)) |
+| cala | era almeno Quasi e scende sotto, di almeno un punto | F × 0,7^min(1; 2g/P) |
+| fermo | era sotto Quasi e non sale | F × 0,9^min(1; g/P) |
+| sale | era sotto Quasi e migliora | F (la pausa cresce già con lo stato) |
+
+- **Limiti**: F tra 0,35 e 2,5, e mai tale che la pausa di Quasi superi la pausa massima. Pausa massima 30 giorni (`D.impostazioni.pausa_max`, da 7 a 120, in Analisi › Carico). Finché il passaggio non ha tenuto almeno una volta dopo 7 giorni o più, la pausa non supera 21 giorni.
+- **Voti a memoria**: una sessione con almeno 10 voti e meno di 20 secondi per slot in media è segnata `memoria: 'auto'`. I suoi voti danno lo stato, ma non muovono F né contano nella retention misurata. Si cambia dal riepilogo della sessione (`true` / `false`).
+- **Niente si salva**: tutto si ricava dai voti, quindi cambiare un parametro ricalcola anche il passato. Il backup porta le linee com'erano in quel momento (`esportato.linea`).
+- **Quanto è provato**: i parametri vengono da 272 ritest, circa 2 per passaggio. La linea li prevede quanto pause fisse accorciate del 40%, meglio delle pause fisse di prima. I dati non provano ancora che una linea per passaggio funzioni meglio: da rivedere a metà gennaio 2027 con «Retention misurata».
+- **Pagina del passaggio**: ogni voto con i giorni passati, l'esito e la pausa che ne è uscita, ricalcolata con questa regola.
+- **Lezione pratica** (§ 21): metà della pausa del passaggio, non dello stato.
+
+### 25.2 Carico
+
+- **Massimo automatico** = max(6, ⌈1,25 × passaggi al giorno a regime / quota⌉), con quota = giorni con un circuito nelle ultime quattro settimane / 28, almeno 3/7. Le pause di 4 giorni o più senza circuiti non contano (la finestra va più indietro): altrimenti dopo una settimana ferma il massimo salirebbe proprio quando gli arretrati sono di più. Con meno di 14 giorni di storia la quota è 1.
+- **Giorni in cui studi**: i passaggi spostati vanno solo nei giorni della settimana in cui c'è stato almeno un circuito nelle ultime quattro settimane (se sono almeno tre diversi).
+- **Chi si sposta** (sostituisce «prima i più consolidati» del § 24): prima chi è meno in ritardo rispetto alla propria pausa (ritardo / pausa). Chi scade oggi si sposta al massimo di un quarto della pausa; chi è già in ritardo va al giorno meno carico dei 7 successivi, poi fino a 14, e chi è più indietro prende il giorno più vicino. Restano dove sono i passaggi con una pausa sotto i 4 giorni, i cicli intensivi e i rinvii. Le date promesse (§ 24) restano valide fino al voto.
+- **Pause finite**: Oggi e Carico dicono quante pause sono finite davvero, anche se spostate, e da quanti giorni la più indietro.
+- **Previsione a 30 e 60 giorni**: in chiaro i ritest successivi, se gli stati restano quelli di oggi.
+- **Retention misurata**: per ogni stato, quanti ritest hanno tenuto, con l'intervallo di Wilson al 95%, accanto a quanti ne prevede la curva. Solo voti a stati e non a memoria.
+- Al primo avvio della 5.0, e quando si importa un backup di prima, le date promesse si azzerano e si ricalcolano.
+
+### 25.3 «Regge» fissa il primo circuito
+
+Il passaggio promosso con «Regge» compare in «Da ripassare» 3 giorni dopo (`nuovi.primo_circuito`), finché non riceve il primo voto. Vale per i «Regge» dati dalla 5.0 in poi. I consolidati mai votati restano fuori dal piano: li aggiunge lui.
+
+### 25.4 Sessione
+
+- **Un tocco per slot**: dopo il voto «Fatto, 4 su 4» chiude lo slot. In «Altro» ci sono Rep fatte, varianti, regola di arresto, note, istruzioni e «Guidami Rep per Rep» (la guida della 3.5, `D.impostazioni.rep_per_rep`, anche in Impostazioni › Sessione). Dopo il voto un messaggio dice quando il passaggio torna. Con MET o CLIC si chiedono ancora i bpm, facoltativi.
+- **Drop-out**: «Slot precedente» diventa «Annulla drop-out» e riporta dentro quel passaggio, senza registrarlo due volte. Aggiungere un passaggio in drop-out riusa il suo slot. Un passaggio già previsto in un circuito successivo si può spostare o ripetere.
+- **Circuiti rimasti**: «Termina e salva» conserva i passaggi preparati e non suonati (`D.rimasti`). Oggi li ripropone con «Riprendi»; escono quando li metti in una sessione o ricevono un voto.
+- **Durata**: Componi stima la durata dai secondi per slot delle ultime quattro settimane, secondo lo stato del passaggio.
+
+### 25.5 Cestino
+
+Le sessioni scartate o eliminate restano 30 giorni in `D.cestino`, con i voti e gli spostamenti che dipendevano da loro (`src/js/55-cestino.js`). «Annulla» subito dopo le rimette dov'erano; dal cestino, in fondo a Storico, tornano nello storico. La conferma dice che cosa si perde (slot, voti, minuti). «Scarta» sta in fondo al menu della sessione, staccato dagli altri tasti.
+
+### 25.6 Disposizione
+
+- **Barra in basso**: Oggi, Storico, Analisi, Impostazioni. «Analisi» prende il posto di «Sigle e regole» e ha tre schede: Carico, Brani, Passaggi. Storico tiene solo le sessioni e il cestino.
+- **Impostazioni**: il backup in cima, sempre aperto; poi, da aprire, Aspetto, Sessione, Brani e passaggi; Sigle e regole (`#rules`) e le novità sono pagine a sé; in fondo la zona pericolosa.
+- **Ritorno**: tornando indietro si ritrova il punto dell'elenco da cui si era partiti.
+
+### 25.7 Analisi › Brani e Passaggi
+
+- **Mappa** (`src/js/52-analisi.js`): una casella per ogni passaggio consolidato, in ordine di partitura, con prima battuta, stato e giorni dall'ultimo voto; sopra, la quota di almeno Quasi nelle ultime quattro settimane. **Zona ferma**: tre o più passaggi attaccati della stessa sezione, tutti sotto Quasi. Le battute che non stanno in nessun passaggio non si segnalano: possono essere nascoste apposta.
+- **Fermi**: tre voti di fila sotto Quasi, dal più costoso in minuti.
+- **Da unire**: due passaggi attaccati, tutti e due almeno Quasi negli ultimi due voti (a memoria esclusi), senza ciclo intensivo, che insieme non superano 16 battute o il passaggio più lungo del brano. «No» non li ripropone (`D.unioni_no`).
+- **Unione**: il passaggio unito torna quando toccava al primo dei due e comincia una linea nuova. `storia_frammenti` tiene le due parti com'erano (`parti`), quindi si può sempre dividere di nuovo: tornano i due passaggi con id, voti e linee; i voti dati da uniti valgono come stato per tutti e due senza muovere le loro linee. Se il passaggio unito scende sotto Quasi, l'app propone di dividerlo. Non si unisce un passaggio della sessione in corso.
+
+### 25.8 Testi
+
+Regole del metodo riscritte e accorciate; i testi del catalogo superati non si mostrano più (restano nei dati). La scheda dei bpm compare solo se ce ne sono.
+
+### 25.9 Deciso di no, o più avanti
+
+Consolidati mai votati nel piano: no. Voto precedente nascosto ovunque prima del test: no. Data del brano (concerto, esame) che accorcia le pause: più avanti.
