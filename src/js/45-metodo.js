@@ -108,7 +108,9 @@ const ritardo = (u, fid) => giorniDa(u) - pausaDi(u, fid);
 /* 4.2.1: rinvio scelto da te. Il frammento non torna in «Da ripassare» prima di «fino» (solo più tardi della pausa, mai prima).
    Vale l'ultimo rinvio del frammento, se non è stato tolto e non c'è un voto più recente: un voto nuovo lo chiude. */
 function rinvioDi(fid, u) {
-  for (let k = D.rinvii.length - 1; k >= 0; k--) { const r = D.rinvii[k]; if (r.frammento === fid) return !r.tolto && (!u || r.il >= u.d) ? r : null; }
+  for (let k = D.rinvii.length - 1; k >= 0; k--) { const r = D.rinvii[k]; if (r.frammento !== fid) continue;
+    const chiuso = r.tolto === 'voto' ? !!u && u.d >= (r.tolto_il || r.il) : !!r.tolto;   // 4.9.4: se il voto che l'aveva chiuso è stato tolto, il rinvio vale di nuovo
+    return !chiuso && (!u || r.il >= u.d) ? r : null; }
   return null;
 }
 function infoVoto(fid, M) {
@@ -123,7 +125,8 @@ function rinvia(ids, giorni) {
 }
 /* Toglie il rinvio attivo: a mano, oppure perché è arrivato un voto nuovo. */
 function chiudiRinvio(fid, perche) {
-  const r = rinvioDi(fid, null); if (r) { r.tolto = perche || 'mano'; r.tolto_il = todayStr(); save(); }
+  const r = [...D.rinvii].reverse().find(x => x.frammento === fid);
+  if (r && (!r.tolto || (r.tolto === 'voto' && perche !== 'voto'))) { r.tolto = perche || 'mano'; r.tolto_il = todayStr(); save(); }
 }
 /* Da ripassare (4.2): pausa finita. */
 const daRivedere = u => !u || ritardo(u) >= 0;
@@ -151,7 +154,7 @@ function statoCiclo(fid, G) {
     k++; ultimo = d; if (k >= c.n) fine = d;
   });
   if (k >= c.n) { const torna = dayAdd(fine, c.m + 1); return { c, k, fase: 'pausa', torna, oggi: ultimo === t, rit: giorniTra(torna, t) }; }
-  return { c, k, fase: 'studio', oggi: ultimo === t, rit: ultimo === t ? -1 : ultimo ? giorniTra(ultimo, t) - 1 : 0 };
+  return { c, k, fase: 'studio', oggi: ultimo === t, rit: ultimo === t ? -1 : ultimo ? giorniTra(ultimo, t) - 1 : Math.max(0, giorniTra(c.dal, t)) };   // 4.9.4: mai iniziato = in ritardo dal giorno di attivazione
 }
 /* Scadenza di un frammento: dal ciclo se attivo, altrimenti dalla pausa dello stato; un rinvio vale per entrambi.
    null se non ha né voto né ciclo. */

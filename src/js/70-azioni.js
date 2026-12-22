@@ -133,6 +133,9 @@ const ACT = {
   undoimport: () => undoImport(),
   restorepre2: () => restorePre2(),
   news: () => newsSheet(),
+  statotardi: () => statoTardiSheet(),
+  salvako: () => salvaIlleggibile(),
+  datiko: () => datiKoSheet(),
   reset: () => resetSheet()
 };
 document.addEventListener('click', e => {
@@ -153,7 +156,8 @@ if (D.sessione_aperta) delete D.sessione_aperta.timer.hid;
 if (!location.hash && D.sessione_aperta) location.replace('#run');
 try { if (recuperaDaTestare()) save(); } catch (e) { }   // 4.1.2: rimette in «Nuovi da testare» i passaggi spariti
 render();
-if (D.impostazioni.visto_versione !== APP_VERSION) {
+if (datiKO) setTimeout(datiKoSheet, 300);
+else if (D.impostazioni.visto_versione !== APP_VERSION) {
   const prima = D.impostazioni.visto_versione;   // null alla prima installazione
   D.impostazioni.visto_versione = APP_VERSION; save();
   // le novità si mostrano a chi arriva da un'altra versione (non per le sole correzioni, es. 3.1.0 → 3.1.1)

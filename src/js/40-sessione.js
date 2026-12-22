@@ -75,7 +75,7 @@ function finalizeSlot(S, rc) {
   if (S.modo === 'libero') { e.battute = sl.battute || ''; e.rep_completate = null; }
   else if (f) {
     if (sl.ctrl) { e.controllo = true; vincLog(e, S, sl.frammento, rc >= 1 ? Math.min(3, rc + 1) : 0); }
-    else { vincLog(e, S, sl.frammento, rc); if (S.cur.test && S.cur.voto != null) { e.test = S.cur.test; e.voto = S.cur.voto; if (S.cur.stato) e.stato = S.cur.stato; if (S.cur.cieco) e.cieco = true; e.app = APP_VERSION; } }
+    else { vincLog(e, S, sl.frammento, rc); if (S.cur.test && S.cur.voto != null) { e.test = S.cur.test; e.voto = S.cur.voto; if (S.cur.stato) e.stato = S.cur.stato; if (S.cur.cieco) e.cieco = true; if (S.cur.tardi) e.tardi = true; e.app = APP_VERSION; } }
     if (bpm[2] != null) e.bpm_rep2 = bpm[2]; if (bpm[3] != null) e.bpm_rep3 = bpm[3];
   }
   if ((rc != null && rc > 0) || e.test || e.secondi >= (S.modo === 'libero' ? 1 : 5)) S.log.push(e);
@@ -194,6 +194,7 @@ SCREENS.run = () => {
     ${repRing(r === 1 && !prima ? { lab: 'Contesto', big: '', sub: esc(contestoBatt(f) || '±2 battute') + ' · 85-90%', frac: 0 } : { lab: 'Rep', big: r, of: '/4', frac: (r - 1) / 4 }, S)}
     <div class="repnum sr">${r === 1 && !prima ? 'Contesto' : 'Rep ' + r}<small>${r === 1 && !prima ? esc(contestoBatt(f) || '±2 battute') + ' · 85-90%' : 'di 4'}</small></div>
     ${r > 1 && S.cur.voto != null ? `<p class="diag">Test di oggi: ${esc(nomeVoto({ v: S.cur.voto, s: S.cur.stato }))}</p>` : ''}
+    ${senzaStato(S, fid) ? `<p class="diag">Oggi senza stato · <button class="link" data-act="statotardi">Dai lo stato</button></p>` : ''}
     ${eTest ? `<p class="diag">Rep 1 è il test del giorno${infoVoto(fid) ? '' : ' · primo voto'}</p>` : ''}
     ${x ? `<div class="vrow"><span>Variante di Rep ${r} · <b>${esc(varianteNome(x))}</b></span><button class="link" data-act="vincolo">${x === LIBERO ? 'Scegli variante' : 'Cambia variante'}</button></div>${suggRiga(S, f, r)}` : ''}
     ${avvisi}
@@ -217,7 +218,10 @@ SCREENS.run = () => {
   runTicker(S);
 };
 /* Prima volta del frammento in questa sessione (vale anche per un frammento aggiunto a sessione in corso). */
-const primaVolta = (S, fid) => !S.log.some(l => l.frammento === fid);
+/* 4.9.4: uno slot saltato alla Rep 1 (nessuna Rep fatta, nessun voto) non conta: il test si chiede all'andata dopo. */
+const primaVolta = (S, fid) => !S.log.some(l => l.frammento === fid && (l.rep_completate == null || l.rep_completate > 0 || l.test));
+/* 4.9.4: il passaggio è già stato suonato in questo slot o prima, ma oggi non ha uno stato: si può dare con un tocco. */
+const senzaStato = (S, fid) => S.tipo === 'circuito' && !!fr(fid) && !eNuovo(fid) && !testatoOggi(S, fid) && (S.pos.r > 1 || !primaVolta(S, fid));
 /* La Rep 1 di questo slot chiede il voto? Sì alla prima volta del frammento, se oggi non ha già un test con voto
    (o se il voto l'hai dato proprio in questo slot e sei tornato indietro per cambiarlo). */
 const chiedeTest = (S, fid) => primaVolta(S, fid) && !!fr(fid) && (!!S.cur.test || !testatoOggi(S, fid));
@@ -302,6 +306,16 @@ function rep1Sheet(S) {
     });
   });
 }
+/* 4.9.4: stato dato dopo la Rep 1 (se l'avevi lasciato vuoto). Vale come test del giorno; nel registro ha «tardi». */
+function statoTardiSheet() {
+  const S = D.sessione_aperta; if (!S || !S.circuiti) return;
+  const fid = S.circuiti[S.pos.c].slot[S.pos.s].frammento; if (!senzaStato(S, fid)) return;
+  openSheet(`<h2>Stato di oggi</h2><p class="small muted" style="margin:-6px 0 4px">Com'era la prima volta che l'hai suonato, a freddo.</p>${statiKeys(null)}<button class="btn" data-act="closesheet">Annulla</button>`, sh => {
+    bindStatiKeys(sh, id => { const st = STATO.get(id); if (!st) return;
+      Object.assign(S.cur, { voto: st.valore, stato: st.id, cieco: true, tardi: true, test: { g: todayStr() } }); chiudiRinvio(fid, 'voto');
+      save(); closeSheet(); render(); toast(st.nome + ' salvato'); });
+  });
+}
 function repBack() {
   const S = D.sessione_aperta; if (!S) return;
   if (S.pos.r > 1) { S.pos.r--; save(); render(); return; }
@@ -312,7 +326,7 @@ function repBack() {
   if (last && last.circuito === circ.n && last.andata === p.a && last.etichetta === sl.etichetta) {
     S.log.pop();
     S.cur = Object.assign(newCur(), { voto: last.voto == null ? null : last.voto, stato: last.stato || null, arresto: !!last.arresto, note: last.note || '' });
-    if (last.cieco) S.cur.cieco = true;
+    if (last.cieco) S.cur.cieco = true; if (last.tardi) S.cur.tardi = true;
     if (last.test) S.cur.test = last.test;
     if (last.bpm_rep2 != null) S.cur.bpm[2] = last.bpm_rep2; if (last.bpm_rep3 != null) S.cur.bpm[3] = last.bpm_rep3;
     S.timer.slot = (last.secondi || 0) + cur;

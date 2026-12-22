@@ -1,10 +1,10 @@
 /* ================= CARICO (app 4.8.0) =================
    1) Bilanciamento: se un giorno ha troppi passaggi in scadenza, i più consolidati si spostano ai giorni dopo con meno
       carico. Mai prima della scadenza; al massimo di un quarto della pausa del loro stato (Pronto 5 giorni, Quasi 3,
-      Pulito lento 1, Sufficiente e Non regge mai). I passaggi con ciclo intensivo o rinvio non si toccano.
+      Pulito lento 1, Sufficiente e Non regge mai), arretrati a parte (4.9.4). I passaggi con ciclo intensivo o rinvio non si toccano.
    2) Previsione: quanti passaggi tornano nei prossimi giorni (solo la prossima scadenza di ciascuno).
    3) Retention desiderata: scala le pause degli stati (Non regge resta 1 giorno); retention più bassa = pause più lunghe. */
-const CARICO = { tolleranza: 0.25, tetto_min: 6, margine: 1.25 };
+const CARICO = { tolleranza: 0.25, tetto_min: 6, margine: 1.25, arretrati: 14 };
 const RET_RIF = 0.90, RET_MIN = 0.70, RET_MAX = 0.97;
 const retDesiderata = () => { const r = Number(D.impostazioni.retention); return r >= RET_MIN - 1e-9 && r <= RET_MAX + 1e-9 ? r : RET_RIF; };
 const validaRet = r => { r = Number(r); return r >= RET_MIN - 1e-9 && r <= RET_MAX + 1e-9 ? r : null; };
@@ -19,8 +19,16 @@ const bilanciaAttivo = () => D.impostazioni.bilancia !== false;
    I passaggi in eccesso passano ai giorni dopo con più spazio, anche oltre la tolleranza del bilanciamento e anche con il bilanciamento spento. */
 const capGiorno = d => { const c = (D.impostazioni.capacita || {})[d]; return c != null && c >= 0 && c < 1 ? Number(c) : 1; };
 const haCap = () => Object.keys(D.impostazioni.capacita || {}).some(d => d >= todayStr() && capGiorno(d) < 1);
+/* Il piano serve anche dopo l'ultimo giorno ridotto, finché restano date promesse (con il bilanciamento spento). */
+const pianoAttivo = () => bilanciaAttivo() || haCap() || Object.keys((D.bilancio && D.bilancio.voci) || {}).length > 0;
 
-function calcolaPiano(t, frozen) {
+/* 4.9.4: gli spostamenti durano. D.bilancio = { giorno, voci, limiti }: «voci» tiene la data promessa di ogni passaggio
+   spostato { fid: { d: data dell'ultimo voto, dn: scadenza naturale, fino } } finché non arriva un voto, un rinvio o la data
+   stessa; «limiti» tiene quanti passaggi restano in un giorno ridotto { 'AAAA-MM-GG': n }, deciso quando lo riduci (così la
+   percentuale non si riapplica ogni mattina a quel che è rimasto). Chi è in ritardo oltre il massimo di oggi si
+   distribuisce sui giorni dopo (fino a CARICO.arretrati giorni), prima i più consolidati, anche oltre un quarto della pausa. */
+function calcolaPiano(t, B, apertura) {
+  const frozen = B.voci || {}, limiti = {};
   const M = mappaVoti(), G = giorniStudio(), voci = [], idx = d => Math.max(0, giorniTra(t, d));
   let flusso = 0;
   C.frammenti.forEach(f => {
@@ -31,17 +39,20 @@ function calcolaPiano(t, frozen) {
     const v = { fid: f.id, brano: f.brano, dn, ud, liv: x.i ? x.i.liv : -1, pausa: pa, fisso: !!x.z || !!x.rinvio, spostato: false, data: dn };
     v.ciclo = !!x.z; v.anti = v.fisso ? 0 : Math.floor(pa * CARICO.tolleranza);   // giorni di anticipo ammessi (un quarto della pausa, come la tolleranza)
     v.tol = bilanciaAttivo() && !v.fisso ? Math.floor(pa * CARICO.tolleranza) : 0;
-    const z = frozen && frozen[f.id];
-    if (z && !v.fisso && z.d === ud && z.fino >= t) { v.fisso = true; v.data = z.fino; v.spostato = true; }   // deciso all'apertura del giorno
+    const z = frozen[f.id];
+    if (z && !v.ciclo && z.d === ud && (z.dn == null || z.dn === dn) && z.fino >= t) { v.fisso = true; v.data = z.fino; v.spostato = z.fino !== dn; v.prom = !x.rinvio; }   // data già promessa
     v.lim = idx(dayAdd(dn, v.tol)); v.a = idx(v.data);
+    v.tardi = !v.fisso && dn < t && v.tol > 0;   // arretrato (Sufficiente e Non regge restano a oggi)
     voci.push(v);
   });
   const capD = Object.keys(D.impostazioni.capacita || {}).filter(d => d >= t && capGiorno(d) < 1).map(d => idx(d)), extra = capD.length ? 14 : 0;
-  const N = Math.max(2, ...voci.map(v => Math.max(v.a, v.lim) + 1), ...capD.map(k => k + 1)) + extra, giorni = Array.from({ length: N }, () => []);
+  const N = Math.max(2, voci.some(v => v.tardi) ? CARICO.arretrati + 1 : 0, ...voci.map(v => Math.max(v.a, v.lim) + 1), ...capD.map(k => k + 1)) + extra, giorni = Array.from({ length: N }, () => []);
   voci.forEach(v => giorni[v.a].push(v));
   const auto = Math.max(CARICO.tetto_min, Math.ceil(flusso * CARICO.margine)), manuale = Number(D.impostazioni.carico_max);
   const tetto = manuale >= 1 ? Math.round(manuale) : auto;
-  const fc = k => capGiorno(dayAdd(t, k)), prev = giorni.map((_, i) => voci.filter(v => idx(v.dn) === i).length), tk = k => { const f = fc(k); return f >= 1 ? tetto : Math.floor(prev[k] * f + 1e-9); };   // giorno ridotto: percentuale di quanto è previsto quel giorno
+  const fc = k => capGiorno(dayAdd(t, k)), prev = giorni.map((_, i) => voci.filter(v => idx(v.dn) === i).length), tk = k => { const f = fc(k); return f >= 1 ? tetto : limiti[dayAdd(t, k)]; };
+  capD.forEach(k => { const d = dayAdd(t, k), n = (B.limiti || {})[d]; limiti[d] = n >= 0 ? n : Math.floor(prev[k] * fc(k) + 1e-9); });   // giorno ridotto: percentuale di quanto è previsto quel giorno
+  const primo = apertura ? 0 : 1;   // a giornata aperta l'elenco di oggi non riceve altri passaggi
   const sposta = (v, j) => { const k = v.a; giorni[k].splice(giorni[k].indexOf(v), 1); giorni[j].push(v); v.a = j; v.spostato = true; v.data = dayAdd(t, j); };
   if (capD.length) {   // giorni ridotti: l'eccesso passa ai giorni dopo con più spazio (prima i più consolidati)
     for (let k = 0; k < N; k++) {
@@ -51,7 +62,7 @@ function calcolaPiano(t, frozen) {
         let v = null, best = -1;   // passaggio e giorno di arrivo: il meno carico, anche prima (solo entro l'anticipo ammesso) oppure fino a 7 giorni dopo
         for (const x of cand) {
           let bj = -1;
-          for (let j = Math.max(0, k - x.anti); j < Math.min(N, k + 8); j++) { if (j === k || !libero(j)) continue; if (bj < 0 || giorni[j].length < giorni[bj].length || (giorni[j].length === giorni[bj].length && Math.abs(j - k) < Math.abs(bj - k))) bj = j; }
+          for (let j = Math.max(primo, k - x.anti); j < Math.min(N, k + 8); j++) { if (j === k || !libero(j)) continue; if (bj < 0 || giorni[j].length < giorni[bj].length || (giorni[j].length === giorni[bj].length && Math.abs(j - k) < Math.abs(bj - k))) bj = j; }
           if (bj >= 0 && (best < 0 || giorni[bj].length < giorni[best].length)) { v = x; best = bj; }
         }
         if (best < 0) for (const x of cand) { for (let j = k + 8; j < N; j++) if (libero(j)) { v = x; best = j; break; } if (best >= 0) break; }
@@ -61,6 +72,13 @@ function calcolaPiano(t, frozen) {
     }
   }
   if (bilanciaAttivo()) {
+    /* arretrati: oltre il massimo di oggi (all'apertura del giorno, se non basta, anche quelli promessi per oggi), ognuno al giorno meno carico della settimana; se è piena, della seconda */
+    if (fc(0) >= 1) while (giorni[0].length > tetto) {
+      const v = giorni[0].filter(x => x.tardi || (apertura && x.prom && x.pausa * CARICO.tolleranza >= 1)).sort((a, b) => !!a.prom - !!b.prom || b.liv - a.liv || b.pausa - a.pausa || (a.dn < b.dn ? 1 : a.dn > b.dn ? -1 : a.fid < b.fid ? -1 : 1))[0]; if (!v) break;
+      const cerca = (da, a) => { let best = -1; for (let j = da; j <= a && j < N; j++) if (giorni[j].length < tk(j) && (best < 0 || giorni[j].length < giorni[best].length)) best = j; return best; };
+      let j = cerca(1, 7); if (j < 0) j = cerca(8, CARICO.arretrati); if (j < 0) break;
+      sposta(v, j); v.lim = j;
+    }
     for (let k = 0; k < N; k++) {
       while (giorni[k].length > tk(k) && fc(k) >= 1) {
         const cand = giorni[k].filter(v => !v.fisso && v.lim > k).sort((a, b) => b.liv - a.liv || b.pausa - a.pausa || b.lim - a.lim || (a.fid < b.fid ? -1 : 1));
@@ -76,25 +94,23 @@ function calcolaPiano(t, frozen) {
     }
   }
   const mappa = new Map(voci.map(v => [v.fid, v]));
-  return { t, voci: mappa, giorni, tetto, auto, nSpostati: voci.filter(v => v.spostato).length, flusso };
+  return { t, voci: mappa, giorni, tetto, auto, nSpostati: voci.filter(v => v.spostato).length, flusso, limiti };
 }
-/* Il piano di oggi: all'apertura del giorno si fissa chi viene spostato (così la lista non cambia mentre studi). */
+/* Il piano di oggi. A ogni ricalcolo si salvano le date promesse: quello che vedi la sera vale anche la mattina dopo. */
 function pianoCarico() {
   const t = todayStr();
   if (PIANO && PIANO.t === t) return PIANO;
-  const B = D.bilancio && typeof D.bilancio === 'object' ? D.bilancio : (D.bilancio = { giorno: null, voci: {} });
-  let p = calcolaPiano(t, B.giorno === t ? (B.voci || {}) : {});
-  if (B.giorno !== t && (bilanciaAttivo() || haCap())) {
-    const voci = {}; p.voci.forEach((v, fid) => { if ((v.spostato && v.a > 0 && v.dn <= t) || (v.spostato && v.a === 0 && v.dn > t)) voci[fid] = { d: v.ud, fino: v.data }; });
-    D.bilancio = { giorno: t, voci }; save();
-    p = calcolaPiano(t, voci);
-  }
+  const B = D.bilancio && typeof D.bilancio === 'object' ? D.bilancio : { giorno: null, voci: {} };
+  const p = calcolaPiano(t, B, B.giorno !== t);
+  const voci = {}; p.voci.forEach((v, fid) => { if (v.spostato && !v.ciclo && v.data >= t) voci[fid] = { d: v.ud, dn: v.dn, fino: v.data }; });
+  const nuovo = { giorno: t, voci, limiti: p.limiti };
+  if (pianoAttivo() && JSON.stringify(nuovo) !== JSON.stringify(B)) { D.bilancio = nuovo; save(); }
   PIANO = p; return p;
 }
 const azzeraBilancio = () => { D.bilancio = { giorno: null, voci: {} }; save(); };
 /* Scadenza con il bilanciamento del carico (bil = {da, a} se il passaggio è stato spostato). */
 function scadenza(fid, M, G) {
-  const x = scadenzaGrezza(fid, M, G); if (!x || !(bilanciaAttivo() || haCap())) return x;
+  const x = scadenzaGrezza(fid, M, G); if (!x || !pianoAttivo()) return x;
   const v = pianoCarico().voci.get(fid); if (!v || !v.spostato) return x;
   return Object.assign({}, x, { rit: giorniTra(v.data, todayStr()), bil: { da: v.dn, a: v.data } });
 }
@@ -144,7 +160,7 @@ SCREENS.carico = () => {
     <section class="card"><div class="label">Bilanciamento</div>
       <div class="optrow"><span>Distribuisci il carico</span><div class="seg small"><button data-act="cbil" data-v="1" class="${bilanciaAttivo() ? 'on' : ''}">Sì</button><button data-act="cbil" data-v="0" class="${bilanciaAttivo() ? '' : 'on'}">No</button></div></div>
       <div class="optrow"><span>Massimo al giorno</span><button class="btn inline" style="margin:0" data-act="ctetto">${D.impostazioni.carico_max >= 1 ? D.impostazioni.carico_max : 'Automatico (' + P.auto + ')'}</button></div>
-      <p class="small muted" style="margin:6px 0 0">Se un giorno supera il massimo, i passaggi più consolidati passano ai giorni dopo con meno carico: mai prima della scadenza e al massimo di un quarto della pausa (Pronto 5 giorni, Quasi 3, Pulito lento 1; Sufficiente e Non regge non si spostano). Quelli con ciclo intensivo o rinvio restano dove sono. ${bilanciaAttivo() ? (P.nSpostati ? `Ora ne sono spostati ${P.nSpostati}.` : 'Ora nessuno è spostato.') : 'Ora è spento.'}</p></section>
+      <p class="small muted" style="margin:6px 0 0">Se un giorno supera il massimo, i passaggi più consolidati passano ai giorni dopo con meno carico: mai prima della scadenza e al massimo di un quarto della pausa (${[...STATI].reverse().map(s => [s, Math.floor(pausaStato(s) * CARICO.tolleranza)]).filter(x => x[1]).map(([s, n]) => `${esc(s.breve || s.nome)} ${fmtGiorni(n)}`).join(', ')}; gli altri non si spostano). Quelli con ciclo intensivo o rinvio restano dove sono. Se resti indietro, gli arretrati oltre il massimo si distribuiscono sulle due settimane dopo. Una data spostata resta quella finché non dai un voto nuovo. ${bilanciaAttivo() ? (P.nSpostati ? `Ora ne sono spostati ${P.nSpostati}.` : 'Ora nessuno è spostato.') : 'Ora è spento.'}</p></section>
     <section class="card"><div class="label">Retention desiderata</div>
       <div class="optrow"><span>${Math.round(R * 100)}%${R === RET_RIF ? ' (di partenza)' : ''}</span><button class="btn inline" style="margin:0" data-act="cret">Cambia</button></div>
       <p class="small muted" style="margin:6px 0 0">Più bassa la retention, più lunghe le pause e meno passaggi al giorno. Stima a regime: ${fmtN(flussoStimato())} passaggi al giorno. Pause attuali: ${[...STATI].reverse().map(s => `${esc(s.breve || s.nome)} ${pausaStato(s)} g`).join(', ')}.${ritest.tot >= 10 ? ` Finora ${ritest.ok} ritest su ${ritest.tot} (${Math.round(ritest.ok / ritest.tot * 100)}%) non sono peggiorati rispetto al voto prima: è un dato indicativo, non la retention misurata.` : ''}</p></section>

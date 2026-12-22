@@ -37,7 +37,7 @@ SCREENS.home = () => {
   const tile = (lab, n, act, extra) => `<button class="tile ${n ? '' : 'zero'}" ${n ? act : 'disabled'}><span class="label">${lab}</span><span class="tn">${n}</span><span class="ts">${extra}</span></button>`;
   const peggiori = due.slice(0, 3);   // 4.2: i tre più in ritardo (l'elenco è già in quest'ordine, famiglie recenti in fondo)
   app.innerHTML = topbar('Summum Studium', fmtDateLong(today)) + `<main class="wrap tabbed">
-    ${!storageOk ? `<div class="hint">Questo browser non permette di salvare i dati. Usa l'app installata o un altro browser.</div>` : ''}
+    ${datiKO ? `<div class="hint">I dati salvati non si leggono. Non li ho toccati, ma per ora l'app non salva nulla. <button class="link" data-act="datiko">Che cosa fare</button></div>` : !storageOk ? `<div class="hint">Questo browser non permette di salvare i dati. Usa l'app installata o un altro browser.</div>` : ''}
     ${needBackup ? `<div class="hint">${lastExp ? 'Ultimo backup più di una settimana fa.' : 'Non hai ancora fatto un backup.'} <button class="link" data-act="export">Salva un backup adesso</button></div>` : ''}
     <section class="hero"><div class="label">Oggi</div><div class="big" data-live="today">${fmtMin(t.tot)}</div>
       ${t.perBrano.length ? `<details class="sub2 oggibr"><summary>Per brano</summary><div>${kvBrani(t.perBrano)}<button class="link" data-act="go" data-h="#day/${today}">Dettaglio della giornata</button></div></details>` : ''}

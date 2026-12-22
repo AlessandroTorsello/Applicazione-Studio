@@ -49,6 +49,7 @@ SCREENS.settings = () => {
       <button class="btn primary" data-act="export">Salva un backup (file JSON)</button>
       <button class="btn" data-act="pickfile" data-target="impdata">Ripristina da un backup</button>
       <input type="file" id="impdata" accept="application/json,.json" hidden>
+      ${stored(KEY_KO) ? '<button class="btn" data-act="salvako">Salva in un file i dati che non si leggevano</button>' : ''}
       ${stored(KEY_PREIMP) ? '<button class="btn" data-act="undoimport">Annulla l\'ultimo ripristino</button>' : ''}
     </section>
     <section class="card"><div class="label">Brani</div>
@@ -64,7 +65,7 @@ SCREENS.settings = () => {
     </section>
     <section class="card"><div class="label">Informazioni</div>
       <button class="btn" style="margin-top:8px" data-act="news">Novità della versione 4</button>
-      <p class="small muted" style="margin:0">Summum Studium ${APP_VERSION} · catalogo: ${CATALOGO.brani.filter(b => b.completo).length} brani, ${CATALOGO.frammenti.length} frammenti. Le fonti sono in Sigle e regole, alla voce Famiglie.</p>
+      <p class="small muted" style="margin:0">Summum Studium ${APP_VERSION} · catalogo: ${CATALOGO.brani.filter(b => b.completo).length} brani, ${CATALOGO.frammenti.length} frammenti. Le regole e la fonte del metodo sono in Sigle e regole.</p>
     </section>
     <section class="card"><div class="label">Zona pericolosa</div>
       ${stored(KEY_PRE2) ? '<button class="btn" data-act="restorepre2" style="margin-top:8px">Torna ai dati di prima dell\'aggiornamento alla 2.0</button>' : ''}
@@ -143,9 +144,28 @@ async function exportData() {
   if (!done) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
   D.impostazioni.ultimo_export = new Date().toISOString(); save(); toast('Backup salvato'); render();
 }
+/* 4.9.4: salvataggio illeggibile. Si può salvare il testo originale, ripristinare un backup o ricominciare. */
+function salvaIlleggibile() {
+  const testo = datiKO || stored(KEY_KO); if (!testo) { toast('Nessun dato da salvare'); return; }
+  const name = `summum-studium-illeggibile-${todayStr()}.txt`;
+  if (window.AndroidApp) { window.onAndroidSave = ok => { if (ok) toast('File salvato'); }; window.AndroidApp.saveFile(name, testo); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([testo], { type: 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function datiKoSheet() {
+  if (!datiKO) return;
+  openSheet(`<h2>I dati salvati non si leggono</h2>
+    <p class="asktext">Non li ho cancellati né modificati. Finché non scegli che cosa fare, l'app non salva nulla: non registrare sessioni.</p>
+    <p class="small muted">Prima salva l'originale in un file, poi ripristina l'ultimo backup. Dal file si può provare a recuperare quello che nel backup manca.</p>
+    <button class="btn primary xl" data-act="salvako">Salva l'originale in un file</button>
+    <button class="btn" id="kobk">Ripristina da un backup</button>
+    <button class="btn" data-act="closesheet">Chiudi</button>`, sh => {
+    $('#kobk', sh).addEventListener('click', () => { closeSheet(); setTimeout(() => replaceTo('#settings'), 60); });
+  });
+}
 function replaceAll(obj, msg) {
-  try { localStorage.setItem(KEY_PREIMP, JSON.stringify(D)); } catch (e) { }
-  D = normalize(obj); D.impostazioni.visto_versione = APP_VERSION;
+  const nuovi = normalize(obj);   // se il file non va bene l'errore arriva prima di toccare qualcosa
+  if (!datiKO) try { localStorage.setItem(KEY_PREIMP, JSON.stringify(D)); } catch (e) { }
+  datiKO = null; D = nuovi; D.impostazioni.visto_versione = APP_VERSION;
   save(); buildCat(); applyPrefs(); navDepth = 0; toast(msg); replaceTo('#home');
 }
 async function importData(obj) {
@@ -159,7 +179,7 @@ async function undoImport() {
   const r = await ask({ title: 'Annullare l\'ultimo ripristino?', text: `Tornano i dati di prima (${prev.sessioni.length} sessioni) al posto di quelli attuali (${D.sessioni.length} sessioni).`, ok: 'Sì, torna ai dati di prima' });
   if (!r) return;
   const cur = JSON.stringify(D);
-  D = normalize(prev); D.impostazioni.visto_versione = APP_VERSION; save(); buildCat(); applyPrefs();
+  D = normalize(prev); datiKO = null; D.impostazioni.visto_versione = APP_VERSION; save(); buildCat(); applyPrefs();
   try { localStorage.setItem(KEY_PREIMP, cur); } catch (e) { }
   toast('Fatto: dati di prima ripristinati'); render();
 }
@@ -188,7 +208,7 @@ function resetSheet() {
     <button class="btn dangerfill xl" id="rzok">Azzera tutto</button><button class="btn" data-act="closesheet">Annulla</button>`, sh => {
     $('#rzok', sh).addEventListener('click', () => {
       if ($('#rz', sh).value.trim().toUpperCase() !== 'AZZERA') { toast('Scrivi AZZERA per confermare'); return; }
-      D = defaultData(); D.impostazioni.visto_versione = APP_VERSION; save(); buildCat(); applyPrefs(); navDepth = 0; toast('Dati azzerati'); replaceTo('#home');
+      datiKO = null; D = defaultData(); D.impostazioni.visto_versione = APP_VERSION; save(); buildCat(); applyPrefs(); navDepth = 0; toast('Dati azzerati'); replaceTo('#home');
     });
   });
 }
@@ -196,9 +216,13 @@ function newsSheet() {
   openSheet(`<h2>Novità della versione 4</h2>
     <p class="small muted" style="margin-top:-6px">Le novità più recenti in cima. Il metodo è cambiato più volte (3.0, 3.2, 3.3, 3.5, 3.6, 3.7); le regole di composizione dei circuiti restano quelle di prima. Tutti i dati sono stati mantenuti.</p>
     <ul class="news">
-      <li><b>4.7 · Un passaggio senza voto, a caso</b>: nella scelta dei passaggi ogni brano ha in cima il tasto «+ Un passaggio senza voto, a caso», che aggiunge alla selezione uno dei suoi passaggi consolidati mai votati e non ancora scelti. Il numero tra parentesi dice quanti ne restano; se non ce ne sono il tasto è spento.</li>
+      <li><b>4.9.4 · Spostamenti che durano</b>: un passaggio spostato, dal bilanciamento o perché hai ridotto un giorno, tiene la nuova data anche nei giorni dopo, finché non gli dai un voto. Prima l'app ricalcolava tutto ogni mattina. Se resti indietro, gli arretrati oltre il massimo si distribuiscono sulle due settimane dopo, prima i più consolidati.</li>
+      <li><b>4.9.4 · Stato dato dopo</b>: se finisci la Rep 1 senza scegliere lo stato, nello slot compare «Dai lo stato». Uno slot saltato non fa più perdere il test.</li>
+      <li><b>4.9.4 · Dati al sicuro</b>: se il salvataggio non si legge, l'app si ferma e te lo dice invece di ripartire vuota. Togliere un voto riattiva il rinvio che aveva chiuso. Un ciclo intensivo mai iniziato segna i giorni di ritardo.</li>
+      <li><b>4.9.1 · Giorni ridotti</b>: in Storico › Carico tocca un giorno e scegli quanta parte del previsto vuoi fare (0-100%); il resto passa ai giorni vicini.</li>
       <li><b>4.9 · Retention per brano</b>: in Storico › Carico, sotto la retention globale, ogni brano può avere la sua (70-97%). Quella del brano ha la precedenza sulla globale; «Usa quella globale» la toglie.</li>
       <li><b>4.8 · Carico, previsione, retention</b>: in Storico, scheda «Carico», vedi quanti passaggi tornano nei prossimi 7, 14, 30 o 60 giorni (barre colorate per stato; tocca una barra per l'elenco). Se un giorno supera il massimo (automatico o scelto da te), i passaggi più consolidati passano ai giorni dopo con meno carico: mai prima della scadenza e al massimo di un quarto della pausa (Pronto 5 giorni, Quasi 3, Pulito lento 1; Sufficiente e Non regge non si spostano; ciclo intensivo e rinvii restano fermi). L'elenco di oggi si fissa all'apertura del giorno. «Retention desiderata» (70-97%, di partenza 90%): più bassa, pause più lunghe e meno passaggi al giorno; Non regge resta 1 giorno.</li>
+      <li><b>4.7 · Un passaggio senza voto, a caso</b>: nella scelta dei passaggi ogni brano ha in cima il tasto «+ Un passaggio senza voto, a caso», che aggiunge alla selezione uno dei suoi passaggi consolidati mai votati e non ancora scelti. Il numero tra parentesi dice quanti ne restano; se non ce ne sono il tasto è spento.</li>
       <li><b>4.6 · Brani suonati a lezione</b>: in «Aggiungi lezione pratica» puoi spuntare i brani che hai suonato. Ogni loro passaggio torna dopo metà della pausa del suo stato, contata dalla lezione (Pronto 11 giorni, Quasi 7, Pulito lento 3, Sufficiente e Non regge 1), mai prima di quando toccava e mai oltre il doppio della pausa dal suo ultimo voto. Nella freccetta «Passaggi spostati» togli quelli che non hai suonato. Un voto nuovo chiude lo spostamento; eliminare la lezione lo annulla.</li>
       <li><b>4.5 · Mescola</b>: nella composizione dei circuiti il tasto «Mescola» ridistribuisce i frammenti alternando i brani e allontanando i frammenti vicini nella partitura (in circuiti diversi, o primo e a metà dello stesso circuito). Ogni tocco dà un ordine diverso.</li>
       <li><b>4.4 · Intensivo ovunque, elenco dei brani, meno cose</b>: il tasto «Intensivo» è anche nel circuito in corso, accanto al frammento, e in Storico › Brani, dove trovi tutti i brani con tutti i frammenti. «Per scadenza» mostra su ogni riga fra quanti giorni tocca. Famiglie e trillo 3-5 non compaiono più (restano nei dati) e non spostano più i frammenti in «Da ripassare».</li>

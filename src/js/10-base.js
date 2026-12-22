@@ -1,6 +1,6 @@
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '4.9.3';
+const APP_VERSION = '4.9.4';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -24,6 +24,7 @@ const STILE_PREDEFINITO = 'quadrante';
 const KEY = 'circuiti_studio_v2';          // stessa chiave dalla versione 1, anche dopo il cambio di nome: i dati restano leggibili
 const KEY_PRE2 = KEY + '_prima_della_2';   // copia di sicurezza fatta al primo avvio della 2.0
 const KEY_PREIMP = KEY + '_prima_import';  // copia fatta prima di ogni importazione
+const KEY_KO = KEY + '_illeggibile';        // 4.9.4: copia di un salvataggio che l'app non riesce a leggere
 const app = document.getElementById('app');
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -60,6 +61,8 @@ function normalize(d) {
   out.bozza.cfg = Object.assign(defaultData().bozza.cfg, out.bozza.cfg || {});
   ['frammenti_utente', 'brani_utente', 'famiglie_utente', 'sessioni', 'brani_nascosti', 'frammenti_nascosti', 'da_testare', 'esiti_nuovi', 'storia_frammenti', 'rinvii'].forEach(k => { if (!Array.isArray(out[k])) out[k] = []; });
   delete out.esportato;   // 4.2: parte solo del file di backup (elenco dei frammenti, rinomine, stati), si ricalcola a ogni backup
+  ['frammenti_utente', 'brani_utente', 'famiglie_utente'].forEach(k => { out[k] = out[k].filter(x => x && typeof x === 'object' && x.id != null); });   // 4.9.4: una voce vuota non blocca l'avvio
+  out.rinvii = out.rinvii.filter(r => r && r.frammento);
   ['selezionati', 'circuiti', 'circuiti_lib', 'brani_liberi'].forEach(k => { if (!Array.isArray(out.bozza[k])) out.bozza[k] = []; });
   ['target', 'livelli', 'metrica', 'stato', 'stato_frammenti', 'cicli', 'bilancio'].forEach(k => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
   if (!Array.isArray(out.riascolti)) out.riascolti = [];
@@ -105,9 +108,13 @@ function rinominaFrammenti(out) {
   return out;
 }
 let storageOk = true, arrivaDaV1 = false;
+/* 4.9.4: se il salvataggio c'è ma non si legge, non si tocca. datiKO blocca ogni scrittura finché non ripristini un backup o
+   azzeri i dati; il testo originale resta in KEY e in KEY_KO, e si può salvare in un file. */
+let datiKO = null;
 function load() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(KEY);
+    raw = localStorage.getItem(KEY);
     if (!raw) return defaultData();
     const d = JSON.parse(raw);
     if (!d.impostazioni || !d.impostazioni.visto_versione) {
@@ -115,12 +122,17 @@ function load() {
       try { if (!localStorage.getItem(KEY_PRE2)) localStorage.setItem(KEY_PRE2, raw); } catch (e) { }
     }
     return normalize(d);
-  } catch (e) { storageOk = false; return defaultData(); }
+  } catch (e) {
+    storageOk = false;
+    if (raw) { datiKO = raw; try { localStorage.setItem(KEY_KO, raw); } catch (e2) { } }
+    return defaultData();
+  }
 }
 let D = load();
 var PIANO = null;   // 4.8: piano del carico (48-carico.js), si ricalcola dopo ogni salvataggio
 function save() {
   PIANO = null;
+  if (datiKO) return false;   // i dati originali non si sovrascrivono
   if (D.sessione_aperta) D.sessione_aperta.timer.seen = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(D)); storageOk = true; return true; }
   catch (e) { storageOk = false; toast('Salvataggio non riuscito: esporta subito i dati da Impostazioni'); return false; }
