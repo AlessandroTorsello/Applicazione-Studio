@@ -133,11 +133,11 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok((await D()).bozza.selezionati.includes(B), '«Seleziona tutti» spunta i frammenti da ripassare');
   await shot('selezione-da-ripassare');
   // 4.2: pause per stato al posto del calo; i voti in decimi valgono lo stato della loro fascia; un frammento mai votato non entra
-  ok(await p.evaluate(() => { const t = todayStr(), u = (k, v, s) => ({ d: dayAdd(t, -k), v, s }), daRivedere = x => ritardo(x) >= 0;
-    return !daRivedere(u(13, 8.5, 'quasi')) && daRivedere(u(14, 8.5, 'quasi')) && ritardo(u(0, 10)) === -21 && !daRivedere(u(5, 7)) && daRivedere(u(6, 7.5))
+  ok(await p.evaluate(() => { const t = todayStr(), u = (k, v, s) => ({ d: dayAdd(t, -k), v, s, m: memPrima(statoVoto({ v, s }), memPar()) }), daRivedere = x => ritardo(x) >= 0;
+    return !daRivedere(u(13, 8.5, 'quasi')) && daRivedere(u(14, 8.5, 'quasi')) && ritardo(u(0, 10)) === -21 && !daRivedere(u(7, 7)) && daRivedere(u(8, 7.5))
       && !daRivedere(u(1, 6)) && daRivedere(u(2, 5)) && daRivedere(u(1, 3)) && !daRivedere(u(0, 3, 'non_regge')) && ritardo(u(40, 10)) === 19
       && ['pronto', 'quasi', 'quasi', 'lento', 'inciampa', 'inciampa', 'non_regge'].join() === [9.5, 9, 8, 7.5, 6.5, 4.5, 4].map(v => statoVoto({ v }).id).join(); }),
-    '4.2: pause Pronto 21, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1; voti in decimi per fasce');
+    'primo voto: pause Pronto 21, Quasi 14, Pulito lento 8 (6 fino alla 5.0), Sufficiente 2, Non regge 1; voti in decimi per fasce');
   ok(await p.evaluate(() => !daRipassare().some(f => f.id === 'op111-11-15') && !daRipassare().some(f => f.brano === 'nabucco')), 'mai votati e brani nuovi restano fuori');
   // 4.4: niente più pausa tra frammenti della stessa famiglia
   await p.evaluate(() => { const t = todayStr(), e = (fid, extra) => Object.assign({ circuito: 1, andata: 1, etichetta: 'A1', frammento: fid, brano: 'op111', secondi: 600, rep_completate: 4 }, extra);
@@ -150,7 +150,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await rep1(8);
   ok(!(await p.locator('.sheet.on .vbox').count()), 'il giorno dopo nessuna coppia di vincoli predefinita');
   await p.click('#r1ok'); await w();
-  ok((await iv(B)).s === 'quasi' && (await iv(B)).rit === -14, 'nuovo test: Quasi, conta il voto di oggi');
+  ok((await iv(B)).s === 'quasi' && (await iv(B)).rit === -7, 'nuovo test: Quasi, conta il voto di oggi (5.1: ieri era Non regge, quindi 7 giorni e non 14)');
   ok(/nessuna/i.test(await txt('.vrow')), 'le varianti ripartono da «nessuna» in una sessione nuova');
   await finoAllaFine();
   await rep1(5); await p.click('#r1ok'); await w();
@@ -269,7 +269,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   /* --- 7. regole --- */
   await p.evaluate(() => { D.sessione_aperta = null; save(); }); await p.goto(U + '#rules/metodo'); await w();
   const rg = await p.locator('#metodo').evaluate(e => e.textContent);   // 5.0: ogni regola è chiusa sotto il suo titolo
-  ok(await p.locator('#metodo[open]').count() === 1 && !rg.includes('La diagnosi sceglie il vincolo') && rg.includes('Varianti e metronomo') && rg.includes('Un tocco per slot') && rg.includes('La pausa di ogni passaggio') && (await p.locator('#slot').evaluate(e => e.textContent)).includes('Rep di contesto') && rg.includes('Le mani non vanno insieme') && rg.includes('Voto in cinque stati') && rg.includes('Pronto 21 giorni') && !rg.includes('famiglia studiata di recente') && rg.includes('Ciclo intensivo') && !/dopo la lezione/i.test(rg) && !/livell/i.test(rg) && !/Riascolto settimanale:/.test(rg), 'regole: metodo con il voto in cinque stati e tabella degli errori');
+  ok(await p.locator('#metodo[open]').count() === 1 && !rg.includes('La diagnosi sceglie il vincolo') && rg.includes('Varianti e metronomo') && rg.includes('Un tocco per slot') && rg.includes('La pausa di ogni passaggio') && (await p.locator('#slot').evaluate(e => e.textContent)).includes('Rep di contesto') && rg.includes('Le mani non vanno insieme') && rg.includes('Voto in cinque stati') && rg.includes('un modello come FSRS') && !rg.includes('famiglia studiata di recente') && rg.includes('Ciclo intensivo') && !/dopo la lezione/i.test(rg) && !/livell/i.test(rg) && !/Riascolto settimanale:/.test(rg), 'regole: metodo con il voto in cinque stati e tabella degli errori');
   await shot('regole-metodo');
   ok(await p.evaluate(() => C.S.has('MET') && C.S.get('MET').nome === 'Metronomo' && (M3.errori.find(e => e.id === 'pulsazione').sigle[0] === 'MET')), 'sigla MET nell\'indice e tra i suggerimenti per la pulsazione');
   ok(await p.locator('summary', { hasText: 'superato' }).count() === 0 && !/da 0 a 10|8,5|vincol/.test(await p.locator('#slot').evaluate(e => e.textContent)), '5.0: regole dello slot senza i testi superati');
@@ -284,7 +284,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   d = await D();
   ok(d.sessioni.length === nPrima && d.impostazioni.visto_versione === await p.evaluate(() => APP_VERSION) && d.livelli && Array.isArray(d.riascolti), 'dati della 2.2 mantenuti e completati');
   ok(d.riascolti.length === 1 && d.riascolti[0].voto === 10 && d.riascolti[0].da3 === 3 && d.riascolti[0].scala === 10, 'voto di riascolto 1-3 convertito in decimi (3 → 10)');
-  ok((await txt('.sheet.on')).includes('Ogni passaggio ha la sua pausa') && !(await txt('.sheet.on')).includes('3.2 ·'), '5.0: solo le novità di questa versione');
+  ok((await txt('.sheet.on')).includes('Pause come in Anki') && !(await txt('.sheet.on')).includes('3.2 ·'), '5.0: solo le novità di questa versione');
   await p.click('.sheet.on [data-act="closesheet"]'); await w();
   await avvia([A]);
   await rep1(7); await p.click('#r1ok'); await w(); ok(/nessuna/i.test(await txt('.vrow')), 'storico senza varianti registrate: si parte da «nessuna»');

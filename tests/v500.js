@@ -6,6 +6,7 @@ const path = require('path');
 const U = 'file://' + path.resolve(__dirname, '../docs/index.html');
 const shots = process.argv[2] || null;
 let fails = 0;
+const fmt = x => String(Math.round(x * 10) / 10).replace('.', ',');
 const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else console.log('ok  ', msg); };
 const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + (JSON.stringify(a) === JSON.stringify(b) ? '' : ': ' + JSON.stringify(a) + ' invece di ' + JSON.stringify(b)));
 (async () => {
@@ -31,7 +32,7 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
       window.S = (id, k, s, sec, extra) => { const x = STATO.get(s), d = dayAdd(todayStr(), -k); return Object.assign({ circuito: 1, andata: 1, etichetta: 'A1', frammento: id, brano: fr(id).brano, secondi: sec || 200, rep_completate: 4, test: { g: d }, voto: x.valore, stato: s, cieco: true, app: APP_VERSION }, extra || {}); };
       window.ses = (id, k, log, extra) => { const d = dayAdd(todayStr(), -k); D.sessioni.push(Object.assign({ id, tipo: 'circuito', modo: 'scritti', data: d, inizio: d + 'T10:00:00.000Z', fine: d + 'T11:00:00.000Z', circuiti: [{ n: 1, andate_previste: 3, slot: log.map((l, i) => ({ etichetta: 'A' + (i + 1), frammento: l.frammento })) }], log }, extra || {})); PIANO = null; };
       window.pausa = id => pausaDi(mappaVoti().get(id).ultimo, id);
-      window.linea = id => mappaVoti().get(id).storia.map(e => [e.esito, Math.round(e.F * 1000) / 1000]);
+      window.linea = id => mappaVoti().get(id).storia.map(e => [e.esito, Math.round(stabilita(e.m, STATO.get('quasi')))]);   // 5.1: esito e stabilità in giorni; i numeri del modello sono in tests/v510.js
       window.pulisci = () => { D.riascolti = []; D.sessioni = []; D.rinvii = []; D.cicli = {}; D.storia_frammenti = []; D.esiti_nuovi = []; D.cestino = []; D.rimasti = null; D.unioni_no = []; D.sessione_aperta = null; delete D.impostazioni.retention; delete D.impostazioni.pausa_max; delete D.impostazioni.carico_max; D.impostazioni.capacita = {}; D.bilancio = { giorno: null, voci: {} }; save(); };
       save();
     });
@@ -40,7 +41,7 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
 
   /* ---------- 1. la pausa di ogni passaggio ---------- */
   let p = await nuova();
-  ok(await p.evaluate(() => APP_VERSION) === '5.0.0', 'versione 5.0.0');
+  ok(await p.evaluate(() => APP_VERSION) === '5.1.0', 'versione 5.1.0');
   let r = await p.evaluate(() => {
     pulisci(); const [a, q, c, d, e, f, g, h] = L;
     V(a, 14, 'quasi'); V(a, 0, 'quasi');                       // conferma dopo 14 giorni
@@ -52,11 +53,11 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
     V(g, 0, 'quasi'); V(h, 0, 'pronto');                       // primo voto
     return { p: [a, q, c, d, e, f, g, h].map(pausa), l: [a, q, c, d, e].map(linea) };
   });
-  uguali(r.p, [16, 14, 10, 5, 6, 1, 14, 21], 'due Quasi possono tornare in giorni diversi: confermato dopo 14 giorni 16, dopo 3 giorni 14, risalito da Lento 10, primo voto 14');
-  uguali(r.l[0], [[null, 1], ['tiene', 1.12]], 'conferma alla pausa giusta: passo 1,12');
-  uguali(r.l[2], [[null, 1], ['cala', 0.7], ['sale', 0.7]], 'cala: passo 0,7; sale: resta com\'è');
-  uguali(r.l[3], [[null, 1], ['fermo', 0.9]], 'fermo sotto Quasi: passo 0,9');
-  uguali(r.l[4], [[null, 1], ['pari', 1]], 'mezzo punto tra due voti in decimi non conta');
+  uguali(r.p, [17, 15, 7, 7, 8, 1, 14, 21], 'due Quasi possono tornare in giorni diversi: confermato dopo 14 giorni 17, dopo 3 giorni 15, risalito da Lento 7, primo voto 14');
+  uguali(r.l[0], [[null, 14], ['tiene', 17]], 'conferma alla pausa giusta: stabilità da 14 a 17 giorni');
+  uguali(r.l[2], [[null, 14], ['cala', 5], ['sale', 7]], 'cala: stabilità da 14 a 5 giorni; sale: 7');
+  uguali(r.l[3], [[null, 11], ['fermo', 9]], 'fermo sotto Quasi: stabilità un po\' più corta');
+  uguali(r.l[4], [[null, 14], ['pari', 14]], 'mezzo punto tra due voti in decimi non conta');
   r = await p.evaluate(() => {
     pulisci(); const [a, q, c] = L; [90, 69, 46, 21, 0].forEach(k => V(a, k, 'pronto')); V(q, 0, 'pronto');
     const x = [pausa(a), pausa(q)]; D.impostazioni.pausa_max = 60; const y = [pausa(a), pausa(q)]; delete D.impostazioni.pausa_max;
@@ -66,15 +67,15 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
   ok(r.x[0] === 30 && r.x[1] === 21, 'quattro conferme: si ferma a 30 giorni; primo voto Pronto 21');
   ok(r.y[0] > 30 && r.y[0] <= 60, 'pausa massima cambiata a 60: ' + r.y[0]);
   ok(r.z[0] === 30 && r.z[1] === 21, 'retention 80%: prima di una conferma mai oltre 21 giorni');
-  ok(r.w[0] < 30 && r.w[1] === 10, 'retention 95%: pause più corte (' + r.w + ')');
+  ok(r.w[0] < 30 && r.w[1] === 12, 'retention 95%: pause più corte (' + r.w + ')');
   ok(r.k > r.k0, 'retention solo per un brano: ' + r.k + ' invece di ' + r.k0);
   /* la pagina del passaggio dice perché */
   await p.evaluate(() => { pulisci(); V(L[0], 14, 'quasi'); V(L[0], 0, 'quasi'); save(); }); await p.vai('#frag/' + await p.evaluate(() => encodeURIComponent(L[0])));
   let t = await p.txt('main');
-  ok(t.includes('Pausa di 16 giorni. Quasi parte da 14: qui tiene, quindi si allunga.') && t.includes('dopo 14 giorni · tiene') && /16 g ▲/.test(t), 'pagina del passaggio: pausa, da dove parte e perché');
+  ok(t.includes('Pausa di 17 giorni: torna quando la tenuta scende al 90%.') && t.includes('dopo 14 giorni · tiene') && /17 g ▲/.test(t), 'pagina del passaggio: pausa, da dove parte e perché');
   ok(!/bpm/i.test(t), 'senza bpm la pagina non ne parla'); await p.foto('v500-passaggio.png');
   /* cambiare un voto vecchio ricalcola tutto: niente di salvato */
-  ok(await p.evaluate(() => { D.riascolti[0].voto = 7; D.riascolti[0].stato = 'lento'; const x = pausa(L[0]); return x === 14 && !JSON.stringify(D).includes('"F"'); }), 'correggere un voto passato ricalcola la linea; nei dati non si salva niente');
+  ok(await p.evaluate(() => { D.riascolti[0].voto = 7; D.riascolti[0].stato = 'lento'; const x = pausa(L[0]); return x === 12 && !D.memoria && !D.riascolti.some(v => 'm' in v || 'R' in v); }), 'correggere un voto passato ricalcola tutto (Lento e poi Quasi: 12 giorni invece di 17); nei voti non si salva niente');
 
   /* ---------- 2. voti a memoria, retention misurata ---------- */
   r = await p.evaluate(() => {
@@ -84,11 +85,11 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
     return { n, m, q0, x, w, y, y2: [y2.n, y2.ok, Math.round(y2.attesi * 100) / 100], ancora: segnaMemoria(D.sessioni) };
   });
   ok(r.n === 1 && r.m === 'auto' && r.q0 == null && r.ancora === 0, '12 voti in 8 secondi l\'uno: riconosciuti come a memoria; la tua scelta poi resta');
-  uguali(r.x, [6, [[null, 1], ['memoria', 1]]], 'a memoria: lo stato vale, il passo non si muove');
-  uguali(r.w, [4, [[null, 1], ['cala', 0.7]]], 'se dici che non erano a memoria, contano');
-  uguali([r.y, r.y2], [0, [12, 0, 11.05]], 'retention misurata: a memoria esclusi; altrimenti 0 su 12 tengono, attesi 11 (dopo 11 giorni su 14)');
+  uguali(r.x, [8, [[null, 14], ['memoria', 14]]], 'a memoria: lo stato vale, la stabilità non si muove');
+  uguali(r.w, [6, [[null, 14], ['cala', 5]]], 'se dici che non erano a memoria, contano');
+  uguali([r.y, r.y2], [0, [12, 0, 11.03]], 'retention misurata: a memoria esclusi; altrimenti 0 su 12 tengono, attesi 11 (dopo 11 giorni su 14)');
   await p.vai('#summary/m1'); await p.tocca('main details.sub2 summary'); await p.tocca('[data-act="memoria"][data-v="1"]');
-  ok(await p.evaluate(() => D.sessioni[1].memoria === true && pausa(L[0]) === 6), 'dal riepilogo si cambia a mano');
+  ok(await p.evaluate(() => D.sessioni[1].memoria === true && pausa(L[0]) === 8), 'dal riepilogo si cambia a mano');
   uguali(await p.evaluate(() => wilson(24, 30).map(x => Math.round(x * 100))), [63, 90], 'intervallo di Wilson (24 su 30: 63-90%)');
 
   /* ---------- 3. «Regge» fissa il primo circuito; i mai votati restano fuori ---------- */
@@ -101,7 +102,7 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
   ok(!r.q && !r.c && r.altri && r.piano === 1, 'Non regge, i «Regge» di prima e i consolidati mai votati restano fuori dal piano');
   await p.clock.setSystemTime(new Date('2026-12-25T09:00:00'));
   r = await p.evaluate(() => { PIANO = null; const x = daRipassare().map(f => f.id); V(L[0], 0, 'lento'); return { x, dopo: scadenza(L[0]).rit, n: daRipassare().length }; });
-  ok(r.x.length === 1 && r.dopo === -6 && r.n === 0, 'il 25 è in «Da ripassare»; dal primo voto in poi segue la sua linea');
+  ok(r.x.length === 1 && r.dopo === -8 && r.n === 0, 'il 25 è in «Da ripassare»; dal primo voto in poi segue la sua linea');
   await p.clock.setSystemTime(new Date('2026-12-22T09:00:00'));
 
   /* ---------- 4. massimo sui giorni in cui studia, arretrati ---------- */
@@ -109,14 +110,14 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
     pulisci(); L.forEach(id => { D.stato_frammenti[id] = 'consolidato'; });
     const t = todayStr(), gg = []; for (let k = 1; k <= 28; k++) if ([1, 3, 5].includes(dparse(dayAdd(t, -k)).getDay())) gg.push(k);   // circuiti solo lunedì, mercoledì e venerdì
     gg.forEach((k, i) => ses('g' + i, k, [Object.assign(S(L[70], k, 'quasi'), { voto: null, test: undefined, stato: undefined })]));
-    const W = giorniCircuito(t); L.slice(0, 30).forEach(id => V(id, 0, 'lento')); const auto = calcolaPiano(t, { voci: {} }, true).auto; D.riascolti = [];
+    const W = giorniCircuito(t); L.slice(0, 30).forEach(id => V(id, 0, 'lento')); const auto = calcolaPiano(t, { voci: {} }, true).auto, fl = flussoStimato(); D.riascolti = [];
     L.slice(0, 30).forEach((id, i) => V(id, i < 10 ? 44 : 16, 'quasi'));   // 30 arretrati: 10 di 30 giorni, 20 di 2 giorni
     D.impostazioni.carico_max = 8; D.bilancio = { giorno: null, voci: {} }; PIANO = null; const P = pianoCarico(), voci = [...P.voci.values()];
-    return { quota: Math.round(W.quota * 100), sett: [...W.sett].sort(), auto, oggi: P.giorni[0].length, giorni: [...new Set(voci.filter(v => v.spostato).map(v => dparse(v.data).getDay()))].sort(), max: Math.max(...P.giorni.map(g => g.length)), tot: P.giorni.reduce((a, g) => a + g.length, 0),
+    return { quota: Math.round(W.quota * 100), sett: [...W.sett].sort(), auto, fl, media: W.media, oggi: P.giorni[0].length, giorni: [...new Set(voci.filter(v => v.spostato).map(v => dparse(v.data).getDay()))].sort(), max: Math.max(...P.giorni.map(g => g.length)), tot: P.giorni.reduce((a, g) => a + g.length, 0),
       vecchiOggi: P.giorni[0].filter(v => L.indexOf(v.fid) < 10).length, vecchi: Math.max(...voci.filter(v => L.indexOf(v.fid) < 10).map(v => v.a)), nuovi: Math.max(...voci.filter(v => L.indexOf(v.fid) >= 10).map(v => v.a)), fin: P.finite };
   });
   ok(r.quota === 44 && r.sett.join() === '1,3,5', 'giorni di circuito riconosciuti: lunedì, mercoledì e venerdì, 12 giorni su 27 (' + r.quota + '%)');
-  ok(r.auto === Math.ceil(30 / 6 * 1.25 / (12 / 27)), 'massimo automatico diviso per i giorni in cui studi: ' + r.auto);
+  ok(r.media === null && r.auto === Math.ceil(r.fl * 1.25 / (12 / 27)) && r.fl > 30 / 14 && r.fl < 30 / 8, 'massimo automatico diviso per i giorni in cui studi: ' + r.auto + ' (' + fmt(r.fl) + ' al giorno per 30 Lento)');
   ok(r.oggi === 8 && r.max <= 8 && r.tot === 30 && r.giorni.every(g => [1, 3, 5].includes(g)), 'arretrati: 8 oggi, gli altri solo di lunedì, mercoledì e venerdì, nessuno perso ' + JSON.stringify(r.giorni));
   ok(r.vecchiOggi === 8 && r.vecchi < r.nuovi && r.fin.n === 30 && r.fin.altri === 22 && r.fin.max === 30, 'chi è più in ritardo resta a oggi o prende il giorno più vicino; il resto è contato');
   await p.vai('#home'); ok((await p.txt('.tile[data-act="ripasso"]')).replace(/\s+/g, ' ').includes('8 30 scaduti · fino a 30 g'), 'Oggi dice quante pause sono finite davvero: ' + (await p.txt('.tile[data-act="ripasso"]')).replace(/\s+/g, ' '));
@@ -135,7 +136,7 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
   ok((await p.txt('.repnum')).startsWith('Rep 1') && (await p.txt('.fatto')).includes('poi: il voto'), 'primo slot: prima il test');
   await p.tocca('[data-act="fatto"]'); ok(await p.locator('.sheet.on [data-sk]').count() === 5 && !(await p.locator('#r1ok').count()), 'foglio del voto senza «Avanti»');
   await p.tocca('.sheet.on [data-sk="quasi"]');
-  ok(!(await p.locator('.sheet.on').count()) && (await p.txt('.fatto')).startsWith('Fatto, 4 su 4') && (await p.txt('#toast')).includes('Quasi · torna fra 15 giorni · prima: Quasi, 10 giorni fa'), 'un tocco sullo stato: voto dato, foglio chiuso, dice quando torna e com\'era prima');
+  ok(!(await p.locator('.sheet.on').count()) && (await p.txt('.fatto')).startsWith('Fatto, 4 su 4') && (await p.txt('#toast')).includes('Quasi · torna fra 16 giorni · prima: Quasi, 10 giorni fa'), 'un tocco sullo stato: voto dato, foglio chiuso, dice quando torna e com\'era prima');
   await p.foto('v500-tocco.png');
   await p.tocca('[data-act="votocambia"]'); await p.tocca('.sheet.on [data-sk="lento"]');
   ok(await p.evaluate(() => D.sessione_aperta.cur.stato === 'lento' && D.sessione_aperta.cur.voto === 7), 'il voto si cambia subito');
@@ -254,14 +255,14 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
   await p.tocca('[data-act="unionino"]'); ok(await p.evaluate(() => coppieDaUnire(mappaVoti()).length) === 0, '«No»: non la propone più'); await p.tocca('#toast button'); ok(await p.evaluate(() => coppieDaUnire(mappaVoti()).length) === 1, 'anche il «No» si annulla');
   /* unito da 12 giorni: primo voto Quasi (linea nuova), poi Sufficiente */
   await p.evaluate(X => { D.riascolti.forEach(x => { x.data = dayAdd(x.data, -15); x.t = x.data + 'T06:00:00.000Z'; }); PIANO = null; unisciFrammento(X[0], true); const u = unioneDi(X[0]); u.data = dayAdd(todayStr(), -12); u.ora = u.data + 'T12:00:00.000Z'; u.torna = dayAdd(todayStr(), -10); V(X[0], 9, 'quasi'); save(); render(); }, prima.X); await p.w();
-  uguali(await p.evaluate(X => [linea(X[0]).slice(-1)[0], pausa(X[0])], prima.X), [['unione', 1], 14], 'il primo voto da unito comincia una linea nuova: pausa di partenza');
+  uguali(await p.evaluate(X => [linea(X[0]).slice(-1)[0], pausa(X[0])], prima.X), [['unione', 14], 14], 'il primo voto da unito comincia una linea nuova: pausa di partenza');
   await p.evaluate(X => { V(X[0], 0, 'inciampa'); save(); render(); }, prima.X); await p.vai('#frammenti');
   ok(await p.evaluate(() => unioniScese(mappaVoti()).length) === 1 && (await p.locator('[data-act="dividi"]').count()) === 1, 'sceso sotto Quasi: propone di dividerlo');
   await p.tocca('[data-act="lasciaunito"]'); ok(!(await p.locator('[data-act="dividi"]').count()), '«Lascia unito»: tace fino al prossimo voto');
   await p.vai('#frag/' + encodeURIComponent(ua)); await p.tocca('[data-act="dividi"]');
-  r = await p.evaluate(X => { const M = mappaVoti(), f = id => M.get(id).storia.map(e => [e.s, e.esito, !!e.uniti]); return { bb: [fr(X[0]).battute, fr(X[1]).battute], a: f(X[0]), q: f(X[1]), rit: [scadenza(X[0]).rit, scadenza(X[1]).rit], F: X.map(id => M.get(id).ultimo.F), no: coppieDaUnire(M).length }; }, prima.X);
+  r = await p.evaluate(X => { const M = mappaVoti(), f = id => M.get(id).storia.map(e => [e.s, e.esito, !!e.uniti]); return { bb: [fr(X[0]).battute, fr(X[1]).battute], a: f(X[0]), q: f(X[1]), rit: [scadenza(X[0]).rit, scadenza(X[1]).rit], fermi: X.every(id => { const l = M.get(id).storia, k = l.findIndex(e => e.uniti); return l.slice(k).every(e => e.m === l[k - 1].m); }), no: coppieDaUnire(M).length }; }, prima.X);
   uguali([r.bb, r.a.slice(2), r.q.slice(2)], [prima.bb, [['quasi', 'uniti', true], ['inciampa', 'uniti', true]], [['quasi', 'uniti', true], ['inciampa', 'uniti', true]]], 'dalla pagina si divide sempre: tornano i due, e i voti dati da uniti valgono per tutti e due');
-  ok(r.F.every(x => x > 1) && r.rit[0] === -2 && r.rit[1] === -2 && r.no === 0, 'i voti da uniti danno lo stato ma non muovono le loro linee; la coppia non viene riproposta');
+  ok(r.fermi && r.rit[0] === -3 && r.rit[1] === -3 && r.no === 0, 'i voti da uniti danno lo stato ma non muovono le loro linee; la coppia non viene riproposta');
   await p.evaluate(X => { D.sessione_aperta = null; D.bozza.circuiti = [{ andate: 2, slot: [X[1]] }]; startSession('scritti'); unisciFrammento(X[0], true); }, prima.X); await p.w();
   ok(await p.evaluate(X => fr(X[1]) && !C.fnasc.has(X[1]), prima.X) && (await p.txt('#toast')).includes('sessione in corso'), 'non si unisce un passaggio che è nella sessione in corso');
   await p.evaluate(() => { D.sessione_aperta = null; save(); });
@@ -289,9 +290,9 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
   p = await nuova(); const q = await (async () => { const c = await b.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true }); const x = await c.newPage(); x.on('pageerror', e => errs.push(String(e))); await x.clock.install({ time: new Date('2026-12-22T09:00:00') }); await x.addInitScript(r => { if (!localStorage.getItem('circuiti_studio_v2')) localStorage.setItem('circuiti_studio_v2', r); }, JSON.stringify(vecchi)); await x.goto(U); await x.clock.runFor(900); await x.waitForTimeout(100); return x; })();
   ok((await q.locator('.sheet.on h2').innerText()).includes('versione 5') && (await q.locator('.sheet.on .news').innerText()).length < 1500, 'chi arriva dalla 4.9.4 vede poche righe di novità'); if (shots) await q.screenshot({ path: path.join(shots, 'v500-novita.png') });
   r = await q.evaluate(() => { const L0 = [...inOrdine('op111')][0].id, B = D.bilancio, x = B.voci[L0]; return { ses: D.sessioni.length, n: D.sessioni.reduce((a, s) => a + s.log.length, 0), m: D.sessioni.map(s => s.memoria || null), arr: [Array.isArray(D.cestino), D.rimasti, Array.isArray(D.unioni_no)], promessa: !x || x.fino !== dayAdd(todayStr(), 16), v: D.impostazioni.visto_versione }; });
-  uguali(r, { ses: 6, n: 42, m: ['auto', null, null, null, null, null], arr: [true, null, true], promessa: true, v: '5.0.0' }, 'dati della 4.9.4 intatti; date promesse ricalcolate; la sessione da 5 secondi a voto è riconosciuta');
-  r = await q.evaluate(() => { D.cestino = [{ il: 'x', data: todayStr(), tipo: 'eliminata', ses: { id: 'zz', log: [] } }]; D.unioni_no = [{ a: 'x', b: 'y', il: todayStr() }]; D.rimasti = { sid: 's', data: todayStr(), ora: 'x', circuiti: [{ andate: 3, slot: ['op111-6-10'] }] }; const x = JSON.parse(JSON.stringify(datiBackup())), y = normalize(JSON.parse(JSON.stringify(x))); return { e: Object.keys(x.esportato), l: x.esportato.linea && Object.keys(x.esportato.linea), y: [y.cestino.length, y.unioni_no.length, y.rimasti.circuiti.length, 'esportato' in y] }; });
-  ok(r.e.includes('linea') && r.y.join() === '1,1,1,false', 'nel backup ci sono cestino, rimasti, unioni e le pause di oggi (' + (r.l || []).join(', ') + ')');
+  uguali(r, { ses: 6, n: 42, m: ['auto', null, null, null, null, null], arr: [true, null, true], promessa: true, v: '5.1.0' }, 'dati della 4.9.4 intatti; date promesse ricalcolate; la sessione da 5 secondi a voto è riconosciuta');
+  r = await q.evaluate(() => { D.cestino = [{ il: 'x', data: todayStr(), tipo: 'eliminata', ses: { id: 'zz', log: [] } }]; D.unioni_no = [{ a: 'x', b: 'y', il: todayStr() }]; D.rimasti = { sid: 's', data: todayStr(), ora: 'x', circuiti: [{ andate: 3, slot: ['op111-6-10'] }] }; const x = JSON.parse(JSON.stringify(datiBackup())), y = normalize(JSON.parse(JSON.stringify(x))); return { e: Object.keys(x.esportato), l: x.esportato.memoria && Object.keys(x.esportato.memoria), y: [y.cestino.length, y.unioni_no.length, y.rimasti.circuiti.length, 'esportato' in y] }; });
+  ok(r.e.includes('memoria') && r.y.join() === '1,1,1,false', 'nel backup ci sono cestino, rimasti, unioni e le pause di oggi (' + (r.l || []).join(', ') + ')');
   ok(await q.evaluate(() => { const x = normalize({ cestino: [null, { ses: null }, { ses: { id: 'a', log: [] } }], rimasti: 'x', unioni_no: [null, { a: 1 }] }); return x.cestino.length === 1 && x.rimasti === null && x.unioni_no.length === 0; }), 'voci rovinate scartate senza bloccare l\'avvio');
 
   ok(errs.length === 0, 'nessun errore: ' + errs.join(' | '));

@@ -120,15 +120,16 @@ function elencoFrammenti() {
     stato: statoFr(f.id), origine: eModificato(f.id) ? 'modificato' : C.userIds.has(f.id) ? 'aggiunto' : 'catalogo' },
     C.fnasc.has(f.id) ? { nascosto: true } : {}, C.hidden.has(f.brano) ? { brano_nascosto: true } : {}));
 }
-/* 5.0: la linea di ogni passaggio com'è oggi (passo F, pausa, confermato), con i parametri: per rivedere la regola sui voti. */
-function lineeBackup() {
-  const p = {}; mappaVoti().forEach((x, fid) => { const u = x.ultimo; p[fid] = { F: Math.round(u.F * 1000) / 1000, pausa: pausaDi(u, fid), confermato: !!u.prov }; });
-  return { parametri: LINEA, pausa_max: pausaMax(), passaggi: p };
+/* 5.1: la memoria di ogni passaggio com'è oggi, con i parametri e la taratura: per rivedere il modello sui voti. */
+function memorieBackup() {
+  const p = {}, r2 = x => Math.round(x * 100) / 100;
+  mappaVoti().forEach((x, fid) => { const u = x.ultimo; p[fid] = { stabilita: r2(stabilita(u.m, statoVoto(u))), difficolta: r2(difficolta(u.m, memBrano(fid))), pausa: pausaDi(u, fid), confermato: !!u.prov }; });
+  return { parametri: MEM, taratura: tara(), pausa_max: pausaMax(), passaggi: p };
 }
 function datiBackup() {
   return Object.assign({}, D, { esportato: { app: APP_VERSION, il: new Date().toISOString(),
     frammenti: elencoFrammenti(), brani: C.brani.map(b => ({ id: b.id, nome: b.nome, stato: statoDi(b.id) })),
-    rinomine_catalogo: CATALOGO.rinomina_frammenti || {}, stati_voto: STATI.map(s => ({ id: s.id, nome: s.nome, da: s.da, valore: s.valore, pausa: s.pausa })), linea: lineeBackup() } });
+    rinomine_catalogo: CATALOGO.rinomina_frammenti || {}, stati_voto: STATI.map(s => ({ id: s.id, nome: s.nome, da: s.da, valore: s.valore, pausa: pausaPartenza(s) })), memoria: memorieBackup() } });
 }
 async function exportData() {
   const name = `summum-studium-backup-${todayStr()}.json`, testo = JSON.stringify(datiBackup(), null, 2);
@@ -172,7 +173,7 @@ function replaceAll(obj, msg) {
   const nuovi = normalize(obj);   // se il file non va bene l'errore arriva prima di toccare qualcosa
   if (!datiKO) try { localStorage.setItem(KEY_PREIMP, JSON.stringify(D)); } catch (e) { }
   datiKO = null; D = nuovi; dopoImport();
-  save(); buildCat(); applyPrefs(); navDepth = 0; toast(msg); replaceTo('#home');
+  save(); buildCat(); if (taraMemoria()) save(); applyPrefs(); navDepth = 0; toast(msg); replaceTo('#home');
 }
 async function importData(obj) {
   if (!obj || typeof obj !== 'object' || !Array.isArray(obj.sessioni)) { toast('Non è un backup di questa app'); return; }
@@ -185,7 +186,7 @@ async function undoImport() {
   const r = await ask({ title: 'Annullare l\'ultimo ripristino?', text: `Tornano i dati di prima (${prev.sessioni.length} sessioni) al posto di quelli attuali (${D.sessioni.length} sessioni).`, ok: 'Sì, torna ai dati di prima' });
   if (!r) return;
   const cur = JSON.stringify(D);
-  D = normalize(prev); datiKO = null; dopoImport(); save(); buildCat(); applyPrefs();
+  D = normalize(prev); datiKO = null; dopoImport(); save(); buildCat(); if (taraMemoria()) save(); applyPrefs();
   try { localStorage.setItem(KEY_PREIMP, cur); } catch (e) { }
   toast('Fatto: dati di prima ripristinati'); render();
 }
@@ -222,7 +223,8 @@ function resetSheet() {
 function newsSheet() {
   openSheet(`<h2>Novità della versione 5</h2>
     <ul class="news">
-      <li><b>Ogni passaggio ha la sua pausa.</b> Il primo voto dà la pausa dello stato; poi si allunga se il passaggio tiene e si accorcia se cala. La vedi, voto per voto, nella sua pagina.</li>
+      <li><b>Pause come in Anki (5.1).</b> Contano tutti i voti del passaggio: Lento e poi Quasi torna prima di un Quasi al primo voto. Stabilità, difficoltà e tenuta sono nella sua pagina.</li>
+      <li><b>Tarate sui tuoi ritest (5.1),</b> brano per brano. Molte si accorciano: all'inizio trovi più passaggi da ripassare. Se sono troppi, abbassa la retention in Analisi › Carico.</li>
       <li><b>Analisi</b>, nella barra in basso: Carico, Brani (la mappa, con le zone ferme) e Passaggi (chi è fermo, che cosa unire). Sigle e regole sono in Impostazioni.</li>
       <li><b>Un tocco per slot.</b> Dopo il voto, «Fatto, 4 su 4» chiude lo slot. Varianti, note e guida Rep per Rep sono in «Altro».</li>
       <li><b>Massimo al giorno</b> calcolato sui giorni in cui studi davvero. Se è troppo, si rinvia chi è meno in ritardo.</li>

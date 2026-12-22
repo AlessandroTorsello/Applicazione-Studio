@@ -58,17 +58,17 @@ function giunturaTesto(a, b) {
 /* ---- voto (4.2: cinque stati al posto del voto in decimi e del calo) ----
    Dopo la prima Rep 1 del giorno scegli uno stato: Pronto, Quasi, Pulito lento, Sufficiente, Non regge (VOTO.stati in
    metodo_v3.json). Il voto non cala più: dopo il voto parte una pausa in giorni prima del ritest, e «Da ripassare»
-   elenca i frammenti con la pausa finita, dal ritardo più grande. Dalla 5.0 la pausa dello stato è solo quella di
-   partenza: poi ogni passaggio segue la sua linea (46-linea.js). I voti in decimi dati fino alla 4.1 restano nei dati
+   elenca i frammenti con la pausa finita, dal ritardo più grande. Dalla 5.0 la pausa è propria di ogni passaggio e dalla
+   5.1 la dà la sua memoria, calcolata da tutti i suoi voti (46-memoria.js). I voti in decimi dati fino alla 4.1 restano nei dati
    e valgono lo stato della loro fascia (campo «da»). Il voto si ricava ogni volta dal registro (voci con «test» e
    «voto») e da D.riascolti (voto a mano, prova; «riascolto» solo nei dati della 3.2): eliminare una voce o una
    sessione toglie anche il suo voto, senza altri conti. */
 const VOTO = Object.assign({ massimo: 10, soglia: 7, pausa_famiglia: 2, passo: 0.5, prova_sporco: 5, rep3_reale_da: 'lento', verifica_sotto_stato: 'quasi', prova_sporco_stato: 'inciampa' }, M3.voto || {});
 const STATI_DEF = [
-  { id: 'pronto', nome: 'Pronto', breve: 'Pronto', desc: 'al tempo, pulito, suono giusto e con brio', valore: 10, da: 9.5, pausa: 21 },
-  { id: 'quasi', nome: 'Quasi', breve: 'Quasi', desc: 'un piccolo difetto o manca un po\' di brio', valore: 8.5, da: 8, pausa: 14 },
-  { id: 'lento', nome: 'Pulito lento', breve: 'Lento', desc: 'pulito ma sotto tempo, o suono non ancora giusto', valore: 7, da: 7, pausa: 6 },
-  { id: 'inciampa', nome: 'Sufficiente', breve: 'Sufficiente', desc: 'un errore o un\'esitazione in un punto', valore: 6, da: 4.5, pausa: 2 },   // 4.2.1: era Inciampa, 3 giorni; l'id resta per i voti salvati
+  { id: 'pronto', nome: 'Pronto', breve: 'Pronto', desc: 'al tempo, pulito, suono giusto e con brio', valore: 10, da: 9.5 },
+  { id: 'quasi', nome: 'Quasi', breve: 'Quasi', desc: 'un piccolo difetto o manca un po\' di brio', valore: 8.5, da: 8 },
+  { id: 'lento', nome: 'Pulito lento', breve: 'Lento', desc: 'pulito ma sotto tempo, o suono non ancora giusto', valore: 7, da: 7 },
+  { id: 'inciampa', nome: 'Sufficiente', breve: 'Sufficiente', desc: 'un errore o un\'esitazione in un punto', valore: 6, da: 4.5 },   // 4.2.1: era Inciampa; l'id resta per i voti salvati
   { id: 'non_regge', nome: 'Non regge', breve: 'Non regge', desc: 'errori in più punti o fermate', valore: 3, da: 0, pausa: 1 }];
 /* STATI: dal più indietro (liv 0) al migliore. */
 const STATI = (Array.isArray(VOTO.stati) && VOTO.stati.length ? VOTO.stati : STATI_DEF).slice().sort((a, b) => a.da - b.da).map((s, i) => Object.assign({}, s, { liv: i }));
@@ -108,12 +108,12 @@ function mappaVoti() {
   const out = new Map();
   m.forEach((x, fid) => {
     const storia = [...x.values()].sort((a, b) => a.d.localeCompare(b.d));
-    lineaDi(storia, fattoreRet(retDi(fid))).forEach((l, k) => Object.assign(storia[k], l));   // 5.0: g, esito, F, prov (46-linea.js)
+    lineaDi(storia, memPar(memBrano(fid))).forEach((l, k) => Object.assign(storia[k], l));   // 5.1: g, esito, R, m, prov (46-memoria.js)
     out.set(fid, { storia, ultimo: storia[storia.length - 1] });
   });
   return out;
 }
-/* 5.0: la pausa dipende dal passaggio (pausaDi, in 46-linea.js); quella dello stato è solo la pausa di partenza. */
+/* 5.0: la pausa dipende dal passaggio, non solo dallo stato (pausaDi, in 46-memoria.js). */
 const giorniDa = u => Math.max(0, giorniTra(u.d, todayStr()));
 /* Ritardo in giorni: negativo finché dura la pausa, 0 il giorno in cui finisce. */
 const ritardo = (u, fid) => giorniDa(u) - pausaDi(u, fid);

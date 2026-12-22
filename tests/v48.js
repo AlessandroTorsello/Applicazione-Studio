@@ -12,7 +12,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const w = (ms = 450) => p.waitForTimeout(ms);
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => { errs.push('finestra di sistema: ' + d.message()); d.dismiss(); });
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '5.0.0', 'versione 5.0.0');
+  ok(await p.evaluate(() => APP_VERSION) === '5.1.0', 'versione 5.1.0');
 
   /* 20 Pronto votati 20 giorni fa (tornano domani) + 3 Quasi di 12 giorni fa (fra 2 giorni); massimo 10 */
   const ids = await p.evaluate(() => {
@@ -54,7 +54,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(await p.evaluate(() => !!(D.bilancio && D.bilancio.giorno === todayStr() && Object.keys(D.bilancio.voci).length === 6)), 'spostati fissati per oggi (6)');
 
   /* retention */
-  const rr = await p.evaluate(() => { const q = STATO.get('quasi'), pr = STATO.get('pronto'), nr = STATI[0]; const p = s => pausaPartenza(s); const a = [p(q), p(pr), p(nr)]; D.impostazioni.retention = 0.8; const b = [p(q), p(pr), p(nr)], t = [pausaLinea(q, null, 1, true), pausaLinea(pr, null, 1, true)]; D.impostazioni.retention = 0.95; const c = p(q); delete D.impostazioni.retention; return { a, b, t, c }; });
+  const rr = await p.evaluate(() => { const q = STATO.get('quasi'), pr = STATO.get('pronto'), nr = STATI[0]; const p = s => pausaPartenza(s); const a = [p(q), p(pr), p(nr)]; D.impostazioni.retention = 0.8; const b = [p(q), p(pr), p(nr)], t = [q, pr].map(s => pausaMem(s, null, memPrima(s, memPar()), true)); D.impostazioni.retention = 0.95; const c = p(q); delete D.impostazioni.retention; return { a, b, t, c }; });
   ok(rr.a.join() === '14,21,1', 'retention 90%: pause di partenza');
   ok(rr.b.join() === '21,21,1' && rr.t.join() === '30,30', '5.0, retention 80%: 21 giorni finché non ha tenuto una volta, poi al massimo 30; Non regge resta 1: ' + rr.b + ' · ' + rr.t);
   ok(rr.c < 14, 'retention 95%: pausa più corta');
@@ -85,7 +85,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   if (shots) { await p.screenshot({ path: `${shots}/v48-carico.png`, fullPage: true }); }
   await p.locator('[data-act="cret"]').click(); await w();
   await p.fill('#crn', '80'); await w(200);
-  ok((await p.locator('#crf').textContent()).includes('Passaggi al giorno'), 'anteprima della retention');
+  ok((await p.locator('#crf').textContent()).startsWith('Passaggi al giorno, nei prossimi 60 giorni: circa '), 'anteprima della retention');
   if (shots) await p.screenshot({ path: `${shots}/v48-retention.png` });
   await p.locator('#crok').click(); await w();
   ok(await p.evaluate(() => D.impostazioni.retention === 0.8), 'retention 80% salvata');

@@ -1,6 +1,6 @@
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '5.0.0';
+const APP_VERSION = '5.1.0';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -31,6 +31,8 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const pad = n => String(n).padStart(2, '0');
+/* «il 90%» ma «l'85%», «al 90%» ma «all'8%»: davanti a otto, undici e ottanta l'articolo si elide */
+const percArt = (prep, n) => (n === 8 || n === 11 || (n >= 80 && n < 90) ? { il: "l'", al: "all'", del: "dell'" }[prep] : prep + ' ') + n + '%';
 
 /* ---------------- dati utente ---------------- */
 function defaultData() {
@@ -49,6 +51,7 @@ function defaultData() {
     cestino: [],      // 5.0: sessioni scartate o eliminate negli ultimi 30 giorni (55-cestino.js)
     rimasti: null,    // 5.0: circuiti preparati e non suonati { sid, data, circuiti: [{ andate, slot: [fid] }] } (40-sessione.js)
     unioni_no: [],    // 5.0: unioni proposte e rifiutate { a, b, il } (50-storico.js)
+    memoria: null,    // 5.1: taratura delle pause sui ritest { v, d, n, s, cala, tiene, pronto, brani, prima } (46-memoria.js)
     livelli: {}, riascolti: [], metrica: {},   // livelli: dati della 3.0-3.1, conservati ma non più usati (dalla 3.2 il voto in decimi si calcola dal registro e da riascolti)
     sessione_aperta: null, sessioni: [],
     bozza: { selezionati: [], circuiti: [], circuiti_lib: [], brani_liberi: [], cfg: { tipo: 'circuito', slot: 3, andate: 3, modo: 'scritti' } }
@@ -69,6 +72,7 @@ function normalize(d) {
   out.cestino = out.cestino.filter(x => x && x.ses && typeof x.ses === 'object' && Array.isArray(x.ses.log));
   out.unioni_no = out.unioni_no.filter(x => x && x.a && x.b);
   if (!out.rimasti || !Array.isArray(out.rimasti.circuiti)) out.rimasti = null;
+  out.memoria = validaMemoria(out.memoria);
   ['selezionati', 'circuiti', 'circuiti_lib', 'brani_liberi'].forEach(k => { if (!Array.isArray(out.bozza[k])) out.bozza[k] = []; });
   ['target', 'livelli', 'metrica', 'stato', 'stato_frammenti', 'cicli', 'bilancio'].forEach(k => { if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {}; });
   if (!Array.isArray(out.riascolti)) out.riascolti = [];

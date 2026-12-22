@@ -133,6 +133,7 @@ const ACT = {
   ccap: el => capacitaSheet(el.dataset.d),
   cret: () => retentionSheet(),
   cpausa: () => pausaMaxSheet(),
+  ctara: () => { if (taraMemoria(true)) { save(); toast(`Pause tarate su ${D.memoria.n} ritest`); } render(); },
   cretbrano: el => retentionSheet(el.dataset.id),
   period: el => { histPeriod = el.dataset.v; render(); },
   histall: () => { histAll = true; render(); },
@@ -170,6 +171,7 @@ try {
   const v = parseInt(D.impostazioni.visto_versione, 10); let cambia = pulisciCestino();
   if (v < 5) { D.bilancio = { giorno: null, voci: {} }; cambia = true; }   // 5.0: le date spostate col criterio di prima si ricalcolano
   if (segnaMemoria(D.sessioni)) cambia = true;
+  if (taraMemoria()) cambia = true;   // 5.1: la prima volta, o dopo due settimane con abbastanza ritest nuovi
   if (cambia) save();
 } catch (e) { }
 render();

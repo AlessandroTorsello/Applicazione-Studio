@@ -243,7 +243,7 @@ function unisciTesti(a, ta, b, tb) {
    un tocco, con «Annulla» subito dopo.
    5.0: l'unione tiene le due parti com'erano (parti: la copia modificata da te, null se era il testo del catalogo), così si può
    annullare: tornano i due passaggi con id, voti e linee. Quello unito torna quando toccava al primo dei due (torna) e comincia
-   una linea sua (46-linea.js). fine = { data, ora } quando lo dividi di nuovo. */
+   una linea sua (46-memoria.js). fine = { data, ora } quando lo dividi di nuovo. */
 const copia = x => JSON.parse(JSON.stringify(x));
 async function unisciFrammento(id, qui) {
   const f = fr(id), n = seguente(id); if (!f || !n || !eIntervallo(f) || !eIntervallo(n)) { toast('Non c\'è un frammento seguente da unire'); return; }

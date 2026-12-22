@@ -105,7 +105,7 @@ SCREENS.summary = sid => {
     <button class="btn danger" data-act="delsess" data-id="${esc(ses.id)}" style="margin-top:20px">Elimina questa sessione</button>
   </main>`;
 };
-/* 5.0: voti dati a memoria (46-linea.js). Se l'app l'ha capito da sola si vede in cima al riepilogo; altrimenti la scelta sta nel dettaglio. */
+/* 5.0: voti dati a memoria (46-memoria.js). Se l'app l'ha capito da sola si vede in cima al riepilogo; altrimenti la scelta sta nel dettaglio. */
 function memoriaCard(ses, dettaglio) {
   const n = (ses.log || []).filter(l => l.test && typeof l.voto === 'number').length, on = aMemoria(ses);
   if (!n || (ses.memoria != null) === !!dettaglio) return '';

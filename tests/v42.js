@@ -15,8 +15,8 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const txt = sel => p.locator(sel).first().innerText();
   const shot = async name => { if (shots) { await w(250); await p.screenshot({ path: `${shots}/${name}.png` }); } };
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '5.0.0', 'versione 5.0.0');
-  ok(await p.evaluate(() => STATI.map(s => s.id + ':' + s.pausa).join()) === 'non_regge:1,inciampa:2,lento:6,quasi:14,pronto:21', 'cinque stati con le pause (dal più indietro)');
+  ok(await p.evaluate(() => APP_VERSION) === '5.1.0', 'versione 5.1.0');
+  ok(await p.evaluate(() => STATI.map(s => s.id + ':' + pausaPartenza(s)).join()) === 'non_regge:1,inciampa:2,lento:8,quasi:14,pronto:21', 'cinque stati con le pause dopo un primo voto (dal più indietro)');
 
   /* dati come li lascia la 4.1.2: voti in decimi, di giorni diversi */
   const A = 'op111-6-10', B = 'op111-16-19', Cq = 'op111-20-23', Dl = 'mephisto-202-206', E = 'op111-11-15';
@@ -26,7 +26,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
     D.sessioni = [
       { id: 'o1', tipo: 'circuito', modo: 'scritti', data: g(20), inizio: g(20) + 'T09:00:00', circuiti: [], log: [e(A, 8, 20)] },
       { id: 'o2', tipo: 'circuito', modo: 'scritti', data: g(16), inizio: g(16) + 'T09:00:00', circuiti: [], log: [e(Cq, 9, 16), e(B, 8.5, 16)] },
-      { id: 'o3', tipo: 'circuito', modo: 'scritti', data: g(8), inizio: g(8) + 'T09:00:00', circuiti: [], log: [e(Dl, 7.5, 8)] },
+      { id: 'o3', tipo: 'circuito', modo: 'scritti', data: g(10), inizio: g(10) + 'T09:00:00', circuiti: [], log: [e(Dl, 7.5, 10)] },
       { id: 'o4', tipo: 'circuito', modo: 'scritti', data: g(5), inizio: g(5) + 'T09:00:00', circuiti: [], log: [e(A, 8.5, 5), e(E, 6.5, 5)] }];
     save();
   }, [A, B, Cq, Dl, E]);
@@ -34,10 +34,10 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(await p.locator('.sheet.on').count() === 1 && (await txt('.sheet.on h2')).includes('versione 5'), 'chi arriva dalla 4.1.2 vede le novità della 5');
   await p.evaluate(() => { D.impostazioni.rep_per_rep = true; save(); closeSheet(); });   // qui si prova la guida Rep per Rep await w();
   const r = await p.evaluate(() => daRipassare().map(f => `${f.id}|${RIP.get(f.id).s.id}|${RIP.get(f.id).rit}`));
-  /* Cq: 9 = Quasi, 16 giorni → +2; B: 8,5 = Quasi, 16 giorni → +2; Dl: 7,5 = Pulito lento, 8 giorni → +2; E: 6,5 = Sufficiente, 5 giorni → +3;
+  /* Cq: 9 = Quasi, 16 giorni → +2; B: 8,5 = Quasi, 16 giorni → +2; Dl: 7,5 = Pulito lento, 10 giorni → +2 (5.1: la prima pausa è 8); E: 6,5 = Sufficiente, 5 giorni → +3;
      A: ultimo 8,5 di 5 giorni fa (il vecchio 8 di 20 giorni fa non conta) → non c'è. A parità di ritardo: stato più indietro, poi brano e battuta. */
   ok(r.join() === `${E}|inciampa|3,${Dl}|lento|2,${B}|quasi|2,${Cq}|quasi|2`, 'da ripassare: pausa finita, per ritardo, poi stato, brano e battuta: ' + r.join(' '));
-  ok(await p.evaluate(A => !daRipassare().some(f => f.id === A) && votoTesto(A) === 'Quasi (8,5) · 5 giorni fa · tocca fra 11 giorni', A), 'conta l\'ultimo voto; i voti in decimi mostrano anche il numero (5.0: 16 giorni di pausa, perché aveva tenuto 15 giorni)');
+  ok(await p.evaluate(A => !daRipassare().some(f => f.id === A) && votoTesto(A) === 'Quasi (8,5) · 5 giorni fa · tocca fra 13 giorni', A), 'conta l\'ultimo voto; i voti in decimi mostrano anche il numero (5.1: 18 giorni di pausa, perché aveva tenuto 15 giorni)');
   ok((await txt('.tile[data-act="ripasso"] .tn')) === '4' && (await txt('.tile[data-act="ripasso"]')).includes('pausa finita'), 'home: 4 da ripassare, «pausa finita»');
   ok(await p.locator('.qlist .q').count() === 3 && (await txt('.qlist .vchip')) === 'Sufficiente', 'home: i tre più in ritardo, col loro stato');
   await shot('v42-home');
@@ -53,13 +53,13 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.click('.sheet.on [data-sk="lento"]'); await w(200);
   ok(!(await p.locator('.sheet.on [data-sk].on').count()), 'un secondo tocco toglie lo stato scelto');
   await p.click('.sheet.on [data-sk="pronto"]'); await p.click('#r1ok'); await w(300);
-  ok((await txt('#toast')).includes('Pronto · torna fra 25 giorni · prima: Quasi (8,5), 5 giorni fa'), 'dopo il voto compare quello precedente: ' + await txt('#toast'));
+  ok((await txt('#toast')).includes('Pronto · torna fra 30 giorni · prima: Quasi (8,5), 5 giorni fa'), 'dopo il voto compare quello precedente: ' + await txt('#toast'));
   ok((await txt('.diag')) === 'Test di oggi: Pronto', 'Rep 2: stato di oggi');
   for (let i = 0; i < 3; i++) { await p.click('[data-act="fatto"]'); await w(300); }
   await p.evaluate(() => closeSession()); await w(600);
   const l = await p.evaluate(() => D.sessioni.find(s => s.log.some(x => x.stato)).log.find(x => x.stato));
-  ok(l.stato === 'pronto' && l.voto === 10 && l.cieco === true && l.app === '5.0.0' && l.test, 'registro: stato, valore, alla cieca, versione dell\'app');
-  ok(await p.evaluate(A => infoVoto(A).s.id === 'pronto' && infoVoto(A).rit === -25, A), 'Pronto: torna fra 25 giorni (21 di partenza, ma ha già tenuto due volte)');
+  ok(l.stato === 'pronto' && l.voto === 10 && l.cieco === true && l.app === '5.1.0' && l.test, 'registro: stato, valore, alla cieca, versione dell\'app');
+  ok(await p.evaluate(A => infoVoto(A).s.id === 'pronto' && infoVoto(A).rit === -30, A), 'Pronto: torna fra 30 giorni, il massimo (21 al primo voto, ma ha già tenuto due volte)');
 
   /* condizioni reali in Rep 3: da Pulito lento in su */
   ok(await p.evaluate(() => { const S = { cur: { test: { g: todayStr() }, voto: 7, stato: 'lento' } }, T = { cur: { test: { g: todayStr() }, voto: 5.5, stato: 'inciampa' } };
@@ -79,14 +79,14 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   /* pagina del frammento */
   await p.evaluate(A => { location.hash = '#frag/' + encodeURIComponent(A); }, A); await w();
   const fp = await txt('main');
-  ok(fp.includes('Pronto · oggi · tocca fra 25 giorni') && fp.includes('Pausa di 25 giorni. Pronto parte da 21: qui tiene, quindi si allunga.') && /Quasi\s*8,5/.test(fp), 'pagina del frammento: stato e pausa in una riga, perché la pausa è quella, voti di prima col numero');
+  ok(fp.includes('Pronto · oggi · tocca fra 30 giorni') && fp.includes('Pausa di 30 giorni, il massimo che hai scelto.') && /Quasi\s*8,5/.test(fp), 'pagina del frammento: stato e pausa in una riga, perché la pausa è quella, voti di prima col numero');
   ok(await p.locator('main svg.chart text', { hasText: 'Pronto' }).count() === 1, 'grafico del voto per stati');
   await shot('v42-frammento');
   /* voto a mano */
   await p.click('[data-act="votomano"]'); await w();
   ok(await p.locator('.sheet.on [data-sk]').count() === 5, 'voto a mano: cinque stati');
   await p.click('.sheet.on [data-sk="inciampa"]'); await p.click('#vmok'); await w();
-  ok(await p.evaluate(A => { const v = D.riascolti.find(x => x.frammento === A && x.fonte === 'mano'); return v && v.stato === 'inciampa' && v.cieco === false && v.app === '5.0.0' && infoVoto(A).s.id === 'inciampa'; }, A), 'voto a mano salvato come stato (non alla cieca)');
+  ok(await p.evaluate(A => { const v = D.riascolti.find(x => x.frammento === A && x.fonte === 'mano'); return v && v.stato === 'inciampa' && v.cieco === false && v.app === '5.1.0' && infoVoto(A).s.id === 'inciampa'; }, A), 'voto a mano salvato come stato (non alla cieca)');
 
   /* backup: divisione dei frammenti, rinomine, stati, storia delle divisioni */
   await p.evaluate(() => { dividiFrammento('op111-40-43'); }); await w();
@@ -97,7 +97,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(st.length === 3 && st[0].startsWith('divisione:{"id":"op111-40-43","battute":"40-43"}') && st[1].startsWith('unione:') && st[2].startsWith('nascosto:'), 'storia dei frammenti: divisione, unione, nascosto: ' + st.join(' | '));
   const bk = await p.evaluate(() => { const x = datiBackup(); return { e: x.esportato, storia: x.storia_frammenti.length }; });
   const fr = id => bk.e.frammenti.find(f => f.id === id);
-  ok(bk.e.app === '5.0.0' && bk.e.frammenti.length > 300 && fr('op111-40-43').battute === '40-41' && fr('op111-40-43').origine === 'modificato' && fr('op111-2-4').nascosto === true && bk.e.frammenti.some(f => f.battute === '42-43' && f.origine === 'aggiunto'),
+  ok(bk.e.app === '5.1.0' && bk.e.frammenti.length > 300 && fr('op111-40-43').battute === '40-41' && fr('op111-40-43').origine === 'modificato' && fr('op111-2-4').nascosto === true && bk.e.frammenti.some(f => f.battute === '42-43' && f.origine === 'aggiunto'),
     'backup: divisione dei frammenti com\'è oggi (modificati, aggiunti, nascosti)');
   ok(Object.keys(bk.e.rinomine_catalogo).length > 50 && bk.e.stati_voto.length === 5 && bk.e.brani.some(x => x.id === 'nabucco' && x.stato === 'nuovo') && bk.storia === 3, 'backup: rinomine del catalogo, stati con le pause, brani, storia');
   ok(await p.evaluate(() => { const x = normalize(JSON.parse(JSON.stringify(datiBackup()))); return !('esportato' in x) && x.storia_frammenti.length === 3; }), 'importando il backup l\'elenco esportato non entra nei dati');
@@ -108,7 +108,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   /* regole */
   await p.evaluate(() => { location.hash = '#rules/metodo'; }); await w();
   const rg = await p.locator('#metodo').evaluate(e => e.textContent);
-  ok(rg.includes('Voto in cinque stati') && rg.includes('alla cieca') && rg.includes('Pronto 21 giorni') && !/cala da solo/.test(rg), 'regole del metodo aggiornate');
+  ok(rg.includes('Voto in cinque stati') && rg.includes('alla cieca') && rg.includes('un modello come FSRS') && !/cala da solo/.test(rg), 'regole del metodo aggiornate');
   ok(!errs.length, 'nessun errore JavaScript ' + errs.join(' | '));
   await b.close();
   console.log(fails ? fails + ' controlli falliti' : 'tutti i controlli superati'); process.exit(fails ? 1 : 0);

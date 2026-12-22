@@ -14,10 +14,10 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const txt = sel => p.locator(sel).first().innerText();
   const shot = async name => { if (shots) { await w(250); await p.screenshot({ path: `${shots}/${name}.png` }); } };
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '5.0.0', 'versione 5.0.0');
+  ok(await p.evaluate(() => APP_VERSION) === '5.1.0', 'versione 5.1.0');
   ok(await p.evaluate(() => { const x = normalize({ cicli: [1] }); return x.cicli && !Array.isArray(x.cicli) && typeof normalize({}).cicli === 'object'; }), 'cicli nei dati (sempre un oggetto)');
 
-  /* A Quasi 16 giorni fa (2 di ritardo), B Sufficiente 4 giorni fa (2), Cp Pronto oggi (in pausa 21), Dl Pulito lento 3 giorni fa (in pausa 3) */
+  /* A Quasi 16 giorni fa (2 di ritardo), B Sufficiente 4 giorni fa (2), Cp Pronto oggi (in pausa 21), Dl Pulito lento 3 giorni fa (in pausa 5) */
   const A = 'op111-6-10', B = 'op111-16-19', Cp = 'op111-20-23', Dl = 'op111-24-28', E = 'op111-29-31';
   const base = () => p.evaluate(([A, B, Cp, Dl]) => {
     const t = todayStr(), g = k => dayAdd(t, -k), e = (f, v, k, s) => ({ circuito: 1, andata: 1, etichetta: 'A1', frammento: f, brano: 'op111', secondi: 300, rep_completate: 4, test: { g: g(k) }, voto: v, stato: s, cieco: true, app: '4.2.1' });
@@ -36,7 +36,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.click('#pervoto summary'); await w(300);
   const ordine = await p.evaluate(() => [...document.querySelectorAll('#pervoto [data-score^="pv:"]')].map(x => x.dataset.score.slice(3)).slice(0, 4).join());
   ok(ordine === [B, A, Dl, Cp].join(), 'ordine: scaduti dal ritardo più grande (a parità lo stato più indietro), poi in pausa dal più vicino');
-  ok(await p.evaluate(() => [...document.querySelectorAll('#pervoto .dchip')].slice(0, 4).map(x => x.textContent).join() === '+2 g,+2 g,fra 3 g,fra 21 g' && document.querySelector('#pervoto .accbody').textContent.includes('Mai votati')), 'giorni su ogni riga (+2 g, fra 3 g…), in fondo «Mai votati»');
+  ok(await p.evaluate(() => [...document.querySelectorAll('#pervoto .dchip')].slice(0, 4).map(x => x.textContent).join() === '+2 g,+2 g,fra 5 g,fra 21 g' && document.querySelector('#pervoto .accbody').textContent.includes('Mai votati')), 'giorni su ogni riga (+2 g, fra 3 g…), in fondo «Mai votati»');
   await shot('v43-per-scadenza');
 
   /* ciclo dalla pagina del frammento, su un frammento mai votato */

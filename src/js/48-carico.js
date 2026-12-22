@@ -2,9 +2,10 @@
    1) Bilanciamento: se un giorno ha troppi passaggi in scadenza, quelli con la pausa più lunga si spostano ai giorni dopo con
       meno carico. Mai prima della scadenza; al massimo di un quarto della loro pausa (sotto i 4 giorni niente), arretrati a
       parte (4.9.4). I passaggi con ciclo intensivo o rinvio non si toccano.
-   2) Previsione: quanti passaggi tornano nei prossimi giorni; a 30 e 60 giorni anche i ritest futuri (5.0).
+   2) Previsione: quanti passaggi tornano nei prossimi giorni; a 30 e 60 giorni anche i ritest futuri (5.0; dalla 5.1 li prevede il
+      modello della memoria, con le pause che cambiano dopo ogni ritest).
    3) Retention desiderata: scala le pause (Non regge resta 1 giorno); retention più bassa = pause più lunghe.
-   5.0: la pausa è quella del singolo passaggio (46-linea.js) e il carico si conta sui giorni in cui studi davvero. */
+   5.0: la pausa è quella del singolo passaggio (46-memoria.js) e il carico si conta sui giorni in cui studi davvero. */
 const CARICO = { tolleranza: 0.25, tetto_min: 6, margine: 1.25, arretrati: 14 };
 const RET_RIF = 0.90, RET_MIN = 0.70, RET_MAX = 0.97;
 const retDesiderata = () => { const r = Number(D.impostazioni.retention); return r >= RET_MIN - 1e-9 && r <= RET_MAX + 1e-9 ? r : RET_RIF; };
@@ -12,7 +13,6 @@ const validaRet = r => { r = Number(r); return r >= RET_MIN - 1e-9 && r <= RET_M
 /* 4.9: retention per brano (D.impostazioni.retention_brani { brano: 0,85 }); se manca vale quella globale. */
 const retBrano = bid => validaRet((D.impostazioni.retention_brani || {})[bid]);
 const retDi = fid => { const f = fid && fr(fid); return (f && retBrano(f.brano)) || null; };   // null = quella globale
-const fattoreRet = r => Math.log(r == null ? retDesiderata() : r) / Math.log(RET_RIF);
 const bilanciaAttivo = () => D.impostazioni.bilancia !== false;
 /* 4.10: capacità del giorno (D.impostazioni.capacita { 'AAAA-MM-GG': 0-1 }): 0,5 = solo metà del carico previsto, 0 = giorno di pausa.
    I passaggi in eccesso passano ai giorni dopo con più spazio, anche oltre la tolleranza del bilanciamento e anche con il bilanciamento spento. */
@@ -25,10 +25,13 @@ const pianoAttivo = () => bilanciaAttivo() || haCap() || Object.keys((D.bilancio
    (non su sette a settimana) e i passaggi spostati vanno solo nei giorni della settimana in cui di solito studi.
    Una pausa di almeno STUDIO.pausa giorni di fila senza circuiti (vacanze) non conta: altrimenti dopo una settimana ferma il
    massimo salirebbe proprio quando gli arretrati sono di più. Con meno di due settimane di storia, o meno di tre giorni della
-   settimana diversi, valgono tutti i giorni. */
+   settimana diversi, valgono tutti i giorni.
+   5.1: media = passaggi diversi che voti in un giorno di circuiti (senza le sessioni a memoria). Il massimo automatico non va oltre
+   quello che fai davvero più CARICO.margine: se le pause si accorciano, gli arretrati si smaltiscono un po' al giorno. */
 const STUDIO = { finestra: 28, minimo: 14, quota_min: 3 / 7, pausa: 4 };
 function giorniCircuito(t) {
-  const tutti = [...new Set(D.sessioni.filter(s => s.data < t && (s.log || []).some(l => l.frammento)).map(s => s.data))].sort().reverse(), rec = [];
+  const voti = new Map(); D.sessioni.forEach(s => { if (!(s.data < t) || !(s.log || []).some(l => l.frammento)) return; const x = voti.get(s.data) || new Set(); voti.set(s.data, x); if (!aMemoria(s)) s.log.forEach(l => { if (l.frammento && l.test && typeof l.voto === 'number') x.add(l.frammento); }); });
+  const tutti = [...voti.keys()].sort().reverse(), rec = [];
   let su = 0, dopo = t;
   for (const d of tutti) {
     const vuoti = giorniTra(d, dopo) - 1; dopo = d;
@@ -36,9 +39,10 @@ function giorniCircuito(t) {
     if (su >= STUDIO.finestra) { su = STUDIO.finestra; break; }
     su++; rec.push(d);
   }
-  if (su < STUDIO.minimo) return { quota: 1, sett: null, n: rec.length, su };
+  const nv = rec.map(d => voti.get(d).size).filter(k => k), media = nv.length >= 5 ? nv.reduce((a, b) => a + b, 0) / nv.length : null;
+  if (su < STUDIO.minimo) return { quota: 1, sett: null, n: rec.length, su, media: null };
   const sett = new Set(rec.map(d => dparse(d).getDay()));
-  return { quota: Math.max(STUDIO.quota_min, Math.min(1, rec.length / su)), sett: sett.size >= 3 ? sett : null, n: rec.length, su };
+  return { quota: Math.max(STUDIO.quota_min, Math.min(1, rec.length / su)), sett: sett.size >= 3 ? sett : null, n: rec.length, su, media };
 }
 
 /* 4.9.4: gli spostamenti durano. D.bilancio = { giorno, voci, limiti }: «voci» tiene la data promessa di ogni passaggio
@@ -50,12 +54,10 @@ function giorniCircuito(t) {
 function calcolaPiano(t, B, apertura) {
   const frozen = B.voci || {}, limiti = {};
   const M = mappaVoti(), G = giorniStudio(), W = giorniCircuito(t), voci = [], idx = d => Math.max(0, giorniTra(t, d));
-  let flusso = 0;
   C.frammenti.forEach(f => {
     if (C.hidden.has(f.brano) || eNuovo(f.id)) return;
     const x = scadenzaGrezza(f.id, M, G); if (!x) return;
     const pa = x.i ? pausaDi(x.i.u, f.id) : 0, dn = dayAdd(t, -x.rit), ud = x.i ? x.i.u.d : null;
-    flusso += x.z ? x.z.c.n / (x.z.c.n + x.z.c.m) : pa ? 1 / pa : 0;
     const v = { fid: f.id, brano: f.brano, dn, ud, liv: x.i ? x.i.liv : -1, pausa: pa, fisso: !!x.z || !!x.rinvio, spostato: false, data: dn };
     v.ciclo = !!x.z; v.primo = !!x.primo; v.anti = v.fisso ? 0 : Math.floor(pa * CARICO.tolleranza);   // giorni di anticipo ammessi (un quarto della pausa, come la tolleranza)
     v.tol = bilanciaAttivo() && !v.fisso ? Math.floor(pa * CARICO.tolleranza) : 0;
@@ -63,13 +65,14 @@ function calcolaPiano(t, B, apertura) {
     if (z && !v.ciclo && z.d === ud && (z.dn == null || z.dn === dn) && z.fino >= t) { v.fisso = true; v.data = z.fino; v.spostato = z.fino !== dn; v.prom = !x.rinvio; }   // data già promessa
     v.lim = idx(dayAdd(dn, v.tol)); v.a = idx(v.data);
     v.rel = pa && dn < t ? giorniTra(dn, t) / pa : 0;   // ritardo rispetto alla propria pausa
+    v.troppo = giorniTra(dn, t) >= CARICO.arretrati;   // 5.1: indietro di due settimane: si rimanda ancora solo se non c'è nessun altro da rimandare
     v.tardi = !v.fisso && dn < t && v.tol > 0;   // arretrato (con una pausa sotto i 4 giorni resta a oggi)
     voci.push(v);
   });
   const capD = Object.keys(D.impostazioni.capacita || {}).filter(d => d >= t && capGiorno(d) < 1).map(d => idx(d)), extra = capD.length ? 14 : 0;
   const N = Math.max(CARICO.arretrati + 1, ...voci.map(v => Math.max(v.a, v.lim) + 1), ...capD.map(k => k + 1)) + extra, giorni = Array.from({ length: N }, () => []);
   voci.forEach(v => giorni[v.a].push(v));
-  const auto = Math.max(CARICO.tetto_min, Math.ceil(flusso * CARICO.margine / W.quota)), manuale = Number(D.impostazioni.carico_max);
+  const flusso = flussoStimato(null, null, M, W), auto = Math.max(CARICO.tetto_min, Math.ceil(Math.min(flusso / W.quota, W.media || Infinity) * CARICO.margine)), manuale = Number(D.impostazioni.carico_max);
   const tetto = manuale >= 1 ? Math.round(manuale) : auto;
   const lavora = giorni.map((_, j) => !W.sett || W.sett.has(dparse(dayAdd(t, j)).getDay()));
   const fc = k => capGiorno(dayAdd(t, k)), prev = giorni.map((_, i) => voci.filter(v => idx(v.dn) === i).length), tk = k => { const f = fc(k); return f >= 1 ? tetto : limiti[dayAdd(t, k)]; };
@@ -101,7 +104,7 @@ function calcolaPiano(t, B, apertura) {
     if (fc(0) >= 1 && giorni[0].length > tetto) {
       const cerca = (da, a) => { let best = -1; for (let j = da; j <= a && j < N; j++) if (lavora[j] && giorni[j].length < tk(j) && (best < 0 || giorni[j].length < giorni[best].length)) best = j; return best; };
       const cand = giorni[0].filter(x => x.tardi || (!x.fisso && x.dn === t && x.lim > 0) || (apertura && x.prom && x.pausa * CARICO.tolleranza >= 1))
-        .sort((a, b) => !!a.prom - !!b.prom || a.rel - b.rel || perPausa(a, b) || (a.fid < b.fid ? -1 : 1)), larghi = [];
+        .sort((a, b) => a.troppo - b.troppo || !!a.prom - !!b.prom || a.rel - b.rel || perPausa(a, b) || (a.fid < b.fid ? -1 : 1)), larghi = [];
       for (const v of cand) {
         if (giorni[0].length <= tetto) break;
         const largo = v.tardi || v.prom; let j = cerca(1, largo ? 7 : v.lim); if (j < 0 && largo) j = cerca(8, CARICO.arretrati);
@@ -132,6 +135,7 @@ function calcolaPiano(t, B, apertura) {
 function pianoCarico() {
   const t = todayStr();
   if (PIANO && PIANO.t === t) return PIANO;
+  if (!D.bilancio || D.bilancio.giorno !== t) taraMemoria();   // un giorno nuovo con l'app rimasta aperta
   const B = D.bilancio && typeof D.bilancio === 'object' ? D.bilancio : { giorno: null, voci: {} };
   const p = calcolaPiano(t, B, B.giorno !== t);
   const voci = {}; p.voci.forEach((v, fid) => { if (v.spostato && !v.ciclo && v.data >= t) voci[fid] = { d: v.ud, dn: v.dn, fino: v.data }; });
@@ -146,27 +150,55 @@ function scadenza(fid, M, G) {
   const v = pianoCarico().voci.get(fid); if (!v || !v.spostato) return x;
   return Object.assign({}, x, { rit: giorniTra(v.data, todayStr()), bil: { da: v.dn, a: v.data } });
 }
-/* Passaggi al giorno a regime con una retention (somma di 1/pausa di quelli votati, senza ciclo): la linea di ogni passaggio si
-   ricalcola con quella retention, perché da lì dipende quanto conta ogni conferma. */
-function flussoStimato(r, bid) {   // r sostituisce la retention globale (quelle dei brani restano); con bid: solo quel brano, con r
-  const M = mappaVoti(); let s = 0;
-  C.frammenti.forEach(f => {
-    if (C.hidden.has(f.brano) || eNuovo(f.id) || D.cicli[f.id] || (bid && f.brano !== bid)) return;
-    const x = M.get(f.id); if (!x) return;
-    const q = bid ? r : (retDi(f.id) || r), l = lineaDi(x.storia, fattoreRet(q)).pop();
-    s += 1 / pausaLinea(statoVoto(x.ultimo), q, l.F, l.prov);
-  });
-  return s;
+/* ---- oltre la prossima scadenza ----
+   5.1: come il simulatore di FSRS. Per ogni passaggio PREV.prove storie possibili, sempre le stesse (generatore con seme fisso, così i
+   numeri non ballano da un'apertura all'altra): da Quasi in su tiene con la probabilità che dà la sua memoria, sotto Quasi sale con la
+   frequenza vista finora. Dopo ogni ritest cambiano memoria e pausa. Un passaggio scaduto aspetta il primo giorno di circuiti (W). */
+const PREV = { giorni: 60, prove: 6, sale: 0.6, peso: 10 };
+function quotaSale(M) {
+  let n = PREV.peso, k = PREV.sale * PREV.peso;
+  M.forEach(x => x.storia.forEach(b => { if (b.esito === 'sale' || b.esito === 'fermo') { n++; if (almenoQuasi(statoVoto(b))) k++; } }));
+  return k / n;
 }
-/* 5.0: oltre la prossima scadenza. Se gli stati restano quelli di oggi, ogni passaggio torna dopo la sua pausa, ancora e ancora;
-   un ciclo intensivo ripete giorni di studio e pausa. Per giorno: quanti passaggi per stato. */
+/* visita(k, liv): ritest tra k giorni (0 = oggi) di un passaggio che in quel momento ha lo stato liv. k0 = giorni alla prossima scadenza;
+   X = { n: giorni da prevedere, r: retention, sale, W: giorniCircuito, fisso: il primo ritest è proprio il giorno k0 }. */
+function ritestPrevisti(u, fid, k0, X, visita) {
+  const p = memPar(memBrano(fid)), Q = STATO.get(MEM.stato), giu = STATI[Math.max(0, Q.liv - 1)], W = X.W, d0 = dparse(todayStr()).getDay(), studia = W.sett ? Math.min(1, W.quota * 7 / W.sett.size) : W.quota;
+  let seme = 7; for (const c of fid) seme = (seme * 31 + c.charCodeAt(0)) % 2147483647;
+  const caso = () => (seme = (seme * 48271 + 11) % 2147483647) / 2147483647;
+  const utile = k => { while (k < X.n && ((W.sett && !W.sett.has((d0 + k) % 7)) || caso() >= studia)) k++; return k; };
+  for (let j = 0; j < PREV.prove; j++) {
+    let s = statoVoto(u), m = u.m, prov = u.prov, da = -giorniDa(u), k = X.fisso ? k0 : utile(k0);
+    while (k < X.n) {
+      visita(k, s.liv);
+      const t = Math.max(1, k - da), era = almenoQuasi(s), x = era ? (caso() < memR(m, tempoMem(s, t, p)) ? s : giu) : caso() < X.sale ? Q : s;
+      m = memPasso(m, s, x, t, p); if (era && almenoQuasi(x) && t >= MEM.conferma) prov = true;
+      s = x; da = k; k = utile(k + pausaMem(s, X.r, m, prov));
+    }
+  }
+}
+/* Passaggi al giorno, in media, nei prossimi PREV.giorni (rinvii e cicli compresi). r prende il posto della retention globale (quelle dei
+   brani restano); con bid: solo quel brano, con r. */
+function flussoStimato(r, bid, M = mappaVoti(), W = giorniCircuito(todayStr())) {
+  const sale = quotaSale(M), t = todayStr(); let s = 0, cicli = 0;
+  C.frammenti.forEach(f => {
+    if (C.hidden.has(f.brano) || eNuovo(f.id) || (bid && f.brano !== bid)) return;
+    const c = D.cicli[f.id]; if (c) { cicli += c.n / (c.n + c.m); return; }
+    const i = infoVoto(f.id, M); if (!i) return;
+    const q = bid ? r : (retDi(f.id) || r), k0 = Math.max(0, i.rinvio ? giorniTra(t, i.rinvio.fino) : 0, pausaMem(i.s, q, i.u.m, i.u.prov) - i.g);
+    ritestPrevisti(i.u, f.id, k0, { n: PREV.giorni, r: q, sale, W }, () => s++);
+  });
+  return s / (PREV.prove * PREV.giorni) + cicli;
+}
+/* I ritest dopo quello in programma, giorno per giorno e stato per stato (numeri medi, anche con la virgola). Un ciclo intensivo ripete
+   giorni di studio e pausa. */
 function ritestFuturi(P, n) {
-  const out = Array.from({ length: n }, () => new Map()), add = (k, liv) => out[k].set(liv, (out[k].get(liv) || 0) + 1), G = giorniStudio();
+  const out = Array.from({ length: n }, () => new Map()), add = (k, liv, q) => out[k].set(liv, (out[k].get(liv) || 0) + q), G = giorniStudio(), M = mappaVoti(), sale = quotaSale(M);
   P.voci.forEach(v => {
     if (v.ciclo) {
       const z = statoCiclo(v.fid, G), c = z.c; let r = (z.fase === 'studio' ? c.n - z.k : c.n) - 1, k = v.a;
-      for (;;) { if (r > 0) { k++; r--; } else { k += c.m + 1; r = c.n - 1; } if (k >= n) break; add(k, v.liv); }
-    } else if (v.pausa) for (let k = v.a + v.pausa; k < n; k += v.pausa) add(k, v.liv);
+      for (;;) { if (r > 0) { k++; r--; } else { k += c.m + 1; r = c.n - 1; } if (k >= n) break; add(k, v.liv, 1); }
+    } else if (v.pausa) ritestPrevisti(M.get(v.fid).ultimo, v.fid, v.a, { n, r: retDi(v.fid), sale, W: P.studio, fisso: true }, (k, liv) => { if (k > v.a) add(k, liv, 1 / PREV.prove); });
   });
   return out;
 }
@@ -179,14 +211,14 @@ function righeCarico(P, n) {
 }
 SCREENS.carico = () => {
   const P = pianoCarico(), n = caricoN, righe = righeCarico(P, n), lungo = n > 14, fut = lungo ? ritestFuturi(P, n) : [];
-  const nFut = r => lungo ? [...fut[r.k].values()].reduce((a, b) => a + b, 0) : 0, tot = righe.map(r => r.voci.length + nFut(r));
+  const nFut = r => lungo ? [...fut[r.k].values()].reduce((a, b) => a + b, 0) : 0, tot = righe.map(r => Math.round(r.voci.length + nFut(r)));
   const max = Math.max(1, P.tetto, ...tot), somma = tot.reduce((a, b) => a + b, 0), kp = tot.indexOf(Math.max(...tot));
   const col = r => {
     const per = new Map(); r.voci.forEach(v => per.set(v.liv, (per.get(v.liv) || 0) + 1));
     const seg = (m, cl) => [...m.entries()].sort((a, b) => a[0] - b[0]).map(([liv, c]) => `<i${cl} style="height:${(c / max * 100).toFixed(1)}%;background:${liv < 0 ? 'var(--muted)' : `hsl(${tintaLiv(liv)} 62% 48%)`}"></i>`).join('');
     const segs = seg(per, '') + (lungo ? seg(fut[r.k], ' class="fut"') : '');
     const lab = n <= 14 ? dparse(r.d).toLocaleDateString('it-IT', { weekday: 'short' }).slice(0, 2) + '<br>' + dparse(r.d).getDate() : (r.k % 5 === 0 ? dparse(r.d).getDate() : '');
-    return `<button class="ccol${r.k === 0 ? ' today' : ''}${caricoSel === r.d ? ' sel' : ''}" data-act="cgiorno" data-d="${r.d}" aria-label="${esc(fmtGiornoCorto(r.d))}: ${r.voci.length} passaggi${nFut(r) ? ` e ${nFut(r)} ritest previsti` : ''}"><span class="cn">${n <= 14 && r.voci.length ? r.voci.length : ''}${n <= 14 && capGiorno(r.d) < 1 ? '<sup>' + Math.round(capGiorno(r.d) * 100) + '%</sup>' : ''}</span><span class="cbar">${segs}</span><span class="cd">${lab}</span></button>`;
+    return `<button class="ccol${r.k === 0 ? ' today' : ''}${caricoSel === r.d ? ' sel' : ''}" data-act="cgiorno" data-d="${r.d}" aria-label="${esc(fmtGiornoCorto(r.d))}: ${r.voci.length} passaggi${Math.round(nFut(r)) ? ` e circa ${Math.round(nFut(r))} ritest previsti` : ''}"><span class="cn">${n <= 14 && r.voci.length ? r.voci.length : ''}${n <= 14 && capGiorno(r.d) < 1 ? '<sup>' + Math.round(capGiorno(r.d) * 100) + '%</sup>' : ''}</span><span class="cbar">${segs}</span><span class="cd">${lab}</span></button>`;
   };
   const sel = caricoSel && righe.find(r => r.d === caricoSel);
   const dettaglio = sel ? `<section class="card"><div class="cardh"><span class="label">${esc(fmtGiornoCorto(sel.d))}${sel.k === 0 ? ' · oggi' : ''} · ${sel.voci.length}</span><button class="link" data-act="cgiorno" data-d="${sel.d}">Chiudi</button></div>
@@ -201,17 +233,18 @@ SCREENS.carico = () => {
       <div class="cchart" style="--capf:${(P.tetto / max).toFixed(3)}">${bilanciaAttivo() ? '<span class="ccap" aria-hidden="true"></span>' : ''}${righe.map(col).join('')}</div>
       <p class="small muted" style="margin:8px 0 0">Oggi ${righe[0].voci.length} · domani ${tot[1] || 0} · prossimi ${n} giorni: ${somma}, in media ${fmtV(somma / n)} al giorno · picco ${tot[kp]} il ${esc(fmtDayMonth(righe[kp].d))}.</p>
       ${F.n ? `<p class="small muted" style="margin:6px 0 0">${F.n === 1 ? 'Un passaggio ha' : F.n + ' passaggi hanno'} finito la pausa${F.altri ? `: ${F.altri} ${F.altri === 1 ? 'spostato' : 'spostati'} ai prossimi giorni` : ''}${F.max ? `, il più indietro da ${fmtGiorni(F.max)}` : ''}.</p>` : ''}
-      <p class="small muted" style="margin:6px 0 0">${lungo ? 'Chiaro: i ritest successivi, se gli stati restano quelli di oggi.' : 'Conta solo la prossima scadenza di ciascun passaggio.'} Tocca una barra per vedere i passaggi.</p></section>
+      <p class="small muted" style="margin:6px 0 0">${lungo ? 'Chiaro: i ritest dopo, in media, se ogni passaggio tiene quanto prevede la sua memoria.' : 'Conta solo la prossima scadenza di ciascun passaggio.'} Tocca una barra per vedere i passaggi.</p></section>
     ${dettaglio}
     <section class="card"><div class="label">Bilanciamento</div>
       <div class="optrow"><span>Distribuisci il carico</span><div class="seg small"><button data-act="cbil" data-v="1" class="${bilanciaAttivo() ? 'on' : ''}">Sì</button><button data-act="cbil" data-v="0" class="${bilanciaAttivo() ? '' : 'on'}">No</button></div></div>
-      <div class="optrow"><span>Massimo al giorno<br><span class="small muted">${W.su >= STUDIO.minimo ? `circuiti in ${W.n} giorni su ${W.su}` : 'sette giorni su sette'}</span></span><button class="btn inline" style="margin:0" data-act="ctetto">${D.impostazioni.carico_max >= 1 ? D.impostazioni.carico_max : 'Automatico (' + P.auto + ')'}</button></div>
+      <div class="optrow"><span>Massimo al giorno<br><span class="small muted">${W.su >= STUDIO.minimo ? `circuiti in ${W.n} giorni su ${W.su}${W.media ? `, ${Math.round(W.media)} passaggi votati per volta` : ''}` : 'sette giorni su sette'}</span></span><button class="btn inline" style="margin:0" data-act="ctetto">${D.impostazioni.carico_max >= 1 ? D.impostazioni.carico_max : 'Automatico (' + P.auto + ')'}</button></div>
       <p class="small muted" style="margin:6px 0 0">Oltre il massimo i passaggi meno in ritardo passano ai giorni in cui di solito studi, con la nuova data fissa fino al voto. ${bilanciaAttivo() ? (P.nSpostati ? `Ora ne sono spostati ${P.nSpostati}.` : 'Ora nessuno è spostato.') : 'Ora è spento.'}</p>
-      <details class="sub2" style="margin:8px 0 0"><summary>Come funziona</summary><div class="small">Chi scade quel giorno si sposta al massimo di un quarto della sua pausa, mai prima. Chi è già in ritardo può slittare fino a due settimane: chi è più indietro ha i giorni più vicini. Con una pausa sotto i 4 giorni, un ciclo intensivo o un rinvio il passaggio resta dov'è. Il massimo automatico è un quarto sopra i passaggi al giorno a regime, divisi per i giorni in cui fai circuiti (ultime quattro settimane, senza le pause di 4 giorni o più).</div></details></section>
+      <details class="sub2" style="margin:8px 0 0"><summary>Come funziona</summary><div class="small">Chi scade quel giorno si sposta al massimo di un quarto della sua pausa, mai prima. Chi è già in ritardo può slittare fino a due settimane: chi è più indietro ha i giorni più vicini. Con una pausa sotto i 4 giorni, un ciclo intensivo o un rinvio il passaggio resta dov'è. Il massimo automatico è un quarto sopra i passaggi che servono nei prossimi 60 giorni, divisi per i giorni in cui fai circuiti (ultime quattro settimane, senza le pause di 4 giorni o più), e non più di un quarto sopra quelli che voti di solito.</div></details></section>
     <section class="card"><div class="label">Pause</div>
-      <div class="optrow"><span>Retention desiderata<br><span class="small muted">${Math.round(R * 100)}%${R === RET_RIF ? ' (di partenza)' : ''}</span></span><button class="btn inline" style="margin:0" data-act="cret">Cambia</button></div>
+      <div class="optrow"><span>Retention desiderata<br><span class="small muted">${Math.round(R * 100)}%: ${serveTesto(P.flusso, W)}</span></span><button class="btn inline" style="margin:0" data-act="cret">Cambia</button></div>
       <div class="optrow"><span>Pausa massima<br><span class="small muted">${fmtGiorni(pausaMax())}</span></span><button class="btn inline" style="margin:0" data-act="cpausa">Cambia</button></div>
-      <p class="small muted" style="margin:6px 0 0">Ogni passaggio ha la sua pausa, che si allunga se tiene e si accorcia se cala. ${pauseOggi() ? `Oggi: ${pauseOggi()}. ` : ''}Dopo un primo voto: ${pausePartenza()}. A regime ${fmtV(flussoStimato())} passaggi al giorno.</p></section>
+      ${taraRiga()}
+      <p class="small muted" style="margin:6px 0 0">Ogni passaggio ha la sua, calcolata da tutti i suoi voti. ${pauseOggi() ? `Oggi: ${pauseOggi()}.` : `Dopo un primo voto: ${pausePartenza()}.`}</p></section>
     <section class="card"><div class="label">Retention misurata</div>${misurataHtml()}</section>
     <details class="acc" id="cretb" ${retBraniAperto ? 'open' : ''}><summary><span class="grow">Retention per brano</span>${(k => k ? `<span class="pill">${k}</span>` : '')(C.braniVis.filter(b => retBrano(b.id)).length)}</summary><div class="accbody">
       <p class="small muted" style="margin:0 0 6px">Un brano con la sua retention ignora quella globale: utile per tenere più corte le pause dei brani da suonare presto.</p>
@@ -225,13 +258,23 @@ function pauseOggi() {
   C.frammenti.forEach(f => { if (C.hidden.has(f.brano) || eNuovo(f.id) || D.cicli[f.id]) return; const x = M.get(f.id); if (!x) return; const l = statoVoto(x.ultimo).liv, p = pausaDi(x.ultimo, f.id), y = m.get(l); m.set(l, y ? [Math.min(y[0], p), Math.max(y[1], p)] : [p, p]); });
   return [...STATI].reverse().filter(s => m.has(s.liv)).map(s => { const [a, b] = m.get(s.liv); return `${esc(s.breve || s.nome)} ${a === b ? a : a + '-' + b} g`; }).join(', ');
 }
-/* 5.0: quanti ritest hanno tenuto davvero, stato per stato, accanto a quanti ne prevede la curva (tenutaMisurata, 46-linea.js). */
+/* 5.1: taratura delle pause sui ritest (taraMemoria, 46-memoria.js). Si rifà da sola; il tasto serve se non vuoi aspettare. */
+function taraRiga() {
+  const T = D.memoria, n = T ? T.n : ritestPerBrano().n;
+  return `<div class="optrow"><span>Taratura sui tuoi ritest<br><span class="small muted">${T ? `${esc(fmtDayMonth(T.d))}, su ${T.n} ritest` : `parte con ${MEM.taratura.minimo} ritest, ora ${n}`}</span></span>${T ? '<button class="btn inline" style="margin:0" data-act="ctara">Ricalibra</button>' : ''}</div>`;
+}
+/* Quanti passaggi servono nei prossimi PREV.giorni e quanti ne voti: se il primo numero resta più alto, la retention è troppo ambiziosa. */
+const serveTesto = (flusso, W) => `servono circa ${Math.round(flusso / W.quota)} passaggi per ${W.quota < 1 ? 'giorno di circuiti' : 'giorno'}${W.media ? `, di solito ne voti ${Math.round(W.media)}` : ''}`;
+/* 5.0: quanti ritest sono ancora (o di nuovo) almeno Quasi, accanto a quanti ne prevede il modello (tenutaMisurata, 46-memoria.js). */
 function misurataHtml() {
-  const righe = tenutaMisurata().filter(x => x.n), pc = x => Math.round(x * 100);
+  const righe = tenutaMisurata().filter(x => x.n), br = tenutaBrani(), pc = x => Math.round(x * 100);
   if (!righe.length) return '<p class="small muted" style="margin:6px 0 0">Compare dopo i primi ritest.</p>';
-  return `<div class="lnlist"><div class="lnrow lnh"><span class="grow">Stato di prima</span><span>Tengono</span><span class="lna">Attesi</span></div>
-    ${righe.map(x => { const [a, b] = wilson(x.ok, x.n); return `<div class="lnrow"><span class="vchip" style="${vcVars(tintaLiv(x.s.liv))}">${esc(x.s.breve || x.s.nome)}</span><span class="grow"></span><span><b>${x.ok} su ${x.n}</b> <span class="muted">· ${pc(a)}-${pc(b)}%</span></span><span class="lna">${fmtV(x.attesi)}</span></div>`; }).join('')}</div>
-    <p class="small muted" style="margin:6px 0 0">Tiene chi resta almeno Quasi, o chi non scende se era più in basso. La forbice è l'intervallo al 95%: con pochi ritest è larga e dice poco. «Attesi» è quanti ne prevede la curva.</p>`;
+  return `<div class="lnlist"><div class="lnrow lnh"><span class="grow">Stato di prima</span><span>Almeno Quasi dopo</span><span class="lna">Attesi</span></div>
+    ${righe.map(x => { const [a, b] = wilson(x.ok, x.n); return `<div class="lnrow"><span class="vchip" style="${vcVars(tintaLiv(x.s.liv))}">${esc(x.s.breve || x.s.nome)}</span><span class="grow"></span><span><b>${x.ok} su ${x.n}</b> <span class="muted">· ${pc(a)}-${pc(b)}%</span></span><span class="lna">${x.attesi == null ? '' : fmtV(Math.round(x.attesi * 2) / 2)}</span></div>`; }).join('')}</div>
+    <p class="small muted" style="margin:6px 0 0">Voti dal 2 dicembre. La forbice è l'intervallo al 95%: con pochi ritest è larga e dice poco. «Attesi» è quanti ne prevede il modello.</p>
+    ${br.length > 1 ? `<details class="sub2" style="margin:8px 0 0"><summary>Brano per brano</summary><div><div class="lnlist"><div class="lnrow lnh"><span class="grow">Da Quasi in su</span><span>Tengono</span><span class="lna">Pause</span></div>
+      ${br.map(x => `<div class="lnrow"><span class="grow">${esc(branoBreve(x.bid))}</span><span><b>${x.ok} su ${x.n}</b></span><span class="lna">${(d => (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d) + '%')(Math.round((x.f - 1) * 100))}</span></div>`).join('')}</div>
+      <p class="small muted" style="margin:6px 0 0">Dove i passaggi cadono più spesso le pause sono più corte. Con pochi ritest il brano resta vicino alla media.</p></div></details>` : ''}`;
 }
 /* Ridimensiona un giorno: percentuale del carico previsto (0 = pausa non prevista). */
 function capacitaSheet(d) {
@@ -248,7 +291,7 @@ function capacitaSheet(d) {
       const m = D.impostazioni.capacita = D.impostazioni.capacita || {};
       Object.keys(m).forEach(k => { if (k < todayStr()) delete m[k]; });
       if (v >= 100) delete m[d]; else m[d] = v / 100;
-      azzeraBilancio(); closeSheet(); toast(v >= 100 ? 'Giorno normale' : `Giorno al ${v}%`); render();
+      azzeraBilancio(); closeSheet(); toast(v >= 100 ? 'Giorno normale' : `Giorno ${percArt('al', v)}`); render();
     });
   });
 }
@@ -269,26 +312,26 @@ function tettoSheet() {
 /* 5.0: nessun passaggio aspetta più di così, per quanto stabile sia. */
 function pausaMaxSheet() {
   openSheet(`<h2>Pausa massima</h2>
-    <p class="small muted" style="margin:-6px 0 4px">Per quanto un passaggio sia stabile, torna entro questi giorni. Di partenza ${LINEA.pausa_max}.</p>
+    <p class="small muted" style="margin:-6px 0 4px">Per quanto un passaggio sia stabile, torna entro questi giorni. Di partenza ${MEM.pausa_max}.</p>
     <div class="field"><label for="cpn">Giorni (${LIM_PAUSA[0]}-${LIM_PAUSA[1]})</label><input type="number" id="cpn" inputmode="numeric" min="${LIM_PAUSA[0]}" max="${LIM_PAUSA[1]}" value="${pausaMax()}"></div>
     <button class="btn primary xl" id="cpok">Salva</button><button class="btn" data-act="closesheet">Annulla</button>`, sh => {
     $('#cpok', sh).addEventListener('click', () => {
       const v = Math.round(Number($('#cpn', sh).value));
       if (!(v >= LIM_PAUSA[0] && v <= LIM_PAUSA[1])) { toast(`Da ${LIM_PAUSA[0]} a ${LIM_PAUSA[1]}`); return; }
-      if (v === LINEA.pausa_max) delete D.impostazioni.pausa_max; else D.impostazioni.pausa_max = v;
+      if (v === MEM.pausa_max) delete D.impostazioni.pausa_max; else D.impostazioni.pausa_max = v;
       azzeraBilancio(); closeSheet(); toast(`Pausa massima ${fmtGiorni(v)}`); render();
     });
   });
 }
 function retentionSheet(bid) {
   const b = bid && C.B.get(bid), R0 = Math.round((b ? retBrano(bid) || retDesiderata() : retDesiderata()) * 100);
-  const tab = r => [...STATI].reverse().map(s => `<li><b>${esc(s.nome)}</b> ${fmtGiorni(pausaPartenza(s, r))}</li>`).join('');
+  const tab = r => [...STATI].reverse().map(s => `<li><b>${esc(s.nome)}</b> ${fmtGiorni(pausaPartenza(s, r, bid))}</li>`).join(''), W = giorniCircuito(todayStr()), M = mappaVoti(), quanti = r => Math.round(flussoStimato(r, bid, M, W) / W.quota);
   openSheet(`<h2>${b ? 'Retention · ' + esc(b.nome) : 'Retention desiderata'}</h2>
     <p class="small muted" style="margin:-6px 0 4px">Probabilità che un passaggio tenga quando torna. Più è bassa, più le pause si allungano. Qui sotto le pause dopo un primo voto; poi ogni passaggio segue la sua. Vale anche per i voti già dati.</p>
     <div class="field"><label for="crn">Retention (70-97%)</label><input type="number" id="crn" inputmode="numeric" min="70" max="97" value="${R0}"></div>
     <ul class="news" id="crt">${tab(R0 / 100)}</ul><p class="small muted" id="crf" style="margin:4px 0 8px"></p>
     <button class="btn primary xl" id="crok">Salva</button><button class="btn" id="crrif">${b ? 'Usa quella globale' : 'Torna al 90%'}</button><button class="btn" data-act="closesheet">Annulla</button>`, sh => {
-    const aggiorna = () => { const v = Number($('#crn', sh).value); if (!(v >= 70 && v <= 97)) { $('#crf', sh).textContent = ''; return; } const r = v / 100; $('#crt', sh).innerHTML = tab(r); $('#crf', sh).textContent = `Passaggi al giorno a regime${b ? ' per questo brano' : ''}: ${fmtV(b ? flussoStimato(retBrano(bid) || retDesiderata(), bid) : flussoStimato())} ora, ${fmtV(flussoStimato(r, bid))} con il ${v}%.`; };
+    const aggiorna = () => { const v = Number($('#crn', sh).value); if (!(v >= 70 && v <= 97)) { $('#crf', sh).textContent = ''; return; } const r = v / 100; $('#crt', sh).innerHTML = tab(r); $('#crf', sh).textContent = `Passaggi ${W.quota < 1 ? 'per ogni giorno di circuiti' : 'al giorno'}${b ? ' di questo brano' : ''}, nei prossimi ${PREV.giorni} giorni: circa ${quanti(b ? retBrano(bid) || retDesiderata() : retDesiderata())} ora, ${quanti(r)} con ${percArt('il', v)}.${!b && W.media ? ` Di solito ne voti ${Math.round(W.media)}.` : ''}`; };
     $('#crn', sh).addEventListener('input', aggiorna); aggiorna();
     const salva = v => {
       if (b) { const m = D.impostazioni.retention_brani = D.impostazioni.retention_brani || {}; if (v == null) delete m[bid]; else m[bid] = v / 100; }

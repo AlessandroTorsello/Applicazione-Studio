@@ -7941,7 +7941,7 @@
  },
  "metodo": {
   "versione": 3,
-  "fonte": "Metodo dei circuiti, versione 3 (11/11/2026), con le revisioni decise da Alessandro fino al 22/12/2026. Pause, soglie e tabella degli errori sono scelte di lavoro, non dati di letteratura: vanno corrette con i voti.",
+  "fonte": "Metodo dei circuiti, versione 3 (11/11/2026), con le revisioni decise da Alessandro fino al 22/12/2026. Soglie, tetti e tabella degli errori sono scelte di lavoro, non dati di letteratura. Le pause vengono da un modello tarato sui voti (5.1): la forma è quella di FSRS, i numeri di partenza sono scelti qui.",
   "errori": [
    {
     "id": "mani",
@@ -8024,7 +8024,7 @@
    "pausa_famiglia": 2,
    "passo": 0.5,
    "prova_sporco": 5,
-   "nota": "Revisione del 12/11/2026, chiesta da Alessandro: voto in decimi al posto dei livelli 0-4 e di «Rep 1 pulita sì/no». Calo di 0,25 al giorno (un 10 torna da ripassare dopo 12 giorni), soglia 7, pausa di famiglia di 2 giorni: scelte di lavoro da correggere con l'uso. Dal 12/11/2026 (3.3) niente riascolto settimanale: basta il voto del test. Dalla 3.5 la verifica a due settimane avvisa solo se il voto del test a freddo non sale e resta sotto 8,5. Dalla 3.6 (18/11/2026, chiesto da Alessandro) «Da ripassare» solo sotto 6, in ordine di voto crescente; la soglia 7 resta per la Rep 3 reale. Dalla 4.2 (1/12/2026, chiesto da Alessandro) il voto è uno di cinque stati (Pronto, Quasi, Pulito lento, Sufficiente, Non regge) e non cala più: ogni stato fissa una pausa in giorni prima del ritest (21, 14, 6, 2, 1), «Da ripassare» elenca le pause finite per giorni di ritardo, il voto si dà alla cieca. I voti in decimi già dati valgono lo stato della loro fascia (campo «da»). Le pause sono scelte di lavoro: 14 giorni è il limite dei dati del 1/12/2026 (nessun calo misurabile fino a 13 giorni), da ricalibrare a metà gennaio 2027. decadimento, soglia, ripasso e verifica_sotto restano solo per i dati vecchi. Dalla 4.2.1 (2/12/2026, chiesto da Alessandro) Inciampa si chiama Sufficiente e ha una pausa di 2 giorni (prima 3); la Prova non fa più eccezione: un frammento sporco torna dopo 2 giorni come ogni Sufficiente. L'id resta «inciampa» per non toccare i voti salvati. Dalla 5.0 (22/12/2026, chiesto da Alessandro) la pausa dello stato è solo quella di partenza; poi ogni passaggio ha la sua linea («linea»): un passo F che moltiplica la pausa, cresce quando il passaggio resta almeno Quasi (tiene, fino a 2,5 volte se la pausa era lunga), scende quando perde almeno un punto sotto Quasi (cala) e di poco quando resta fermo sotto Quasi (fermo). Parametri scelti su 272 ritest (circa 2 per passaggio): prevedono i ritest quanto le pause fisse accorciate del 40% (verosimiglianza -76,5 contro -76,9; pause fisse di allora -85,1), quindi i dati non provano ancora che le linee funzionino meglio. Da rivedere a metà gennaio 2027.",
+   "nota": "Revisione del 12/11/2026, chiesta da Alessandro: voto in decimi al posto dei livelli 0-4 e di «Rep 1 pulita sì/no». Calo di 0,25 al giorno (un 10 torna da ripassare dopo 12 giorni), soglia 7, pausa di famiglia di 2 giorni: scelte di lavoro da correggere con l'uso. Dal 12/11/2026 (3.3) niente riascolto settimanale: basta il voto del test. Dalla 3.5 la verifica a due settimane avvisa solo se il voto del test a freddo non sale e resta sotto 8,5. Dalla 3.6 (18/11/2026, chiesto da Alessandro) «Da ripassare» solo sotto 6, in ordine di voto crescente; la soglia 7 resta per la Rep 3 reale. Dalla 4.2 (1/12/2026, chiesto da Alessandro) il voto è uno di cinque stati (Pronto, Quasi, Pulito lento, Sufficiente, Non regge) e non cala più: ogni stato fissa una pausa in giorni prima del ritest (21, 14, 6, 2, 1), «Da ripassare» elenca le pause finite per giorni di ritardo, il voto si dà alla cieca. I voti in decimi già dati valgono lo stato della loro fascia (campo «da»). Le pause sono scelte di lavoro: 14 giorni è il limite dei dati del 1/12/2026 (nessun calo misurabile fino a 13 giorni), da ricalibrare a metà gennaio 2027. decadimento, soglia, ripasso e verifica_sotto restano solo per i dati vecchi. Dalla 4.2.1 (2/12/2026, chiesto da Alessandro) Inciampa si chiama Sufficiente e ha una pausa di 2 giorni (prima 3); la Prova non fa più eccezione: un frammento sporco torna dopo 2 giorni come ogni Sufficiente. L'id resta «inciampa» per non toccare i voti salvati. Dalla 5.0 (22/12/2026, chiesto da Alessandro) la pausa dello stato è solo quella di partenza; poi ogni passaggio ha la sua linea («linea»): un passo F che moltiplica la pausa, cresce quando il passaggio resta almeno Quasi (tiene, fino a 2,5 volte se la pausa era lunga), scende quando perde almeno un punto sotto Quasi (cala) e di poco quando resta fermo sotto Quasi (fermo). Parametri scelti su 272 ritest (circa 2 per passaggio): prevedono i ritest quanto le pause fisse accorciate del 40% (verosimiglianza -76,5 contro -76,9; pause fisse di allora -85,1), quindi i dati non provano ancora che le linee funzionino meglio. Da rivedere a metà gennaio 2027. Dalla 5.1 (22/12/2026, chiesto da Alessandro) il passo F lascia il posto a una memoria per passaggio («memoria»), come in FSRS: stabilità, difficoltà e tenuta prevista. La pausa è il tempo dopo il quale la tenuta scende alla retention scelta e dipende da tutti i voti, quindi chi è caduto e risalito torna prima. «stabilita», «cala», «tiene», il fattore di Pronto e un fattore per brano sono solo valori di partenza: li tara l'app sui ritest (D.memoria). Da riguardare a metà gennaio 2027.",
    "riferimenti": [
     [
      "10",
@@ -8060,8 +8060,7 @@
      "breve": "Pronto",
      "desc": "al tempo, pulito, suono giusto e con brio: da suonare in pubblico",
      "valore": 10,
-     "da": 9.5,
-     "pausa": 21
+     "da": 9.5
     },
     {
      "id": "quasi",
@@ -8069,8 +8068,7 @@
      "breve": "Quasi",
      "desc": "da buono a molto buono: un piccolo difetto o manca un po' di brio",
      "valore": 8.5,
-     "da": 8,
-     "pausa": 14
+     "da": 8
     },
     {
      "id": "lento",
@@ -8078,8 +8076,7 @@
      "breve": "Lento",
      "desc": "pulito ma sotto tempo, o suono non ancora giusto",
      "valore": 7,
-     "da": 7,
-     "pausa": 6
+     "da": 7
     },
     {
      "id": "inciampa",
@@ -8087,8 +8084,7 @@
      "breve": "Sufficiente",
      "desc": "un errore o un'esitazione in un punto",
      "valore": 6,
-     "da": 4.5,
-     "pausa": 2
+     "da": 4.5
     },
     {
      "id": "non_regge",
@@ -8103,16 +8099,51 @@
    "rep3_reale_da": "lento",
    "verifica_sotto_stato": "quasi",
    "prova_sporco_stato": "inciampa",
-   "linea": {
+   "memoria": {
     "stato": "quasi",
-    "tiene": 0.12,
+    "curva": 0.5,
+    "stabilita": 14,
+    "voto": {
+     "pronto": -0.1,
+     "quasi": 0,
+     "lento": 0.15,
+     "inciampa": 0.35,
+     "non_regge": 0.5
+    },
     "cala": 0.7,
-    "fermo": 0.9,
-    "min": 0.35,
+    "tiene": 1,
+    "resta": 0.5,
+    "perdona": 0.3,
+    "pieno": 0.15,
+    "fermo": 5,
+    "mezza": 45,
+    "min": 0.3,
     "max": 2.5,
+    "pausa": {
+     "pronto": 1.5,
+     "quasi": 1,
+     "lento": 0.8,
+     "inciampa": 0.3
+    },
+    "minimo": {
+     "lento": 6
+    },
+    "tetto": {
+     "lento": 10,
+     "inciampa": 4
+    },
     "pausa_max": 30,
     "pausa_prima": 21,
-    "conferma": 7
+    "conferma": 7,
+    "taratura": {
+     "scala": 0.6,
+     "brano": 0.4,
+     "altri": 0.4,
+     "eta": 90,
+     "minimo": 20,
+     "ogni": 14,
+     "nuovi": 40
+    }
    }
   },
   "avvisi": {
@@ -8125,7 +8156,7 @@
    "metrica_suono": "Per questo brano la metrica è il suono: il tempo è facoltativo, il voto del test riguarda il suono.",
    "contesto": "Il frammento con 2 battute prima e 2 dopo, all'85-90%. Non è un test: nessun voto.",
    "due_settimane": "Da due settimane il voto del test a freddo non sale e resta sotto Quasi: torna a Rep 2-3 al 70-80% uniforme.",
-   "linea": "La prima pausa dipende solo dallo stato, poi segue questo passaggio. Se al ritest resta almeno Quasi si allunga, e di più quando è passato molto tempo. Se scende sotto Quasi si accorcia di circa un terzo. Se resta fermo sotto Quasi si accorcia poco.\nLe pause accanto ai voti passati sono ricalcolate con questa regola, non quelle di allora."
+   "memoria": "Come FSRS, l'algoritmo di Anki, l'app tiene tre numeri per ogni passaggio.\nStabilità: dopo quanti giorni la probabilità che sia ancora almeno Quasi scende al 90%. Sotto Quasi è quella da cui riparte.\nDifficoltà: da 1 a 10. Sale a ogni voto sotto Quasi, soprattutto se era Quasi, e si riassorbe quando tiene.\nTenuta: quella probabilità oggi.\nSe tiene, la stabilità cresce, e di più quando è passato molto tempo. Se cade, crolla e riparte da più in basso. Per questo Lento e poi Quasi torna prima di un Quasi al primo voto.\nLe pause accanto ai voti passati sono ricalcolate con questa regola, non quelle di allora."
   },
   "regole": [
    {
@@ -8134,7 +8165,7 @@
    },
    {
     "titolo": "La pausa di ogni passaggio",
-    "testo": "Dopo il voto parte una pausa, poi il passaggio torna in «Da ripassare». La prima volta conta solo lo stato; da lì ogni passaggio segue la sua linea, come una carta di Anki.\nResta almeno Quasi: la pausa si allunga, e di più se era passato molto tempo. Scende sotto Quasi: si accorcia. Resta fermo sotto Quasi: si accorcia poco. Sale: la pausa cresce già con lo stato. Due Quasi possono quindi tornare in giorni molto diversi.\nPause di partenza con retention al 90%: Pronto 21 giorni, Quasi 14, Pulito lento 6, Sufficiente 2, Non regge 1. Retention e pausa massima si cambiano in Analisi › Carico. Finché un passaggio non ha tenuto almeno una volta, la pausa non supera 21 giorni.\nNella pagina del passaggio vedi ogni voto con la pausa che ne è uscita."
+    "testo": "Dopo il voto parte una pausa, poi il passaggio torna in «Da ripassare». La pausa dipende da tutti i voti di quel passaggio, con un modello come FSRS (quello di Anki) ma più piccolo, tarato sui tuoi ritest.\nTiene chi era almeno Quasi e al ritest lo è ancora. Se tiene, la pausa si allunga, e di più se era passato molto tempo. Se cade, si accorcia di molto e poi si riprende un voto alla volta: Lento e poi Quasi torna prima di un Quasi al primo voto.\nConta anche il brano: dove i passaggi cadono più spesso le pause sono più corte.\nLimiti: Pulito lento torna dopo 6-10 giorni (tornarci prima non lo fa salire di più), Sufficiente entro 4, Non regge il giorno dopo. Finché un passaggio non ha tenuto almeno una volta non aspetta più di 21 giorni. Retention e pausa massima si cambiano in Analisi › Carico.\nLa taratura si rifà da sola ogni due settimane, se ci sono almeno 40 ritest nuovi. Nella pagina del passaggio vedi stabilità, difficoltà, tenuta e ogni voto con la pausa che ne è uscita."
    },
    {
     "titolo": "Da ripassare e carico",

@@ -503,7 +503,9 @@ Approvato da Alessandro il 22/12/2026 dopo la seconda analisi della 4.9.4 (dodic
 
 ### 25.1 Linea di ogni passaggio (sostituisce le pause uguali per stato dei § 17.1 e 23)
 
-Ogni passaggio matura e si dimentica a modo suo, quindi due Quasi possono tornare in giorni diversi. Codice in `src/js/46-linea.js`, parametri in `voto.linea` di `metodo_v3.json`.
+**Superato dal § 26 (5.1.0):** il passo F lascia il posto a una memoria per passaggio. Restano validi i punti su voti a memoria, pausa massima, pagina del passaggio e lezione pratica. Il codice della 5.0 era in `src/js/46-linea.js` (commit 9e1f40e), i parametri in `voto.linea`.
+
+Ogni passaggio matura e si dimentica a modo suo, quindi due Quasi possono tornare in giorni diversi.
 
 - **Pausa** = round(pausa dello stato × ρ × F). ρ = ln R / ln 0,90 viene dalla retention (§ 23). F è il passo del passaggio: parte da 1 e si ricalcola ogni volta da tutti i voti, uno per giorno, in ordine di data. Sotto Quasi F può solo accorciare; Non regge resta 1 giorno.
 - **Come cambia F** (g = giorni dal voto prima, P = pausa di partenza dello stato di prima, senza ρ):
@@ -567,3 +569,91 @@ Regole del metodo riscritte e accorciate; i testi del catalogo superati non si m
 ### 25.9 Deciso di no, o più avanti
 
 Consolidati mai votati nel piano: no. Voto precedente nascosto ovunque prima del test: no. Data del brano (concerto, esame) che accorcia le pause: più avanti.
+
+## 26. Memoria di ogni passaggio, come in FSRS (app 5.1.0)
+
+Chiesto da Alessandro il 22/12/2026: la pausa deve dipendere da tutto lo storico, «come fa per le carte Anki», con «un algoritmo tipo mini FSRS calibrato per quest'app e per il pianoforte». La 5.0 lo faceva solo in parte: un passaggio salito da Lento a Quasi aveva la stessa pausa di un Quasi mai sceso. Sostituisce la regola del § 25.1. Codice in `src/js/46-memoria.js`, parametri in `voto.memoria` di `metodo_v3.json`, test in `tests/v510.js` (con `tests/riferimento_memoria.py`, lo stesso modello riscritto a parte per il confronto).
+
+### 26.1 Il modello
+
+**Tiene** = era almeno Quasi e al ritest a freddo lo è ancora. È l'equivalente di «ricordata» in Anki. Ogni passaggio ha una memoria con due numeri, *a* (quanto è difficile da tenere) e *b* (il tempo che ha dimostrato di reggere):
+
+| Che cosa | Formula |
+|---|---|
+| Tenuta dopo t giorni | R = (1 + t/b)^(−a) |
+| Stabilità, i giorni dopo i quali R vale 90% | S = b · (0,9^(−1/a) − 1) |
+| Pausa, con retention r | k · b · (r^(−1/a) − 1), k secondo lo stato |
+
+È la curva di potenza di FSRS. Vista in altro modo: il rischio di caduta è diverso da passaggio a passaggio e i ritest lo correggono poco per volta, quindi pochi voti spostano poco.
+
+**Primo voto:** b = b₀, il valore che dà la stabilità di un primo Quasi per quel brano; a = 0,5 + peso dello stato (Pronto −0,1; Quasi 0; Lento 0,15; Sufficiente 0,35; Non regge 0,5).
+
+**A ogni ritest dopo t giorni** quello che si sapeva (a − 0,5 e b − b₀) pesa la metà ogni 45 giorni, poi:
+
+| Esito | Che cosa cambia |
+|---|---|
+| tiene | b cresce di t × «tiene» (1 di partenza, poi tarato): poco dopo tre giorni, molto dopo tre settimane |
+| cala sotto Quasi | a sale di «cala» (0,7 di partenza, poi tarato), di più se scende oltre Lento; del b guadagnato resta metà |
+| resta sotto Quasi | a sale del peso dello stato, in proporzione ai giorni se sono meno di 5 |
+| è almeno Quasi (tiene o risale) | si perdona fino al 30% della difficoltà in più, tutto se la tenuta prevista era già scesa sotto l'85% |
+
+Un Pronto scende a Quasi e poi sotto: per lui il tempo vale 1/1,5. *a* resta tra 0,3 e 2,5. Voti a memoria, voti dati da uniti e mezzi punti tra due voti in decimi non muovono la memoria. Niente si salva per passaggio: tutto si ricalcola dai voti.
+
+**Dalla memoria alla pausa:** k = 1,5 per Pronto, 1 per Quasi, 0,8 per Lento, 0,3 per Sufficiente. Lento sta tra 6 e 10 giorni, Sufficiente non supera 4, Non regge torna il giorno dopo. Massimo 30 giorni (si cambia), 21 finché il passaggio non ha tenuto una volta dopo almeno 7 giorni. Con una retention oltre il 90% il minimo di Lento si accorcia in proporzione.
+
+Esempi con stabilità di partenza 9 giorni e retention 85% (tra parentesi la 5.0, con i suoi parametri):
+
+| Storia, ritestando quando tocca | Pausa dopo l'ultimo voto |
+|---|---|
+| Quasi | 15 (21) |
+| Lento, Quasi | 12 (21) |
+| Non regge, Quasi | 7 (21) |
+| Quasi, Quasi | 20 (25) |
+| Quasi, Lento, Quasi | 7 (15) |
+| Quasi, Lento, Quasi, Quasi | 10 (18) |
+
+### 26.2 Taratura
+
+`taraMemoria()` cerca i parametri che rendono più probabili i ritest dell'utente, tenuti vicino ai valori di partenza (massimo a posteriori, come l'ottimizzatore di FSRS): stabilità di un primo Quasi (σ 0,6 in logaritmo), peso di una caduta, di una conferma e di Pronto (σ 0,4), un fattore per brano (σ 0,4). I ritest pesano la metà ogni 90 giorni. Discesa per coordinate con sezione aurea: pochi centesimi di secondo.
+
+Parte con 20 ritest da Quasi in su, si rifà da sola dopo 14 giorni e almeno 40 ritest nuovi, oppure con «Ricalibra» in Analisi › Carico. Quando cambia da sola lo dice, e le date spostate si ricalcolano. Si salva solo il risultato: `D.memoria = { v, d, n, s, cala, tiene, pronto, brani, prima }` (`prima` = tarature precedenti).
+
+### 26.3 Da dove viene ogni parte
+
+- **Da FSRS** ([algoritmo](https://expertium.github.io/Algorithm.html), [codice](https://github.com/open-spaced-repetition/fsrs-rs)): stabilità, difficoltà e tenuta; la curva di potenza; la stabilità che cresce di più quando la tenuta era già calata; il crollo dopo una caduta; la taratura con valori di partenza; la previsione del carico per simulazione. Non si usa FSRS-6 com'è: ha 21 parametri imparati da ripassi di flashcard, con poche decine di ripassi il suo ottimizzatore cambia al massimo le stabilità iniziali, e con i valori standard prevede peggio questi ritest (§ 26.4).
+- **Dalla forma ridotta** proposta in [arXiv 2610.10548](https://arxiv.org/pdf/2610.10548): poche variabili, difficoltà nell'esponente della curva.
+- **Dagli studi:** il ripasso adattato alla persona batte un intervallo uguale per tutti ([Lindsey 2014](https://home.cs.colorado.edu/~mozer/Research/Selected%20Publications/reprints/LindseyShroyerPashlerMozer2014Published.pdf), vocaboli). Le abilità motorie calano lentamente ([meta-analisi 2025](https://pubmed.ncbi.nlm.nih.gov/40455501/)), e nei pianisti la precisione tra una sessione e l'altra migliorava soprattutto dopo almeno una notte ([Simmons](https://core.ac.uk/download/5181004.pdf)). Non ho trovato studi che misurino quanto tiene un passaggio al pianoforte dopo giorni o settimane: la scala dei tempi viene quindi dai voti.
+- **Dai voti:** la stabilità di partenza, il fattore del brano, l'esponente 0,5 (i passaggi sono molto diversi tra loro), il minimo di 6 giorni per Lento. Ritestato dopo almeno 6 giorni, un Lento saliva a Quasi più spesso che prima di 6 (log-odds +0,9 ± 0,45, a parità di primo voto, brano e tipo di voto). È un'osservazione, non un esperimento: chi andava peggio può essere stato ripreso prima.
+- **Scelte di lavoro:** k, tetti, pesi degli stati, metà vita di 45 giorni, σ della taratura.
+- **Provato e lasciato fuori:** quanto si studia dopo il voto (andate, Rep, minuti) e la lunghezza del passaggio non prevedono la tenuta oltre quello che dice già il modello.
+
+### 26.4 Quanto è provato
+
+Sorpresa per i ritest non usati nella taratura (−log verosimiglianza: più bassa è meglio). «A caso»: 152 ritest, con i passaggi divisi a caso in sei gruppi, tre volte. «Nel tempo»: si tara sui voti fino al 14 dicembre e si prevedono i 53 ritest dal 16 in poi.
+
+| Regola | A caso | Nel tempo |
+|---|---|---|
+| FSRS-6, parametri standard | 70,5 | 31,3 |
+| 5.0 | 67,1 | 32,0 |
+| 4.9, pause fisse per stato | 66,9 | 32,0 |
+| 4.9, con la scala tarata | 65,0 | 29,9 |
+| 5.0, con la scala tarata | 65,0 | 29,8 |
+| **5.1** | **64,9** | **29,5** |
+
+- **Il guadagno sulla 5.0 viene quasi tutto dalla scala**, cioè da pause più corte. Le tre regole con la scala tarata prevedono quasi allo stesso modo.
+- **Che la storia del singolo passaggio aiuti a prevedere non è ancora dimostrato.** Stimato direttamente dai voti: un voto sotto Quasi in passato accorcia la stabilità di circa un quarto (logaritmo −0,3 ± 0,45), una conferma dopo almeno 10 giorni la allunga di circa un terzo (+0,3 ± 0,6), una dopo pochi giorni no (−0,2 ± 0,4). È la direzione del modello, ma nessuna di queste stime si distingue da zero: c'è circa un ritest utile per passaggio. La storia conta perché lo ha chiesto Alessandro, perché è ciò che FSRS trova su molti più dati, e perché non peggiora la previsione.
+
+Da riguardare a metà gennaio 2027: nel backup `esportato.memoria` porta parametri, taratura e i numeri di ogni passaggio.
+
+### 26.5 Carico
+
+- **Previsione** (30 e 60 giorni, passaggi che servono, foglio della retention): per ogni passaggio sei storie possibili, sempre le stesse a ogni apertura. A ogni ritest tiene con la probabilità R, sotto Quasi sale con la frequenza vista finora, e la pausa cambia di conseguenza. Un passaggio scaduto aspetta il primo giorno in cui di solito si fanno circuiti.
+- **Massimo automatico:** un quarto sopra i passaggi previsti per giorno di circuiti (§ 25.2), ma non più di un quarto sopra quelli votati di solito. Così, se le pause si accorciano, gli arretrati si smaltiscono un po' al giorno.
+- **Arretrati:** chi è indietro di due settimane si rimanda ancora solo se non c'è nessun altro da rimandare.
+- Prova con il codice dell'app, tre mesi simulati (gli esiti seguono il modello, quindi vale solo se il modello è giusto): con retention 80% invece di 85% servono circa un quinto di voti in meno, e la quota di passaggi che in un giorno qualsiasi reggerebbero a freddo è quasi uguale (due punti in meno il primo mese, uguale dopo tre).
+
+### 26.6 Interfaccia e dati
+
+- **Pagina del passaggio:** stabilità, difficoltà (da 1 a 10: 4 · (a/0,5)^0,75, diviso la radice del fattore del brano) e tenuta di oggi; la pausa con il motivo; la pausa che darebbe ogni stato al prossimo test; ogni voto con la pausa che ne è uscita.
+- **Analisi › Carico:** quanti passaggi servono e quanti se ne votano, «Taratura sui tuoi ritest», retention misurata con gli attesi del modello e brano per brano.
+- La pausa di partenza degli stati non è più un dato di `voto.stati` (resta solo quella di Non regge).

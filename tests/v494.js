@@ -75,7 +75,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
     setCiclo(id, 3, 5); D.cicli[id].dal = dayAdd(t, -8); const z = statoCiclo(id).rit; setCiclo(id, null);
     return { a, b, c, d, z };
   });
-  ok(x.a === -9 && x.b === -4 && x.c === -9 && x.d === 6, 'rinvio: chiuso dal voto, riattivato se togli il voto, toglibile a mano ' + JSON.stringify(x));
+  ok(x.a === -9 && x.b === -6 && x.c === -9 && x.d === 6, 'rinvio: chiuso dal voto, riattivato se togli il voto, toglibile a mano ' + JSON.stringify(x));
   ok(x.z === 8, 'ciclo intensivo mai iniziato: 8 giorni di ritardo');
 
   /* 4. slot saltato e stato dato dopo */
