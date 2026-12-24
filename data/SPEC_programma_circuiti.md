@@ -657,3 +657,44 @@ Da riguardare a metà gennaio 2027: nel backup `esportato.memoria` porta paramet
 - **Pagina del passaggio:** stabilità, difficoltà (da 1 a 10: 4 · (a/0,5)^0,75, diviso la radice del fattore del brano) e tenuta di oggi; la pausa con il motivo; la pausa che darebbe ogni stato al prossimo test; ogni voto con la pausa che ne è uscita.
 - **Analisi › Carico:** quanti passaggi servono e quanti se ne votano, «Taratura sui tuoi ritest», retention misurata con gli attesi del modello e brano per brano.
 - La pausa di partenza degli stati non è più un dato di `voto.stati` (resta solo quella di Non regge).
+
+## 28. Gira pagine automatico (app 5.2.0)
+
+(Il § 27 è la sincronizzazione tra telefono e tablet, fatta a parte.)
+
+Nuova scheda in basso, **Gira pagine**, tra Storico e Analisi. Una sola schermata: si carica uno spartito (PDF o foto) oppure si sceglie un brano che si sta studiando, e il leggio gira le pagine ascoltando dal microfono. Tutto avviene nel telefono, anche senza rete. Codice: `src/js/62-girapagine-motore.js` (ascolto e inseguimento), `src/js/63-omr.js` (lettura delle note), `src/js/64-girapagine.js` (schermate e archivio).
+
+### 28.1 Da dove vengono le pagine
+
+- **Brani che stai studiando:** quelli del catalogo con le pagine preparate (`leggio/<brano>/pNNN.webp` e `leggio.json`, fuori dal repository come le partiture: `build.py` quarto argomento). Non si ricarica niente.
+- **Caricati da te:** PDF (pdf.js, ogni pagina a 1600 px in JPEG) o foto, salvati in IndexedDB `summum_leggio` (spartiti, pagine, note). Non entrano nel backup JSON: sono pesanti e si ricaricano dal file.
+
+### 28.2 Come segue
+
+- **Ascolto:** chroma e attacchi (differenza positiva) da una FFT di 4096 campioni, sottratto il rumore di fondo per frequenza; i silenzi non muovono la posizione.
+- **Riferimento:** si costruisce dalle note (chroma sintetica con armonici e smorzamento, al tempo della partitura o a quello stimato l'ultima volta). Se le note non ci sono, si usa una **prova**: suoni una volta girando tu, e quella registrazione diventa il riferimento.
+- **Inseguimento:** DTW in linea con oblio (λ 0,97) su tutto il brano, passi da metà velocità a tre volte, finestra da −1,5 s a +6 s con un richiamo al tempo degli ultimi 4 s. Se un punto lontano combacia molto meglio per 1,5 s, salta lì (ripresa da un altro punto, salto di una ripetizione).
+- **Giro:** con «Mezza pagina», passata metà della pagina la metà alta mostra già la pagina dopo; il giro completo avviene all'inizio della nuova. In orizzontale due pagine affiancate. Anticipo regolabile (0-3 s).
+- **A mano, sempre:** tocco a sinistra o a destra, frecce, pedale Bluetooth, tasti del volume (nell'APK). Un giro a mano durante l'ascolto riallinea l'inseguimento.
+
+### 28.3 Involucro Android
+
+Prima l'APK usava il `classes.dex` della 1.0 senza sorgenti; ora il sorgente è in `android/src` (`android/compila_involucro.sh`). Stessi package, firma, chiave dati e origine `file://`. Aggiunti: permessi microfono (`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `android/aggiungi_permessi.py`), richiesta del permesso dalla WebView, scelta di PDF e foto multiple, tasti del volume e multimediali a `window.onAndroidKey`, schermo intero, e gli asset dell'APK serviti da `https://appassets.androidplatform.net/assets/` (servono a onnxruntime, che non legge `file://`).
+
+### 28.4 Lettura delle note dentro l'app
+
+Appena carichi uno spartito, l'app ne legge le note in sottofondo, pagina per pagina, e quando ha finito il leggio gira da solo senza prova. Mentre legge puoi già girare a mano.
+
+- **Modello:** homr 1.0 (TrOMR, licenza AGPL-3.0), encoder quantizzato int8 e decoder, con onnxruntime-web (WASM, un thread). Circa 62 MB di modelli più 9 MB di runtime, nell'APK, non nel repository (`tools/girapagine/prepara_omr.py`).
+- **Passi:** riconoscimento dei sistemi (come `tools/partiture/detect.py`), per ogni sistema gli ultimi due pentagrammi, decodifica dei simboli, note con altezza e durata, una pagina dopo l'altra.
+- **Tempi misurati su server, non su telefono:** una pagina di Chopin op. 25 n. 7 in circa 60 s con un thread. Su un telefono può essere da due a cinque volte più lento (stima).
+- **Errori:** il modello sbaglia una parte delle note. L'inseguimento lo tollera (§ 28.6). Se la lettura fallisce resta la prova.
+- **Brani del catalogo:** le note sono già lette prima, con homr completo, e arrivano con le pagine (`leggio/<brano>/note.js`).
+
+### 28.5 Dati
+
+`D.leggio = { tempi: { <id>: semiminime al minuto stimate l'ultima volta }, pref: { meta, inverti, anticipo } }`; i tempi valgono per i brani del catalogo, per i tuoi il tempo sta nelle note in IndexedDB. In IndexedDB `note` = `{ tipo: 'note' | 'prova', … }`; una prova fatta da te non viene sostituita dalla lettura automatica.
+
+### 28.6 Quanto è provato
+
+Solo su audio sintetico (pianoforte di fluidsynth, brano di 60 battute e 7 pagine con ripresa; versioni a tempo, rubato, lento, veloce, da metà, con salto, con rumore). Giri entro −4/+1,5 s su 35: riferimento dalle note esatte 33, dalle note con il 12% di errori 34, dalla prova 29. Nessuna prova su un pianoforte vero né su un telefono reale.

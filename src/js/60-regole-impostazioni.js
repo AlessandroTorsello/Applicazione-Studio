@@ -223,6 +223,7 @@ function resetSheet() {
 function newsSheet() {
   openSheet(`<h2>Novità della versione 5</h2>
     <ul class="news">
+      <li><b>Gira pagine (5.2),</b> nella barra in basso. Scegli un brano che stai studiando o carica un PDF o delle foto: l'app ne legge le note e, mentre suoni, gira da sola ascoltando dal microfono. Puoi sempre girare a mano, anche con i tasti del volume o un pedale.</li>
       <li><b>Pause come in Anki (5.1).</b> Contano tutti i voti del passaggio: Lento e poi Quasi torna prima di un Quasi al primo voto. Stabilità, difficoltà e tenuta sono nella sua pagina.</li>
       <li><b>Tarate sui tuoi ritest (5.1),</b> brano per brano. Molte si accorciano: all'inizio trovi più passaggi da ripassare. Se sono troppi, abbassa la retention in Analisi › Carico.</li>
       <li><b>Analisi</b>, nella barra in basso: Carico, Brani (la mappa, con le zone ferme) e Passaggi (chi è fermo, che cosa unire). Sigle e regole sono in Impostazioni.</li>

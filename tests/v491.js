@@ -9,7 +9,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const p = await (await b.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true })).newPage();
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => { errs.push('dialog ' + d.message()); d.dismiss(); });
   await p.goto(U); await p.waitForTimeout(450);
-  ok(await p.evaluate(() => APP_VERSION) === '5.1.0', 'versione 5.1.0');
+  ok(await p.evaluate(() => APP_VERSION) === '5.2.0', 'versione 5.2.0');
   const ids = await p.evaluate(() => {
     D.impostazioni.visto_versione = APP_VERSION;
     const l = C.frammenti.filter(f => !C.hidden.has(f.brano)).slice(0, 20).map(f => f.id), t = todayStr();

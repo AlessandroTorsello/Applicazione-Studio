@@ -4,9 +4,9 @@
 
 App per guidare e registrare lo studio al pianoforte a micro-circuiti (in catalogo: Beethoven op. 111 I e II movimento, Liszt Mephisto Valzer n. 1, Scriabin Fantasia op. 28, Verdi Nabucco, Sinfonia e concertato). È una web app in un solo file, installabile come PWA e distribuita anche come APK Android.
 
-Versione attuale: **5.1.0** (pause calcolate da tutto lo storico di ogni passaggio, come in FSRS, e tarate sui ritest, § 26).
+Versione attuale: **5.2.0** (gira pagine automatico: ascolta dal microfono e gira le pagine dei brani che stai studiando o di un PDF caricato, leggendone le note dentro l'app, § 28).
 
-Le versioni prima, dalla più recente, con la sezione della specifica: una pausa per ogni passaggio, sezione Analisi, un tocco per slot, circuiti rimasti, cestino, mappa dei brani, unioni suggerite, § 25; spostamenti che durano nei giorni, arretrati distribuiti, dati protetti se il salvataggio non si legge, § 24; carico del giorno ridimensionabile in Carico, § 23.2; retention anche per brano, § 23.1; scheda Carico in Storico: previsione dei passaggi in scadenza, bilanciamento del carico tra i giorni, retention desiderata, § 23; tasto «+ Un passaggio senza voto, a caso» per ogni brano nella scelta dei passaggi, § 22; brani suonati a lezione che spostano i loro passaggi, § 21; tasto «Mescola» nella composizione dei circuiti, § 20; Intensivo nel circuito e in Storico › Brani, «Per scadenza» con i giorni, niente famiglie né trillo 3-5, § 19; «Per scadenza» al posto di «Per voto» e ciclo intensivo per frammento, § 18; cinque stati con pause in giorni al posto del voto in decimi e del calo, voto alla cieca, backup con la divisione dei frammenti, § 17; Sufficiente al posto di Inciampa, rinvio dei passaggi, freccetta della partitura corretta, § 17.5; nuovo design Quadrante e battute in partitura, vedi sotto; voto in decimi al posto dei livelli, § 11, superato dal § 17; niente riascolto settimanale, § 12; Rep 2-3 libere o con una tecnica scritta a mano, § 13; varianti scelte da te, Rep di contesto, sigla MET, drop-out immediato e circuito modificabile, § 14; slot e andate a scelta, ripasso sotto 6, lezione pratica, istruzioni chiuse, § 15; frammenti nuovi e consolidati, nuovi da testare, § 16.
+Le versioni prima, dalla più recente, con la sezione della specifica: pause calcolate da tutto lo storico di ogni passaggio, come in FSRS, e tarate sui ritest, § 26; una pausa per ogni passaggio, sezione Analisi, un tocco per slot, circuiti rimasti, cestino, mappa dei brani, unioni suggerite, § 25; spostamenti che durano nei giorni, arretrati distribuiti, dati protetti se il salvataggio non si legge, § 24; carico del giorno ridimensionabile in Carico, § 23.2; retention anche per brano, § 23.1; scheda Carico in Storico: previsione dei passaggi in scadenza, bilanciamento del carico tra i giorni, retention desiderata, § 23; tasto «+ Un passaggio senza voto, a caso» per ogni brano nella scelta dei passaggi, § 22; brani suonati a lezione che spostano i loro passaggi, § 21; tasto «Mescola» nella composizione dei circuiti, § 20; Intensivo nel circuito e in Storico › Brani, «Per scadenza» con i giorni, niente famiglie né trillo 3-5, § 19; «Per scadenza» al posto di «Per voto» e ciclo intensivo per frammento, § 18; cinque stati con pause in giorni al posto del voto in decimi e del calo, voto alla cieca, backup con la divisione dei frammenti, § 17; Sufficiente al posto di Inciampa, rinvio dei passaggi, freccetta della partitura corretta, § 17.5; nuovo design Quadrante e battute in partitura, vedi sotto; voto in decimi al posto dei livelli, § 11, superato dal § 17; niente riascolto settimanale, § 12; Rep 2-3 libere o con una tecnica scritta a mano, § 13; varianti scelte da te, Rep di contesto, sigla MET, drop-out immediato e circuito modificabile, § 14; slot e andate a scelta, ripasso sotto 6, lezione pratica, istruzioni chiuse, § 15; frammenti nuovi e consolidati, nuovi da testare, § 16.
 
 Metodo versione 3: regole in `data/metodo_v3.json`, codice in `src/js/45-metodo.js`, specifica al § 9 di `data/SPEC_programma_circuiti.md`. Memoria e pausa di ogni passaggio: `src/js/46-memoria.js` (§ 26), con i parametri in `voto.memoria`. Carico: `src/js/48-carico.js`. Analisi: `src/js/52-analisi.js`. Cestino: `src/js/55-cestino.js`. Brani nuovi e consolidati, editor di brani e frammenti: `src/js/47-editor.js`, specifica al § 10.
 
@@ -26,7 +26,7 @@ Metodo versione 3: regole in `data/metodo_v3.json`, codice in `src/js/45-metodo.
 
 ```
 python3 src/unisci_catalogo.py
-python3 src/build.py data/catalogo.json docs [cartella dei ritagli]
+python3 src/build.py data/catalogo.json docs [ritagli] [leggio] [omr]
 node tests/e2e.js            # prova automatica; con una cartella come argomento salva gli screenshot
 node tests/catalogo.js       # controlli sul catalogo a più brani
 node tests/metodo.js         # controlli sul metodo versione 3 (varianti, stati, da ripassare, prova, niente riascolto)
@@ -46,6 +46,10 @@ node tests/v491.js          # 4.9.1: giorni ridotti
 node tests/v494.js          # 4.9.4: date promesse, arretrati, salvataggio illeggibile, stato dato dopo
 node tests/v500.js          # 5.0: «Regge», massimo e arretrati, un tocco per slot, drop-out, rimasti, cestino, mappa, unioni, voti a memoria, disposizione
 node tests/v510.js          # 5.1: memoria di ogni passaggio (confronto con tests/riferimento_memoria.py), taratura, carico previsto, backup
+python3 tests/girapagine/genera_audio.py /tmp/gp_audio   # audio sintetico per il gira pagine (fluidsynth e un soundfont)
+node tests/girapagine_motore.js /tmp/gp_audio            # 5.2: inseguimento e giri su audio sintetico, dalle note e dalla prova
+node tests/v520.js /tmp/gp_audio                         # 5.2: gira pagine nell'app con un microfono finto, PDF caricato, prova
+node tests/v520omr.js <cartella modelli omr>             # 5.2: lettura delle note dentro l'app da una pagina vera (si salta senza modelli)
 ```
 
 `v42`, `v421`, `v43` e altri provano anche la freccetta della partitura: vanno lanciati su una compilazione con i ritagli (terzo argomento di `build.py`), altrimenti `v421` e `v43` falliscono.
@@ -61,7 +65,7 @@ Servono `zipalign` e `apksigner`. A ogni rilascio `--version-code` deve aumentar
 
 **La chiave di firma non sta in questo repository** (è pubblico). Ogni aggiornamento va firmato con la stessa chiave della versione installata: con una chiave diversa Android rifiuta l'aggiornamento e bisogna disinstallare l'app, perdendo i dati.
 
-L'involucro in `android/base` è quello compilato per la 1.0 e non è cambiato: una WebView che apre `assets/index.html` e offre a JavaScript il ponte `AndroidApp` (`keepScreenOn`, `saveFile`, `copy`).
+Dalla 5.2 l'involucro ha un sorgente, `android/src` (prima era il `classes.dex` della 1.0): una WebView che apre `assets/index.html` e offre a JavaScript il ponte `AndroidApp` (`keepScreenOn`, `saveFile`, `copy`, `version`, `hasMic`, `captureKeys`, `fullscreen`). Si compila con `android/compila_involucro.sh` (javac e dx, da apt: `android-sdk-platform-23`, `dalvik-exchange`) in `android/base/classes.dex`; i permessi del microfono sono nel manifest binario (`android/aggiungi_permessi.py`). Gli asset dell'APK sono serviti anche da `https://appassets.androidplatform.net/assets/`, perché onnxruntime non legge `file://`. L'origine della pagina resta `file://`: cambiarla farebbe perdere i dati in `localStorage`.
 
 ## Dati dell'utente
 
@@ -85,3 +89,9 @@ progetto, `circuiti/partiture-ritagli/`: `partiture.json` (per ogni brano, un el
 dimensioni, x delle stanghette) e una cartella di immagini WebP per brano. Si passano a `build.py` come terzo argomento (o con la
 variabile `PARTITURE`); `build_apk.py` mette in `assets/partiture/` quello che trova in `docs/partiture/`. Codice: `src/js/15-partiture.js`.
 Se le stanghette di un sistema non sono state riconosciute con certezza si mostra il sistema intero.
+
+## 5.2: gira pagine
+
+Pagine e note dei brani del catalogo e modelli della lettura delle note **non stanno nel repository** (scansioni protette, file pesanti). Sono nei file del progetto, `circuiti/girapagine/`: `leggio/` (per brano `pNNN.webp` e `note.js`, più `leggio.json`) e `omr/` (modelli homr in ONNX e onnxruntime-web). Si passano a `build.py` come quarto e quinto argomento (o con `LEGGIO` e `OMR`); `build_apk.py` mette nell'APK `docs/leggio` e `docs/omr`.
+
+Strumenti in `tools/girapagine`: `omr_catalogo.py` (pagine e MusicXML dei brani con homr), `unisci_note.js` (dai MusicXML a `note.js` e `leggio.json`), `prepara_omr.py` (modelli per l'app). homr è AGPL-3.0. Specifica al § 28.

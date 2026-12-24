@@ -21,7 +21,9 @@ BRANI = {
     'op111': [('Beethoven op. 111 I.pdf', 1, 8)],
     'op111-2': [('Beethoven op. 111 II.pdf', 1, 14)],
     'nabucco': [('Verdi Nabucco - Sinfonia (pp. 7-14).pdf', 1, 8), ('Verdi Nabucco - concertato (pp. 146-157).pdf', 1, 12)],
-    'scriabin28': [('Scriabin Fantasia op. 28.pdf', 1, 13)],
+    # la foto della pagina mancante comincia dalla battuta 131: va tra la pagina che comincia da 121 e quella da 150
+    'scriabin28': [('Scriabin Fantasia op. 28.pdf', 1, 10), ('Scriabin Fantasia op. 28 - pagina mancante.jpg', None, None),
+                   ('Scriabin Fantasia op. 28.pdf', 11, 13)],
     'mephisto': [('Liszt Mephisto Valzer n. 1 (Henle).pdf', 17, 60)],
 }
 out, lavoro = sys.argv[1], sys.argv[2]
@@ -30,12 +32,15 @@ for b in scelti:
     os.makedirs(f'{out}/{b}', exist_ok=True); os.makedirs(f'{lavoro}/{b}', exist_ok=True)
     n = 0
     for f, a, z in BRANI[b]:
-        d = pdfium.PdfDocument(P + f)
-        for i in range(a - 1, z):
+        if a is None:
+            pagine = [lambda f=f: ImageOps.exif_transpose(Image.open(P + f)).convert('L')]
+        else:
+            d = pdfium.PdfDocument(P + f)
+            pagine = [lambda i=i, d=d: d[i].render(scale=2480 / d[i].get_width()).to_pil().convert('L') for i in range(a - 1, z)]   # circa 300 dpi su A4
+        for pagina in pagine:
             n += 1
             png = f'{lavoro}/{b}/p{n:03d}.png'
-            pg = d[i]; w = pg.get_width()
-            im = pg.render(scale=2480 / w).to_pil().convert('L')     # circa 300 dpi su A4
+            im = pagina()
             im.save(png)
             v = im.resize((1600, round(im.height * 1600 / im.width)), Image.LANCZOS)
             v.save(f'{out}/{b}/p{n:03d}.webp', 'WEBP', quality=55, method=6)
