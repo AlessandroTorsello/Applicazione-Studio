@@ -57,12 +57,11 @@ async function lgNote(sp) {
   if (sp.catalogo) {
     if (!LG_NOTE[sp.brano] && LEGGIO[sp.brano] && LEGGIO[sp.brano].note) await lgCaricaScript(`leggio/${sp.brano}/note.js`);
     const P = LG_NOTE[sp.brano]; if (!P) return null;
-    const t = (D.leggio && D.leggio.tempi && D.leggio.tempi[sp.id]) || null;
-    return { tipo: 'note', P: lgEspandi(P), tempo: t };
+    return { tipo: 'note', P: GPM.risana(lgEspandi(P)) };
   }
   const x = await lgGet('note', sp.id); if (!x) return null;
-  if (x.tipo === 'note') return { tipo: 'note', P: lgEspandi(x.P), tempo: x.tempo || null };
-  return x;   // { tipo: 'prova', dati: Uint8Array, giri, fps }
+  if (x.tipo === 'note') return { tipo: 'note', P: GPM.risana(lgEspandi(x.P)) };
+  return x.v === 2 ? x : null;   // { tipo: 'prova', v: 2, dati: Uint8Array, giri, fps }; quelle prima della 5.3 hanno un altro formato: si rifanno
 }
 /* note.js e IndexedDB tengono le note in un solo vettore piatto [inizio, durata, midi, ...] */
 function lgEspandi(P) {
@@ -282,7 +281,7 @@ function lgRett(q, y0, y1) {
 }
 function lgCursore() {
   const c = $('#lg-cur'); if (!c || !LG) return;
-  const A = LG.A, pr = lgPref(), stile = pr.cursore, d = LG.ascolto && stile !== 'no' && A && A.ins && A.ins.fiducia > 0.2 && !A.muto ? lgDove(A) : null;
+  const A = LG.A, pr = lgPref(), stile = pr.cursore, d = LG.ascolto && stile !== 'no' && A && A.ins && A.ins.fiducia > 0.4 && !A.muto ? lgDove(A) : null;
   const R = d && d.g ? lgRett(d.g[0], d.g[1], d.g[2]) : null;
   if (!R) { c.hidden = true; return; }
   const [q, y0, y1, xa, xb] = d.g, { X, Y, ox, oy, cw, ch } = R;
@@ -322,9 +321,14 @@ function lgGiraMano(d) {
   const n = LG.sp.n;
   if (d > 0 && LG.sopra) { LG.sopra = false; LG.taglio = null; LG.p = Math.min(n - 1, LG.p + 1); lgMostra(); }
   else lgVai(LG.p + d, false);
-  LG.ultimoGiro = performance.now();
-  if (LG.A && LG.A.prova) LG.A.prova.gira(LG.p);
-  else if (LG.A && LG.A.ins) LG.A.ins.riparti(lgInizio(LG.p));
+  LG.mano = performance.now(); LG.qDa = null;
+  const A = LG.A;
+  if (A && A.prova) A.prova.gira(LG.p);
+  else if (A && A.ins) {
+    // girato un po' in anticipo mentre l'app ti sta seguendo: non perde il filo. Altrimenti riparte dalla pagina che hai aperto
+    const ins = A.ins, ini = lgInizio(LG.p);
+    if (!(d > 0 && ins.fiducia > 0.5 && ins.pos < ini && ini - ins.pos < 15 * A.E.fps * Math.max(0.3, ins.tempo))) ins.riparti(ini);
+  }
 }
 function lgInizio(p) {
   const A = LG.A; if (!A || !A.giri) return 0;
@@ -340,7 +344,7 @@ function lgStato(t) {
   if (!A || !A.ins) return;
   const f = A.ins.fiducia, b = A.battuta ? A.battuta(A.ins.pos) : null;
   el.className = 'lgstato grow ' + (A.muto ? 'pausa' : f > 0.5 ? 'ok' : 'incerto');
-  el.textContent = A.muto ? 'In ascolto' : (b ? 'Segue · b. ' + b : f > 0.5 ? 'Segue' : 'Cerco dove sei…');
+  el.textContent = A.muto ? 'In ascolto' : f > 0.5 ? (b ? 'Segue · b. ' + b : 'Segue') : 'Cerco dove sei…';
 }
 
 /* ---------- ascolto ---------- */
@@ -358,13 +362,12 @@ async function lgStart() {
   catch (e) { toast('Senza il permesso del microfono giri solo a mano.', 4000); return; }
   if (!LG) { stream.getTracks().forEach(t => t.stop()); return; }
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(2048, 1, 1), zero = ctx.createGain(); zero.gain.value = 0;
+  const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), zero = ctx.createGain(); zero.gain.value = 0;
   const E = GPM.estrattore(ctx.sampleRate), A = { ctx, stream, src, proc, zero, E, muti: 0 };
   const R = LG.rif;
   if (R && R.tipo === 'note') {
-    const tempo = R.tempo || R.P.tempo;
-    const X = GPM.rifDaNote(R.P, E.fps, { tempo });
-    A.frames = X.frames; A.giri = X.giri; A.nRif = X.frames.length; A.P = R.P; A.qpm = tempo;
+    const X = GPM.rifDaNote(R.P, E.fps, {});
+    A.frames = X.frames; A.giri = X.giri; A.nRif = X.frames.length; A.P = R.P;
     const mf = R.P.misure.map(q => X.fDi(q));
     A.mf = mf; A.geo = R.P.geo && R.P.geo.length === mf.length ? R.P.geo : null;
     A.battuta = R.P.numeri ? k => { let i = 0; while (i + 1 < mf.length && mf[i + 1] <= k) i++; return R.P.numeri[i]; } : null;
@@ -390,24 +393,29 @@ async function lgStart() {
   $('#lg-ascolta').textContent = 'Ferma'; $('#lg-ascolta').classList.add('on');
   lgStato(); lgBarra(true);
 }
-/* Giro automatico: dalla posizione stimata alla pagina. A metà pagina (opzione): la metà alta della seguente compare a metà
-   della pagina, il giro intero quando la seguente comincia. Senza «a metà»: un poco prima, secondo l'anticipo. */
+/* Giro automatico (5.3): la pagina segue la posizione, in avanti e all'indietro, ma solo quando l'app è sicura di dove sei
+   (fiducia = probabilità del punto mostrato). La pagina seguente arriva subito; per tornare indietro o andare lontano il punto
+   deve restare lì 0,6 s, così un dubbio di un attimo non muove niente. */
 function lgAuto(A) {
-  const ins = A.ins, n = LG.sp.n, pos = ins.pos, pr = lgPref(), ora = performance.now();
-  if (A.ins.saltato) { const q = GPM.paginaDi(A.giri, pos, n, A.nRif, 0); if (q !== LG.p) lgVai(q, false); return; }
-  if (LG.ultimoGiro && ora - LG.ultimoGiro < 2500) return;   // appena girato (a mano o da solo)
-  const p = LG.p; if (p >= n - 1) return;
-  const ini = lgInizio(p), next = lgInizio(p + 1), ant = Math.round(pr.anticipo * A.E.fps);
-  if (lgDue()) { if (pos >= next + Math.round(1.5 * A.E.fps) && ins.fiducia > 0.3) { lgVai(p + 1, false); LG.ultimoGiro = ora; } return; }
+  const ins = A.ins, n = LG.sp.n, pos = ins.pos, pr = lgPref(), ora = performance.now(), p = LG.p, fps = A.E.fps, vel = Math.max(0.3, ins.tempo);
+  const sicuro = ins.fiducia > 0.5, due = lgDue(), ini = lgInizio(p), next = p < n - 1 ? lgInizio(p + 1) : Infinity;
+  // «Pagina che scorre» gira quando la seguente comincia; se no con l'anticipo scelto. Con due pagine affiancate, 1,5 s dopo
+  const soglia = next + (due ? 1.5 : pr.meta ? 0 : -pr.anticipo) * fps * vel;
+  const q = pos >= soglia ? Math.max(p + 1, GPM.paginaDi(A.giri, pos, n, A.nRif, 0)) : pos < ini - 0.5 * fps * vel ? GPM.paginaDi(A.giri, pos, n, A.nRif, 0) : p;
+  if (q !== LG.q || LG.qDa == null) { LG.q = q; LG.qDa = ora; }
+  if (q !== p) {
+    if (!sicuro || (LG.mano && ora - LG.mano < (q < p ? 8000 : 1500))) return;   // appena girato a mano: per 8 s non ti riporta indietro
+    if (q === p + 1 || ora - LG.qDa >= 600) { LG.qDa = null; lgVai(q, false); }
+    return;
+  }
   // pagina che scorre: appena hai finito il primo rigo, sopra il tuo rigo compare la pagina seguente, e la linea scende con te
-  if (pr.meta && pos < next && ins.fiducia > 0.3) {
+  if (pr.meta && !due && p < n - 1 && sicuro) {
     const t = lgTaglioDi(A);
     if (t != null && t > 0.12) {
       if (!LG.sopra) { LG.sopra = true; LG.taglio = t; lgMostra(); return; }
       if (Math.abs(t - LG.taglio) > 0.005) { LG.taglio = t; lgTaglia(); }
     }
   }
-  if (pos >= next - (pr.meta ? 0 : ant) && ins.fiducia > 0.3) { lgVai(p + 1, false); LG.ultimoGiro = ora; }
 }
 async function lgStop(silenzioso) {
   const A = LG && LG.A; if (!A) return;
@@ -415,18 +423,11 @@ async function lgStop(silenzioso) {
   LG.A = null; LG.ascolto = false; lgCursore();
   const b = $('#lg-ascolta'); if (b) { b.textContent = 'Ascolta'; b.classList.remove('on'); }
   lgStato(); lgBarra(true);
-  // tempo medio suonato: la prossima volta il riferimento parte già da lì
-  if (A.ins && A.qpm && A.ins.n > 200) {
-    D.leggio = Object.assign({ tempi: {} }, D.leggio || {}); D.leggio.tempi = D.leggio.tempi || {};
-    const t = Math.round(A.qpm * Math.max(0.5, Math.min(2, A.ins.tempo || 1)));
-    if (LG.sp.catalogo) { D.leggio.tempi[LG.id] = t; save(); }
-    else { const x = await lgGet('note', LG.id); if (x && x.tipo === 'note') { x.tempo = t; await lgPut('note', LG.id, x); } }
-  }
   if (A.prova && !silenzioso) {
     const r = A.prova.fine();
-    if (r.dati.length / 24 < 30 * A.E.fps * 0 + 100) { toast('Prova troppo corta: non la salvo.'); return; }
+    if (A.prova.n < 100) { toast('Prova troppo corta: non la salvo.'); return; }
     if (A.provaDa > 0 && !(await ask({ title: 'Salvare la prova?', text: `È partita da pagina ${A.provaDa + 1}: le pagine prima resteranno da girare a mano finché non rifai la prova dall'inizio.`, ok: 'Salva' }))) return;
-    await lgPut('note', LG.id, { tipo: 'prova', dati: r.dati, giri: r.giri, fps: A.E.fps });
+    await lgPut('note', LG.id, { tipo: 'prova', v: 2, dati: r.dati, giri: r.giri, fps: A.E.fps });
     const m = await lgGet('spartiti', LG.id); if (m) { m.note = 'prova'; await lgPut('spartiti', LG.id, m); }
     LG.rif = await lgNote(LG.sp); toast('Prova salvata: da adesso giro da solo.', 3000); lgStato();
   }

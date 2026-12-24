@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = process.argv[2] || '/tmp/gp_audio';
 const ctx = {}; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/62-girapagine-motore.js'), 'utf8') + ';this.GPM = GPM;', ctx);
+vm.runInContext(['61-girapagine-rete', '62-girapagine-motore'].map(f => fs.readFileSync(path.join(__dirname, '../src/js/' + f + '.js'), 'utf8')).join('\n') + ';this.GPM = GPM;', ctx);
 const GPM = ctx.GPM;
 const info = JSON.parse(fs.readFileSync(path.join(dir, 'pagine.json'), 'utf8'));
 function wav(f) {
@@ -36,7 +36,7 @@ function segui(R, nome, opz) {
   const pag = info.versioni[nome].pagine;
   const p0 = pag[0].pagina;
   const I = GPM.inseguitore(rif, { fps: E.fps, da: GPM.inizioPagina(R.giri, p0, NPAG, rif.length) });
-  let pagina = p0, ultimo = -10; const giri = [];
+  let pagina = p0, cand = -1, da = 0; const giri = [];
   const ant = Math.round((opz.anticipo || 0) * E.fps);
   const blocco = 1024;
   for (let i = 0; i < x.length; i += blocco) {
@@ -44,10 +44,11 @@ function segui(R, nome, opz) {
     E.push(x.subarray(i, i + blocco)).forEach(f => {
       if (f.muto) return;
       I.passo(f);
+      // come lgAuto (64-girapagine.js): solo se è sicuro; la pagina seguente subito, le altre dopo 0,6 s nello stesso punto
       const p = GPM.paginaDi(R.giri, I.pos, NPAG, rif.length, ant);
-      if (p === pagina) return;
-      if (p === pagina + 1 && t - ultimo > 2) { pagina = p; ultimo = t; giri.push({ p, t }); }
-      else if (I.saltato) { pagina = p; ultimo = t; giri.push({ p, t, salto: true }); }
+      if (p !== cand) { cand = p; da = t; }
+      if (p === pagina || I.fiducia <= 0.5 || (p !== pagina + 1 && t - da < 0.6)) return;
+      giri.push({ p, t, salto: p !== pagina + 1 }); pagina = p;
     });
   }
   // confronto: per ogni inizio pagina vero (dopo il primo) il giro corrispondente

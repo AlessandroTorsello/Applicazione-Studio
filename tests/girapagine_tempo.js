@@ -7,7 +7,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = process.argv[2] || '/tmp/gp_audio';
 const ctx = {}; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/62-girapagine-motore.js'), 'utf8') + ';this.GPM = GPM;', ctx);
+vm.runInContext(['61-girapagine-rete', '62-girapagine-motore'].map(f => fs.readFileSync(path.join(__dirname, '../src/js/' + f + '.js'), 'utf8')).join('\n') + ';this.GPM = GPM;', ctx);
 const GPM = ctx.GPM;
 const info = JSON.parse(fs.readFileSync(path.join(dir, 'pagine.json'), 'utf8'));
 function wav(f) {
@@ -32,7 +32,7 @@ function segui(nome, cieca) {
   const vera = t => { let k = 0; while (k + 1 < bt.length && bt[k + 1][1] <= t) k++; return t < bt[0][1] ? null : bt[k][0]; };
   const p0 = cieca ? 0 : paginaDiBattuta(bt[0][0]);
   const I = GPM.inseguitore(R.frames, { fps: E.fps, da: GPM.inizioPagina(R.giri, p0, NPAG, R.frames.length) });
-  let pagina = p0, ultimo = -10, nT = 0, okP = 0, okB = 0, lontano = 0; const giri = [], salti_motore = [];
+  let pagina = p0, cand = -1, da = 0, nT = 0, okP = 0, okB = 0, lontano = 0; const giri = [], salti_motore = [];
   const salti = bt.map((v, k) => k === 0 || v[0] !== bt[k - 1][0] + 1 ? v[1] : null).filter(v => v != null);   // attacco e salti
   const ritrovo = salti.map(() => null);
   const blocco = 1024;
@@ -44,10 +44,8 @@ function segui(nome, cieca) {
         I.passo(f);
         const p = GPM.paginaDi(R.giri, I.pos, NPAG, R.frames.length, 0);
         if (I.saltato) salti_motore.push(t);
-        if (p !== pagina) {
-          if (p === pagina + 1 && t - ultimo > 2) { pagina = p; ultimo = t; giri.push([t, p]); }
-          else if (I.saltato) { pagina = p; ultimo = t; giri.push([t, p]); }
-        }
+        if (p !== cand) { cand = p; da = t; }   // come lgAuto: solo se è sicuro; la pagina seguente subito, le altre dopo 0,6 s
+        if (p !== pagina && I.fiducia > 0.5 && (p === pagina + 1 || t - da >= 0.6)) { pagina = p; giri.push([t, p]); }
       }
       if (b == null) return;
       nT++;

@@ -21,7 +21,7 @@ function argomenti() {
 function caricaMotore(file) {
   let src = fs.readFileSync(file, 'utf8');
   if (/\bGP_RETE\b/.test(src) && !/const GP_RETE/.test(src)) {   // prototipi con la rete: rete.js accanto al motore (o --rete)
-    const r = process.env.GP_RETE_FILE || path.join(path.dirname(file), 'rete.js');
+    const r = process.env.GP_RETE_FILE || [path.join(path.dirname(file), 'rete.js'), path.join(path.dirname(file), '61-girapagine-rete.js')].find(f => fs.existsSync(f)) || '';
     src = (fs.existsSync(r) ? fs.readFileSync(r, 'utf8') : 'const GP_RETE = null;') + '\n' + src;
   }
   // solo per misurare: espone i costi accumulati D1 (non cambia il comportamento)

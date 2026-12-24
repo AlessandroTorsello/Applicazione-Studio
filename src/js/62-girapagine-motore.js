@@ -1,199 +1,267 @@
-/* ================= GIRA PAGINE: MOTORE D'ASCOLTO (5.2) =================
-   Nessuna dipendenza dal resto dell'app: tests/girapagine_motore.js lo carica da solo in Node.
-   Metodo (SPEC § 28): allineamento audio-audio tra l'esecuzione dal vivo e una tua esecuzione di riferimento
-   registrata una volta (la «prova»), durante la quale giri tu le pagine. Lo stesso metodo di Newzik
-   (audiomatching) e CueFlip; serve perché da un PDF scansionato o da una foto non si possono leggere le note.
-   - Caratteristiche per fotogramma (finestra 4096 campioni a 44,1-48 kHz, passo metà, circa 21-23 al secondo):
-     chroma da spettro compresso in log (12 classi di altezza) e «chroma d'attacco» (aumento positivo del chroma
-     rispetto al fotogramma prima, cioè dove cominciano le note). I silenzi si riconoscono dall'energia e si saltano,
-     sia nel riferimento sia dal vivo: una pausa non sposta la posizione.
-   - Inseguimento: DTW in linea con oblio (ogni passo pesa λ volte il precedente, memoria di circa 3 s) calcolata
-     su TUTTO il riferimento a ogni fotogramma; passi ammessi: diagonale, due fotogrammi di riferimento per uno dal
-     vivo (fino a 3× più veloce, con una piccola penalità oltre il doppio), uno per due (fino a 2× più lento), fermo con penalità (studio molto lento).
-     La posizione è il minimo vicino alla posizione attuale; un minimo lontano e molto migliore per più di un secondo
-     e mezzo fa saltare (ripetizioni, ripartenze da un altro punto). */
+/* ================= 5.3: GIRA PAGINE, MOTORE D'ASCOLTO =================
+   Rifatto nella 5.3 dopo la prova su registrazioni vere (tests/girapagine/reale, DIAGNOSI.md; SPEC § 28.2). Dipende solo da
+   GP_RETE (61-girapagine-rete.js), non dal resto dell'app.
+   1. ESTRATTORE: campioni -> 24 kHz circa -> due FFT (4096 per i bassi, 2048 per il resto) ogni 1024 campioni (43 ms) ->
+      192 bande a quarto di tono (La0-Fa8... mezzo semitono ciascuna), livello normalizzato sul picco recente.
+   2. RILEVATORE D'ATTACCHI: piccola rete (GP_RETE, circa 14 mila pesi, addestrata su MAESTRO) che per ognuno degli 88 tasti
+      guarda la fondamentale e gli armonici in 5 fotogrammi e dice quanto è probabile che la nota COMINCI adesso (y) e che stia
+      suonando (a). Uguale per tutti i tasti, quindi leggera: meno di 1 milione di prodotti a fotogramma.
+   3. INSEGUITORE: modello a stati nascosti su (posizione nella partitura × tempo). A ogni fotogramma tiene la probabilità di
+      TUTTE le posizioni a 14 tempi (da 0,17 a 3,1 volte quello scritto), con una piccola probabilità di saltare (indietro di
+      poche battute, all'inizio di una battuta qualsiasi). La fiducia è la probabilità vera intorno al punto mostrato. */
 const GPM = (function () {
-  const FPS_RIF = 21.5;   // solo indicativo: i fotogrammi veri dipendono dalla frequenza del microfono
+  const FPS_RIF = 23.4, NB = 192, MIDI0 = 21, NP = 88;
 
-  /* FFT complessa radice 2 sul posto */
-  function fft(re, im) {
-    const n = re.length;
-    for (let i = 1, j = 0; i < n; i++) {
-      let bit = n >> 1;
-      for (; j & bit; bit >>= 1) j ^= bit;
-      j ^= bit;
-      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
-    }
-    for (let len = 2; len <= n; len <<= 1) {
-      const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), h = len >> 1;
-      for (let i = 0; i < n; i += len) {
-        let cr = 1, ci = 0;
-        for (let k = 0; k < h; k++) {
-          const a = i + k, b = a + h;
-          const xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+  /* ---------- FFT reale (tabelle precalcolate) ---------- */
+  function creaFFT(n) {
+    const cos = new Float32Array(n / 2), sin = new Float32Array(n / 2), rev = new Uint16Array(n);
+    for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = -Math.sin(2 * Math.PI * i / n); }
+    const lg = Math.log2(n); for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < lg; b++) if (i & (1 << b)) r |= 1 << (lg - 1 - b); rev[i] = r; }
+    return function (re, im) {
+      for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+      for (let len = 2; len <= n; len <<= 1) {
+        const h = len >> 1, st = n / len;
+        for (let i = 0; i < n; i += len) for (let k = 0, t = 0; k < h; k++, t += st) {
+          const a = i + k, b = a + h, xr = re[b] * cos[t] - im[b] * sin[t], xi = re[b] * sin[t] + im[b] * cos[t];
           re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
-          const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
         }
       }
-    }
+    };
   }
 
-  /* Estrattore: riceve campioni (Float32Array, qualsiasi lunghezza), restituisce i fotogrammi completi.
-     Fotogramma = { c: Float32Array(12) chroma normalizzato, o: Float32Array(12) attacchi normalizzati, db, muto } */
-  function estrattore(sr) {
-    const N = sr > 32000 ? 4096 : 2048, H = N >> 1;
-    const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
-    const pc = new Int8Array(N >> 1).fill(-1);
-    for (let k = 1; k < N >> 1; k++) {
-      const f = k * sr / N; if (f < 50 || f > 4500) continue;
-      pc[k] = ((Math.round(69 + 12 * Math.log2(f / 440)) % 12) + 12) % 12;
+  /* ---------- estrattore ---------- */
+  const NL = 4096, NS = 2048, HOP = 1024, TAGLIO = 100;   // banda TAGLIO (midi 71) e oltre: finestra corta
+  function banchi(sr) {   // per ogni banda: indici e pesi sui bin della FFT (triangoli larghi 1 semitono, almeno 1 bin)
+    const out = [];
+    for (let b = 0; b < NB; b++) {
+      const m = MIDI0 + b / 2, f = 440 * Math.pow(2, (m - 69) / 12), N = b < TAGLIO ? NL : NS, df = sr / N;
+      const w = Math.max(f * (Math.pow(2, 0.6 / 12) - 1), 0.9 * df), k0 = Math.max(1, Math.ceil((f - w) / df)), k1 = Math.min(N / 2 - 1, Math.floor((f + w) / df));
+      const p = []; let s = 0; for (let k = k0; k <= k1; k++) { const v = 1 - Math.abs(k * df - f) / w; if (v > 0) { p.push([k, v]); s += v; } }
+      if (!p.length && f < sr / 2) { p.push([Math.round(f / df), 1]); s = 1; }
+      out.push({ k: Uint16Array.from(p.map(x => x[0])), w: Float32Array.from(p.map(x => x[1] / s * (N === NL ? 1 : 2))) });
     }
-    const buf = new Float32Array(N); let fill = 0;
-    const re = new Float32Array(N), im = new Float32Array(N);
-    let prev = null, pavimento = -70, nf = null, nfn = 0;
-    const NB = N >> 1, mag = new Float32Array(NB);
-    function fotogramma() {
+    return out;
+  }
+  function spettrografo(srIn) {
+    const dec = srIn > 32000 ? 2 : 1, sr = srIn / dec, fl = creaFFT(NL), fs = creaFFT(NS), banda = banchi(sr);
+    const wl = new Float32Array(NL), ws = new Float32Array(NS);
+    for (let i = 0; i < NL; i++) wl[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / NL);
+    for (let i = 0; i < NS; i++) ws[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / NS);
+    // decimazione 2:1 con FIR a 31 coefficienti (Hann-sinc, taglio 0,45 della nuova frequenza)
+    const L = 31, h = new Float32Array(L); { let s = 0; for (let i = 0; i < L; i++) { const x = i - 15, c = 0.45; h[i] = (x === 0 ? c : Math.sin(Math.PI * c * x) / (Math.PI * x)) * (0.5 + 0.5 * Math.cos(Math.PI * x / 16)); s += h[i]; } for (let i = 0; i < L; i++) h[i] /= s; }
+    const coda = new Float32Array(L); let ci = 0, fase = 0;
+    const buf = new Float32Array(NL); let fill = NL - HOP;   // il primo fotogramma esce dopo un solo passo (zeri davanti)
+    const rl = new Float32Array(NL), il = new Float32Array(NL), rs = new Float32Array(NS), is = new Float32Array(NS), ml = new Float32Array(NL / 2), ms = new Float32Array(NS / 2);
+    let picco = 1e-4;
+    function fot() {
       let e = 0;
-      for (let i = 0; i < N; i++) { const x = buf[i]; e += x * x; re[i] = x * win[i]; im[i] = 0; }
-      const db = 10 * Math.log10(e / N + 1e-12);
-      fft(re, im);
-      // rumore di fondo per frequenza (ventola, fruscio): minimo che sale piano, tolto prima della compressione
-      for (let k = 1; k < NB; k++) mag[k] = Math.sqrt(re[k] * re[k] + im[k] * im[k]) / H;
-      if (!nf) nf = mag.slice();
-      for (let k = 1; k < NB; k++) nf[k] = Math.min(nf[k] * 1.003 + 1e-7, mag[k]);
-      const raw = new Float32Array(12);
-      for (let k = 1; k < NB; k++) {
-        const p = pc[k]; if (p < 0) continue;
-        raw[p] += Math.log1p(100 * Math.max(0, mag[k] - 2 * nf[k]));
-      }
-      // pavimento del rumore: segue subito i minimi, sale molto piano (circa 4 dB al minuto) e mai sopra -42 dB,
-      // così un passaggio piano e lungo non diventa «silenzio»
-      pavimento = Math.min(pavimento + 0.003, db, -42);
-      const muto = db < Math.max(-75, pavimento + 6);
-      const o = new Float32Array(12);
-      if (prev) for (let i = 0; i < 12; i++) o[i] = Math.max(0, raw[i] - prev[i]);
-      prev = raw;
-      return { c: norma(raw.slice()), o: norma(o), db, muto };
+      for (let i = 0; i < NL; i++) { rl[i] = buf[i] * wl[i]; il[i] = 0; }
+      for (let i = 0; i < NS; i++) { const x = buf[i + NL / 2 - NS / 2]; e += x * x; rs[i] = x * ws[i]; is[i] = 0; }
+      fl(rl, il); fs(rs, is);
+      for (let k = 1; k < NL / 2; k++) ml[k] = Math.sqrt(rl[k] * rl[k] + il[k] * il[k]) / (NL / 2);
+      for (let k = 1; k < NS / 2; k++) ms[k] = Math.sqrt(rs[k] * rs[k] + is[k] * is[k]) / (NL / 2);
+      const x = new Float32Array(NB); let mx = 0;
+      for (let b = 0; b < NB; b++) { const B = banda[b], M = b < TAGLIO ? ml : ms; let s = 0; for (let i = 0; i < B.k.length; i++) s += B.w[i] * M[B.k[i]]; x[b] = s; if (s > mx) mx = s; }
+      picco = Math.max(1e-4, picco * 0.997, mx);
+      for (let b = 0; b < NB; b++) x[b] = Math.log1p(1000 * x[b] / picco) / 6.9;   // 0..1, dinamica 60 dB sotto il picco recente
+      return { x, db: 10 * Math.log10(e / NS + 1e-12) };
     }
     return {
-      N, H, fps: sr / H,
-      push(x) {
+      N: HOP * dec, H: HOP * dec, fps: sr / HOP,
+      push(y) {
         const out = [];
-        for (let i = 0; i < x.length; i++) {
-          buf[fill++] = x[i];
-          if (fill === N) { out.push(fotogramma()); buf.copyWithin(0, H); fill = N - H; }
+        for (let i = 0; i < y.length; i++) {
+          let v = y[i];
+          if (dec === 2) {
+            coda[ci] = v; ci = (ci + 1) % L; fase ^= 1; if (fase) continue;
+            v = 0; for (let j = 0, q = ci; j < L; j++) { v += h[j] * coda[q]; if (++q === L) q = 0; }
+          }
+          buf[fill++] = v;
+          if (fill === NL) { out.push(fot()); buf.copyWithin(0, HOP); fill = NL - HOP; }
         }
         return out;
       }
     };
   }
-  function norma(v) {
-    let s = 0; for (let i = 0; i < v.length; i++) s += v[i] * v[i];
-    s = Math.sqrt(s);
-    if (s < 1e-6) { v.fill(0); return v; }
-    for (let i = 0; i < v.length; i++) v[i] /= s;
-    return v;
+  /* ---------- rilevatore d'attacchi ---------- */
+  function decodifica(s) {   // base64 -> int16 (senza atob: gira anche in Node)
+    const T = new Uint8Array(128); 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c, i) => { T[c.charCodeAt(0)] = i; });
+    const n = s.length / 4 * 3 - (s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0), u = new Uint8Array(n + 3);
+    for (let i = 0, o = 0; i < s.length; i += 4) { const v = T[s.charCodeAt(i)] << 18 | T[s.charCodeAt(i + 1)] << 12 | T[s.charCodeAt(i + 2)] << 6 | T[s.charCodeAt(i + 3)]; u[o++] = v >> 16; u[o++] = v >> 8 & 255; u[o++] = v & 255; }
+    return new Int16Array(u.buffer, 0, n >> 1);
+  }
+  let reteP = null;
+  function rete() {
+    if (reteP) return reteP;
+    const J = GP_RETE, D = decodifica(J.dati), W = {};
+    for (const k in J.pesi) { const [o, forma, s] = J.pesi[k], n = forma.reduce((a, b) => a * b, 1), v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = D[o + i] * s; W[k] = v; }
+    const trasp = (v, r, c) => { const t = new Float32Array(v.length); for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) t[j * r + i] = v[i * c + j]; return t; };
+    const H1 = J.pesi['l1.weight'][1][0], I1 = J.pesi['l1.weight'][1][1], C2 = J.pesi['p1.weight'][1][0], H2 = J.pesi['l2.weight'][1][0], I2 = J.pesi['l2.weight'][1][1];
+    const w1 = trasp(W['l1.weight'], H1, I1), w2 = trasp(W['l2.weight'], H2, I2), b1 = W.b1, l1b = W['l1.bias'], p1 = W['p1.weight'], p1b = W['p1.bias'], l2b = W['l2.bias'], l3 = W['l3.weight'], l3b = W['l3.bias'], b3 = W.b3;
+    const nO = J.off1.length, nT = J.tau.length, O1 = J.off1, O2 = J.off2, h1 = new Float32Array(H1), h2 = new Float32Array(H2), C = new Float32Array(NP * C2);
+    // X = 5 spettri (dal più vecchio); restituisce logit di attacco e di nota tenuta per 88 tasti, riferiti allo spettro di mezzo
+    function calcola(X) {
+      for (let p = 0; p < NP; p++) {
+        for (let h = 0; h < H1; h++) h1[h] = l1b[h] + b1[p * H1 + h];
+        for (let t = 0; t < nT; t++) { const x = X[t]; for (let o = 0; o < nO; o++) { const b = 2 * p + O1[o]; if (b < 0 || b >= NB) continue; const v = x[b]; if (v < 0.01) continue; const q = (t * nO + o) * H1; for (let h = 0; h < H1; h++) h1[h] += v * w1[q + h]; } }
+        for (let c = 0; c < C2; c++) { let s = p1b[c]; for (let h = 0; h < H1; h++) if (h1[h] > 0) s += h1[h] * p1[c * H1 + h]; C[p * C2 + c] = s > 0 ? s : 0; }
+      }
+      const y = new Float32Array(NP), a = new Float32Array(NP);
+      for (let p = 0; p < NP; p++) {
+        for (let h = 0; h < H2; h++) h2[h] = l2b[h];
+        for (let o = 0; o < O2.length; o++) { const r = p + O2[o]; if (r < 0 || r >= NP) continue; for (let c = 0; c < C2; c++) { const v = C[r * C2 + c]; if (v === 0) continue; const q = (o * C2 + c) * H2; for (let h = 0; h < H2; h++) h2[h] += v * w2[q + h]; } }
+        let s0 = l3b[0] + b3[2 * p], s1 = l3b[1] + b3[2 * p + 1]; for (let h = 0; h < H2; h++) if (h2[h] > 0) { s0 += h2[h] * l3[h]; s1 += h2[h] * l3[H2 + h]; }
+        y[p] = s0; a[p] = s1;
+      }
+      return { y, a };
+    }
+    return (reteP = { calcola });
   }
 
-  /* Riferimento compatto: 24 byte a fotogramma non muto (chroma e attacchi in 0-255) */
-  function impacchetta(frames) {
-    const out = new Uint8Array(frames.length * 24);
-    frames.forEach((f, j) => { for (let i = 0; i < 12; i++) { out[j * 24 + i] = Math.round(f.c[i] * 255); out[j * 24 + 12 + i] = Math.round(f.o[i] * 255); } });
+  /* Estrattore: campioni (Float32Array di qualsiasi lunghezza) -> fotogrammi { y, a, db, muto, n }.
+     y[88] = logit «la nota comincia», a[88] = logit «la nota suona», n = numero progressivo (anche i muti contano). */
+  function estrattore(sr) {
+    const S = spettrografo(sr), R = rete(), coda = []; let pavimento = -70, n = 0;
+    return {
+      N: S.N, H: S.H, fps: S.fps,
+      push(x) {
+        const out = [];
+        for (const s of S.push(x)) {
+          coda.push(s); if (coda.length > 5) coda.shift(); if (coda.length < 5) continue;
+          const db = coda[2].db;
+          if (db > -85) pavimento = Math.min(pavimento + 0.003, db, -42);   // gli zeri digitali con cui può partire il microfono non sono il rumore della stanza
+          const muto = db < Math.max(-75, pavimento + 6), f = muto ? { y: null, a: null } : R.calcola(coda.map(c => c.x));
+          f.db = db; f.muto = muto; f.n = n++; out.push(f);
+        }
+        return out;
+      }
+    };
+  }
+
+  /* ---------- riferimento ----------
+     Riferimento = elenco sparso: per ogni fotogramma j le note che ci si aspetta che comincino (con probabilità e, quantizzata
+     in LIV livelli) e quelle che suonano. .length = numero di fotogrammi (come l'array di 5.2). */
+  const LIV = 16;
+  function sparso(N, att, ten) {   // att, ten: Map j*88+p -> valore 0..1
+    const fa = m => { const c = new Int32Array(N + 1); for (const k of m.keys()) c[Math.floor(k / NP) + 1]++; for (let j = 0; j < N; j++) c[j + 1] += c[j]; const v = new Uint16Array(m.size), q = c.slice(); for (const [k, e] of m) { const j = Math.floor(k / NP); v[q[j]++] = Math.max(1, Math.min(LIV - 1, Math.round(e * (LIV - 1)))) * NP + k % NP; } return { i: c, v }; };
+    return { length: N, att: fa(att), ten: fa(ten) };
+  }
+  function rifDaNote(P, fps, opz) {
+    opz = opz || {};
+    const qpm = opz.tempo || P.tempo || 100, sq = 60 / qpm, SIG = opz.sigma || 1.0;
+    const nF = Math.ceil((P.fine * sq + 1) * fps), suona = new Uint8Array(nF);
+    P.note.forEach(([on, du]) => { const f0 = Math.max(0, Math.floor(on * sq * fps) - 1), f1 = Math.min(nF - 1, Math.ceil(Math.max((on + du) * sq, on * sq + 0.2) * fps) + 3); for (let f = f0; f <= f1; f++) suona[f] = 1; });
+    const map = new Int32Array(nF).fill(-1); let N = 0;
+    for (let f = 0; f < nF; f++) if (suona[f]) map[f] = N++;      // pause scritte oltre 3 fotogrammi: tolte (dal vivo il silenzio non arriva)
+    const att = new Map(), ten = new Map();
+    P.note.forEach(([on, du, p]) => {
+      p -= 21; if (p < 0 || p >= NP) return;
+      const c = on * sq * fps, r = Math.ceil(2.2 * SIG);
+      for (let f = Math.max(0, Math.floor(c) - r); f <= Math.min(nF - 1, Math.floor(c) + r); f++) { const j = map[f]; if (j < 0) continue; const e = Math.exp(-0.5 * ((f + 0.5 - c) / SIG) ** 2); if (e < 0.08) continue; const k = j * NP + p; if (e > (att.get(k) || 0)) att.set(k, e); }
+      const f1 = Math.min(nF - 1, Math.max(c + 1, (on + du) * sq * fps));
+      for (let f = Math.floor(c) + 1; f <= f1; f++) { const j = map[f]; if (j < 0) continue; const e = Math.exp(-(f - c) / fps / 1.5), k = j * NP + p; if (e < 0.1) break; if (e > (ten.get(k) || 0)) ten.set(k, e); }
+    });
+    const fDi = q => { let f = Math.max(0, Math.min(nF - 1, Math.round(q * sq * fps))); while (f < nF - 1 && map[f] < 0) f++; return Math.max(0, map[f]); };
+    const frames = sparso(N, att, ten);
+    frames.battute = Int32Array.from(P.misure.map(fDi));          // punti di ripartenza privilegiati
+    const giri = P.pagine.slice(1).map((m, k) => ({ p: k + 1, f: fDi(P.misure[m]) }));
+    return { frames, giri, fDi, nPagine: P.pagine.length };
+  }
+  /* Riferimento da una prova registrata: fino a 10 attacchi per fotogramma. 20 byte a fotogramma: tasto+1 (0 = niente), probabilità. */
+  function impacchetta(fr) {
+    const out = new Uint8Array(fr.length * 20);
+    fr.forEach((f, j) => { const L = []; for (let p = 0; p < NP; p++) { const e = 1 / (1 + Math.exp(-f.y[p] - 1)); if (e > 0.15) L.push([e, p]); } L.sort((a, b) => b[0] - a[0]); L.slice(0, 10).forEach(([e, p], i) => { out[j * 20 + 2 * i] = p + 1; out[j * 20 + 2 * i + 1] = Math.round(255 * e); }); });
     return out;
   }
   function spacchetta(u8) {
-    const n = Math.floor(u8.length / 24), out = new Array(n);
-    for (let j = 0; j < n; j++) {
-      const c = new Float32Array(12), o = new Float32Array(12);
-      for (let i = 0; i < 12; i++) { c[i] = u8[j * 24 + i] / 255; o[i] = u8[j * 24 + 12 + i] / 255; }
-      out[j] = { c: norma(c), o: norma(o) };
-    }
-    return out;
-  }
-  const W_C = 0.65;   // peso del chroma rispetto agli attacchi
-  function dist(a, b) {
-    let sc = 0, so = 0, na = 0, nb = 0;
-    for (let i = 0; i < 12; i++) { sc += a.c[i] * b.c[i]; so += a.o[i] * b.o[i]; na += a.o[i]; nb += b.o[i]; }
-    // senza attacchi in uno dei due (nota tenuta) conta solo il chroma
-    if (na < 1e-3 || nb < 1e-3) return 1 - sc;
-    return W_C * (1 - sc) + (1 - W_C) * (1 - so);
+    const N = Math.floor(u8.length / 20), att = new Map();
+    for (let j = 0; j < N; j++) for (let i = 0; i < 10; i++) { const p = u8[j * 20 + 2 * i]; if (!p) break; for (let d = -1; d <= 1; d++) { const q = j + d; if (q < 0 || q >= N) continue; const e = u8[j * 20 + 2 * i + 1] / 255 * (d ? 0.6 : 1), k = q * NP + p - 1; if (e > (att.get(k) || 0)) att.set(k, e); } }
+    return sparso(N, att, new Map());
   }
 
-  /* Inseguitore. rif = fotogrammi del riferimento (solo non muti); opz.fps = fotogrammi al secondo */
+  /* ---------- inseguitore ----------
+     Stati: posizione j × tempo k. Ogni fotogramma: cambio di tempo, avanzamento (arrotondato a caso in media esatta), salti,
+     poi verosimiglianza degli attacchi. Tutto in probabilità normalizzate (somma 1). */
   function inseguitore(rif, opz) {
     opz = opz || {};
-    const N = rif.length, fps = opz.fps || FPS_RIF;
-    const LAM = opz.lambda || 0.97, FERMO = opz.fermo != null ? opz.fermo : 0.3;
-    const INDIETRO = Math.round(1.5 * fps), AVANTI = Math.round(6 * fps), CONFERMA = Math.round(1.5 * fps);
-    let D1 = new Float32Array(N), D2 = new Float32Array(N), D3 = new Float32Array(N), D4 = new Float32Array(N), C = new Float32Array(N);
-    let dPrev = new Float32Array(N), dPrev2 = new Float32Array(N), dPrev3 = new Float32Array(N);
-    const d = new Float32Array(N);
-    const KT = opz.kTempo != null ? opz.kTempo : 0.5, STORIA = Math.round(4 * fps);
-    // 5.2.2: quanto conta all'inizio la pagina aperta: poco, così un attacco da un punto qualsiasi si trova in 2-3 secondi;
-    // passi 3× e 4× più lenti per lo studio molto lento, a basso costo solo quando il tempo stimato è già lento (SPEC § 28.2)
-    const PRIMA = opz.prima != null ? opz.prima : 0.3, LENTO = opz.lento != null ? opz.lento : 0.05,
-      LENTO_VIA = opz.lentoVia != null ? opz.lentoVia : 0.3, SOGLIA_LENTO = opz.sogliaLento || 0.8;
-    let pos = 0, n = 0, cand = -1, candN = 0, fiducia = 0, saltato = false, r = 1, storia = [];
-    // 5.2.3: salto lontano. Di norma: costo sotto 0,85 di quello del punto seguito per 1,5 s. Se però il punto seguito combacia
-    // ancora bene (fiducia > 0,6), passaggi simili o uguali altrove non bastano: serve sotto 0,75 per 2,5 s.
-    const RAPP = opz.rapporto || 0.85, FG = opz.fiduciaSalto != null ? opz.fiduciaSalto : 0.6, RAPP2 = opz.rapportoBene || 0.75, CONF2 = Math.round((opz.confermaBene || 2.5) * fps);
-    function riparti(da) {
-      pos = Math.max(0, Math.min(N - 1, Math.round(da || 0)));
-      // all'inizio la posizione indicata è favorita, le altre costano in proporzione alla distanza
-      const base = 0.5 / (1 - LAM);
-      for (let i = 0; i < N; i++) { const pen = base + Math.min(1, Math.abs(i - pos) / (10 * fps)) * PRIMA * base; D1[i] = D2[i] = D3[i] = D4[i] = pen; dPrev[i] = dPrev2[i] = dPrev3[i] = 0.5; }
-      cand = -1; candN = 0; n = 0; storia = [];
+    const N = rif.length, fps = opz.fps || FPS_RIF, o = Object.assign({}, INS, opz);
+    const K = o.nTempi, vel = new Float32Array(K); for (let k = 0; k < K; k++) vel[k] = o.velMin * Math.pow(o.velPasso, k);
+    let A = new Float32Array(N * K), B = new Float32Array(N * K);
+    const marg = new Float32Array(N), LL = new Float32Array(N), cum = new Float64Array(N + 1), mk = new Float32Array(K), prT = new Float32Array(K);
+    { let s = 0; for (let k = 0; k < K; k++) { prT[k] = Math.exp(-0.5 * Math.pow(Math.log(vel[k] / o.velMedia) / o.velSigma, 2)); s += prT[k]; } for (let k = 0; k < K; k++) prT[k] /= s; }
+    // dove si può ricominciare: metà del peso su tutti i fotogrammi, metà sugli inizi di battuta
+    const rho = new Float32Array(N).fill((rif.battute && rif.battute.length ? 1 - o.pesoBattute : 1) / N), bt = rif.battute || [];
+    for (let i = 0; i < bt.length; i++) rho[Math.min(N - 1, bt[i])] += o.pesoBattute / bt.length;
+    const gA = new Float32Array(LIV * NP), gT = new Float32Array(LIV * NP);
+    const W = Math.round(o.finestra * fps), INDIETRO = Math.round(2 * fps), AVANTI = Math.round(4 * fps);
+    let pos = 0, n = 0, fiducia = 0, saltato = false, r = 1, cand = 0, candP = 0, ultN = -1, posF = 0, nPausa = 0, inerzia = 0, quiete = 0;
+    function semina(da, quota) {   // probabilità di partenza: «quota» attorno a da (la pagina aperta), il resto ovunque
+      for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * (1 - quota) * rho[j];
+      const L = Math.round(o.pagina * fps); let s = 0; const g = j => Math.exp(-Math.max(0, j - da) / L) * (j < da - fps ? 0 : 1);
+      for (let j = Math.max(0, Math.round(da - fps)); j < N && j < da + 6 * L; j++) s += g(j) * rho[j];
+      if (s > 0) for (let j = Math.max(0, Math.round(da - fps)); j < N && j < da + 6 * L; j++) { const v = quota * g(j) * rho[j] / s; for (let k = 0; k < K; k++) A[k * N + j] += prT[k] * v; }
     }
+    function riparti(da) { pos = posF = Math.max(0, Math.min(N - 1, Math.round(da || 0))); semina(pos, o.quotaPagina); n = 0; fiducia = 0; cand = 0; saltato = false; ultN = -1; nPausa = 0; inerzia = 0; quiete = 0; }
     riparti(opz.da || 0);
     function passo(f) {
-      for (let i = 0; i < N; i++) d[i] = dist(f, rif[i]);
-      const l2 = LAM * LAM, l3 = l2 * LAM, l4 = l3 * LAM;
-      // i passi molto lenti costano poco solo quando stai già suonando lento (altrimenti farebbero restare indietro)
-      const LE = r < SOGLIA_LENTO ? LENTO : LENTO_VIA;
-      for (let i = 0; i < N; i++) {
-        let m = LAM * D1[i] + FERMO;                                   // fermo: il riferimento non avanza
-        if (i >= 1) {
-          m = Math.min(m, LAM * D1[i - 1],                             // diagonale
-            l2 * D2[i - 1] + LAM * dPrev[i],                           // dal vivo 2× più lento
-            l3 * D3[i - 1] + l2 * dPrev2[i] + LAM * dPrev[i] + LE,  // 3× e 4× più lento (studio molto lento)
-            l4 * D4[i - 1] + l3 * dPrev3[i] + l2 * dPrev2[i] + LAM * dPrev[i] + 2 * LE);
-          if (i >= 2) m = Math.min(m, LAM * D1[i - 2] + 0.5 * d[i - 1] - 0.5 * d[i]);   // dal vivo 2× più veloce: media dei due
-          if (i >= 3) m = Math.min(m, LAM * D1[i - 3] + 0.1 + (d[i - 2] + d[i - 1] - 2 * d[i]) / 3);   // 3× (tempo scritto molto più lento del tuo)
-        }
-        C[i] = d[i] + m;
+      // 1. guadagni per tasto e livello
+      const T = o.tetto, b0 = o.fondo, bA = 0.05;
+      for (let p = 0; p < NP; p++) {
+        const R = Math.max(1 / T, Math.min(T, Math.exp(f.y[p] - o.prior))), q = Math.log(1 + b0 * (R - 1));
+        const Ra = Math.max(0.1, Math.min(8, Math.exp(f.a[p] - o.priorA))), qa = Math.log(1 + bA * (Ra - 1));
+        for (let l = 1; l < LIV; l++) { const e = l / (LIV - 1); gA[l * NP + p] = o.beta * (Math.log(1 + o.eMax * e * (R - 1)) - q); gT[l * NP + p] = o.betaT * (Math.log(1 + 0.7 * e * (Ra - 1)) - qa); }
       }
-      const t = D4; D4 = D3; D3 = D2; D2 = D1; D1 = C; C = t;
-      const u = dPrev3; dPrev3 = dPrev2; dPrev2 = dPrev; dPrev = u; dPrev.set(d);
+      let mx = -1e9; const { i: ia, v: va } = rif.att, { i: it, v: vt } = rif.ten, conT = o.betaT > 0;
+      for (let j = 0; j < N; j++) { let s = 0; for (let i = ia[j], e = ia[j + 1]; i < e; i++) s += gA[va[i]]; if (conT) for (let i = it[j], e = it[j + 1]; i < e; i++) s += gT[vt[i]]; LL[j] = s; if (s > mx) mx = s; }
+      for (let j = 0; j < N; j++) LL[j] = Math.exp(Math.max(-25, LL[j] - mx));   // -25: niente numeri denormali (lentissimi) e nessun punto escluso per sempre
+      // 2. probabilità di salto: di norma piccola; dopo una pausa (silenzio di oltre 0,8 s) molto più alta
+      const pausa = ultN >= 0 && f.n != null ? f.n - ultN - 1 : 0; ultN = f.n != null ? f.n : ultN + 1; if (pausa > 0.8 * fps) nPausa = n;
+      // anche con un rumore di fondo che non si azzera mai: «quieteSec» senza nessun attacco, poi un attacco
+      let ym = -99; for (let p = 0; p < NP; p++) if (f.y[p] > ym) ym = f.y[p];
+      let ferma = pausa > 0.8 * fps; if (ym > o.quieteY) { if (o.quieteSec && quiete > o.quieteSec * fps) { ferma = true; nPausa = n; } quiete = 0; } else quiete++;
+      const JG = ferma ? o.saltoPausa : o.salto, JL = ferma ? o.saltoPausa : o.saltoVicino;
+      // salti vicini: inizi di battuta da 24 battute prima a 8 dopo
+      let b1 = 0; while (b1 + 1 < bt.length && bt[b1 + 1] <= pos) b1++; const v0 = Math.max(0, b1 - 24), v1 = Math.min(bt.length - 1, b1 + 8), nv = bt.length ? v1 - v0 + 1 : 0;
+      for (let k = 0; k < K; k++) { let s = 0; for (let j = k * N, e = j + N; j < e; j++) s += A[j]; mk[k] = s; }
+      let tot = 0; const c = o.cambioTempo, h = o.fermo; marg.fill(0);
+      for (let k = 0; k < K; k++) {
+        const v = vel[k], f0 = Math.floor(v), w1 = (v - f0) * (1 - h), w0 = (1 - v + f0) * (1 - h), o0 = k * N, su = k + 1 < K ? N : 0, giu = k > 0 ? -N : 0, cc = 1 - 2 * c, vivo = 1 - JG - (nv ? JL : 0);
+        const jk = JG * (0.5 * mk[k] + 0.5 * prT[k]);
+        // B = tempo mescolato
+        for (let j = 0, i = o0; j < N; j++, i++) B[i] = vivo * (cc * A[i] + c * (A[i + su] + A[i + giu]));
+        const jl = nv ? JL * (0.5 * mk[k] + 0.5 * prT[k]) / nv : 0;
+        for (let i = v0; nv && i <= v1; i++) B[o0 + bt[i]] += jl;
+        if (f0 === 0) { let prec = 0; for (let j = 0, i = o0; j < N; j++, i++) { const x = ((w0 + h) * B[i] + w1 * prec + jk * rho[j]) * LL[j]; prec = B[i]; A[i] = x; tot += x; marg[j] += x; } }
+        else for (let j = 0, i = o0; j < N; j++, i++) { let x = h * B[i] + jk * rho[j]; if (j >= f0) x += w0 * B[i - f0]; if (j > f0) x += w1 * B[i - f0 - 1]; x *= LL[j]; A[i] = x; tot += x; marg[j] += x; }
+      }
+      const g = 1 / tot; for (let i = 0; i < A.length; i++) A[i] *= g;
+      let s = 0; for (let j = 0; j < N; j++) { marg[j] *= g; s += marg[j]; cum[j + 1] = s; }
       n++;
-      // minimo vicino e minimo globale
-      const a = Math.max(0, pos - INDIETRO), b = Math.min(N - 1, pos + AVANTI);
-      // a parità di costo (passi ripetuti, note tenute) vince il punto più vicino a dove porterebbe il tempo attuale
-      const att = pos + r;
-      let loc = a, best = Infinity;
-      for (let i = a; i <= b; i++) { const v = D1[i] + KT * Math.abs(i - att) / fps; if (v < best) { best = v; loc = i; } }
-      let glo = 0; for (let i = 0; i < N; i++) if (D1[i] < D1[glo]) glo = i;
-      saltato = false;
-      const bene = FG > 0 && n > 3 * fps && fiducia > FG;
-      if ((glo < a || glo > b) && D1[glo] < (bene ? RAPP2 : RAPP) * D1[loc]) {
-        if (cand >= 0 && Math.abs(glo - cand) < 2 * fps) candN++; else candN = 1;
-        cand = glo;
-        if (candN >= (bene ? CONF2 : CONFERMA)) { pos = glo; candN = 0; cand = -1; saltato = true; }
-        else pos = loc;
-      } else { cand = -1; candN = 0; pos = loc; }
-      // tempo: rapporto tra fotogrammi di riferimento e dal vivo negli ultimi 4 secondi
-      if (saltato) storia = [];
-      storia.push(pos); if (storia.length > STORIA) storia.shift();
-      if (storia.length > fps) r = Math.max(0.2, Math.min(3, (storia[storia.length - 1] - storia[0]) / (storia.length - 1)));
-      // fiducia: quanto il costo qui è più basso della mediana del riferimento (0-1)
-      const vivo = D1[pos] * (1 - LAM);
-      fiducia = Math.max(0, Math.min(1, (0.55 - vivo) / 0.35));
+      // 3. posizione mostrata: il gruppo di probabilità vicino, finché uno lontano non è nettamente più probabile
+      const massa = j => cum[Math.min(N, j + W + 1)] - cum[Math.max(0, j - W)];
+      const a = Math.max(0, pos - INDIETRO), b = Math.min(N - 1, pos + AVANTI); let loc = pos, ml = -1, glo = 0, mg = -1;
+      for (let j = 0; j < N; j++) { const v = massa(j); if (v > mg) { mg = v; glo = j; } if (j >= a && j <= b && v > ml) { ml = v; loc = j; } }
+      saltato = false; let centro = loc;
+      // un punto lontano deve restare il più probabile per un po': poco dopo una pausa o un attacco, di più se stavi suonando di fila
+      const fresco = n - nPausa < o.fresco * fps, vicinoG = nv && glo >= bt[v0] - W && glo <= bt[v1] + W;
+      const conf = Math.round((fresco ? o.confFresco : vicinoG ? o.confVicino : o.confLontano) * fps);
+      if ((glo < a || glo > b) && mg > o.sogliaSalto && mg > 3 * ml) {
+        if (cand > 0 && glo >= candP - 1.5 * fps && glo <= candP + 1.5 * fps + 3 * r) cand++; else cand = 1;
+        candP = glo; if (cand >= conf) { centro = glo; saltato = true; cand = 0; ml = mg; }
+      } else cand = 0;
+      if (ml > 0.02) { let sp = 0, sm = 0; for (let j = Math.max(0, centro - W), e = Math.min(N - 1, centro + W); j <= e; j++) { sp += j * marg[j]; sm += marg[j]; } posF = sp / sm; inerzia = 0; }
+      else if (inerzia++ < o.inerzia * fps) posF = Math.min(N - 1, posF + r);   // perso il filo: per qualche secondo va avanti al tuo tempo
+      pos = Math.round(posF); fiducia = ml;
+      if (ml > 0.1) { let sv = 0, st = 0; for (let k = 0; k < K; k++) { let q = 0; for (let j = k * N + Math.max(0, pos - W), e = k * N + Math.min(N - 1, pos + W); j <= e; j++) q += A[j]; sv += q * Math.log(vel[k]); st += q; } if (st > 1e-9) r = Math.exp(sv / st); }
       return pos;
     }
     return {
-      passo, riparti,
+      passo, riparti, get marg() { return marg; },
       get pos() { return pos; }, get tempo() { return r; }, get fiducia() { return fiducia; }, get saltato() { return saltato; }, get n() { return n; }
     };
   }
+  const INS = { nTempi: 14, velMin: 0.17, velPasso: 1.25, velMedia: 0.8, velSigma: 0.7, pesoBattute: 0.5, finestra: 1.0, pagina: 20, quotaPagina: 0.5,
+    tetto: 60, fondo: 0.02, eMax: 0.55, prior: -5, priorA: -2.5, beta: 0.5, betaT: 0.15, salto: 1e-7, saltoVicino: 1e-6, saltoPausa: 0.1, cambioTempo: 0.03, fermo: 0.03, sogliaSalto: 0.7, fresco: 8, confFresco: 0.2, confVicino: 0.5, confLontano: 2, inerzia: 6, quieteSec: 0, quieteY: 0 };
 
   /* Durante la prova: raccoglie i fotogrammi non muti e il fotogramma di ogni cambio pagina. */
   function prova() {
@@ -279,39 +347,6 @@ const GPM = (function () {
     return { note, misure, numeri, pagine, tempo: tempo || 100, fine: Math.max(...note.map(n => n[0] + n[1]), misure[misure.length - 1] || 0) };
   }
 
-  /* Fotogrammi attesi dalle note: per ogni nota che suona, ampiezza che decade (più lenta nei bassi) e cinque armonici;
-     poi la stessa compressione e gli stessi attacchi del microfono. opz.tempo = semiminime al minuto. */
-  const ARM = [[0, 1], [12, 0.5], [19, 0.33], [24, 0.25], [28, 0.2]];
-  function rifDaNote(P, fps, opz) {
-    opz = opz || {};
-    const qpm = opz.tempo || P.tempo || 100, sq = 60 / qpm;            // secondi per semiminima
-    const nF = Math.ceil((P.fine * sq + 1) * fps), lin = new Float32Array(nF * 12);
-    P.note.forEach(([on, du, p]) => {
-      const t0 = on * sq, t1 = Math.max(t0 + 0.08, (on + du) * sq), tau = 0.35 + 1.8 * Math.max(0, Math.min(1, (96 - p) / 60));
-      const f0 = Math.floor(t0 * fps), f1 = Math.min(nF - 1, Math.ceil((t1 + 0.25) * fps));
-      for (let f = f0; f <= f1; f++) {
-        const t = f / fps; if (t < t0) continue;
-        let a = Math.exp(-(t - t0) / tau); if (t > t1) a *= Math.exp(-(t - t1) / 0.08);
-        for (const [st, w] of ARM) lin[f * 12 + (p + st) % 12] += a * w;
-      }
-    });
-    const frames = []; let prev = null; const map = new Int32Array(nF).fill(-1);
-    for (let f = 0; f < nF; f++) {
-      const raw = new Float32Array(12); let s = 0;
-      for (let i = 0; i < 12; i++) { raw[i] = 8 * Math.log1p(4 * lin[f * 12 + i]); s += lin[f * 12 + i]; }
-      const o = new Float32Array(12);
-      if (prev) for (let i = 0; i < 12; i++) o[i] = Math.max(0, raw[i] - prev[i]);
-      prev = raw;
-      if (s < 0.02) continue;                                            // silenzio: saltato come dal vivo
-      map[f] = frames.length;
-      frames.push({ c: norma(raw.slice()), o: norma(o) });
-    }
-    // fotogramma (tra quelli non muti) di un istante in semiminime
-    const fDi = q => { let f = Math.max(0, Math.min(nF - 1, Math.round(q * sq * fps))); while (f < nF - 1 && map[f] < 0) f++; return Math.max(0, map[f]); };
-    const giri = P.pagine.slice(1).map((m, k) => ({ p: k + 1, f: fDi(P.misure[m]) }));
-    return { frames, giri, fDi, nPagine: P.pagine.length };
-  }
-
   /* Una partitura da più pagine lette una per una (OMR pagina per pagina): battute in fila, una pagina nuova per pezzo. */
   function unisciPagine(lista) {
     const out = { note: [], misure: [], numeri: [], pagine: [], tempo: null, fine: 0, geo: [] };
@@ -334,6 +369,16 @@ const GPM = (function () {
     if (!out.geo.some(Boolean)) delete out.geo;
     return out;
   }
+  /* Battute impossibili dell'OMR (es. op. 9 n. 2 b. 24: 136,5 semiminime, il lettore ha ripetuto la stessa nota 270 volte):
+     una battuta lunga più di 4 volte la mediana (e di 24 semiminime) si accorcia a 2 mediane, tenendo solo le note che ci stanno. */
+  function risana(P) {
+    const n = P.misure.length; if (n < 8) return P;
+    const L = P.misure.map((m, i) => (i + 1 < n ? P.misure[i + 1] : P.fine) - m), med = L.slice().sort((a, b) => a - b)[n >> 1], tetto = Math.max(24, 4 * med);
+    if (!L.some(l => l > tetto)) return P;
+    const misure = [], note = []; let off = 0, i = 0; const N = P.note.slice().sort((a, b) => a[0] - b[0]);
+    P.misure.forEach((m, k) => { const l = L[k] > tetto ? 2 * med : L[k]; misure.push(off); while (i < N.length && (N[i][0] < m + L[k] - 1e-6 || k === n - 1)) { const d = N[i][0] - m; if (L[k] <= tetto || d < l) note.push([off + d, N[i][1], N[i][2]]); i++; } off += l; });
+    return Object.assign({}, P, { misure, note, fine: off });
+  }
   /* Forma compatta per note.js e IndexedDB: vettore piatto di note, tre decimali. */
   function compatta(P) {
     const r = x => Math.round(x * 1000) / 1000;
@@ -342,5 +387,5 @@ const GPM = (function () {
     return C;
   }
 
-  return { unisciPagine, compatta, leggiMusicXML, rifDaNote, fft, estrattore, impacchetta, spacchetta, dist, inseguitore, prova, inizioPagina, paginaDi };
+  return { unisciPagine, compatta, risana, leggiMusicXML, rifDaNote, spettrografo, estrattore, impacchetta, spacchetta, inseguitore, prova, inizioPagina, paginaDi, INS };
 })();

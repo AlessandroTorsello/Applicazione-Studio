@@ -37,7 +37,7 @@ function pratica(V, audio, s) {   // spezzoni di audio vero -> esecuzione di stu
   T.t_inizio = 0; T.t_fine = t; return { audio: { sr, x: y }, V: T, attacchi, pagina0: T.pagina.find(p => p >= 0) };
 }
 /* fotogrammi dell'estrattore in memoria su disco (solo motori con y/a), per tarare in fretta l'inseguitore */
-const RETE = process.env.GP_RETE_FILE || path.join(path.dirname(MOT), 'rete.js'), haRete = !!GPM.spettrografo, tag = haRete && o.cache ? require('crypto').createHash('md5').update(fs.readFileSync(RETE)).digest('hex').slice(0, 8) : '';
+const RETE = process.env.GP_RETE_FILE || [path.join(path.dirname(MOT), 'rete.js'), path.join(path.dirname(MOT), '61-girapagine-rete.js')].find(f => fs.existsSync(f)), haRete = !!GPM.spettrografo, tag = haRete && o.cache ? require('crypto').createHash('md5').update(fs.readFileSync(RETE)).digest('hex').slice(0, 8) : '';
 function estrai(chiave, audio, t0) {
   if (!haRete || !o.cache) return null;
   const f = `${DATI}/cache/${tag}_${chiave}.f32`, L = 179; let D;
