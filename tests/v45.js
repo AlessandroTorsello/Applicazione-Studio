@@ -13,7 +13,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => { errs.push('finestra di sistema: ' + d.message()); d.dismiss(); });
   const shot = async name => { if (shots) { await w(250); await p.screenshot({ path: `${shots}/${name}.png`, fullPage: true }); } };
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '5.2.0', 'versione 5.2.0');
+  ok(await p.evaluate(() => APP_VERSION) === '5.2.1', 'versione 5.2.1');
 
   /* analisi di una disposizione: coppie stesso brano attaccate (anche ultimo→primo), coppie vicine nella partitura nello stesso circuito */
   const esame = () => p.evaluate(() => {

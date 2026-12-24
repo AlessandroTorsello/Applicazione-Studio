@@ -123,6 +123,8 @@ details.sub2>div{padding:0 12px 12px}
 .slot .nm{flex:1;min-width:0}
 .slot .nm .t{display:block;font-size:var(--t-sm);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ib{background:var(--bg2);border:1px solid var(--line);border-radius:8px;min-width:38px;height:38px;font-size:var(--t-md)}
+.ib.gpb{display:inline-flex;align-items:center;justify-content:center;margin-right:6px;color:var(--accent)}
+.ib.gpb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 select.sel{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%}
 /* run */
 .runh{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top)) 16px 8px}
@@ -595,6 +597,8 @@ details.reg{margin:0 0 8px}
 .lgbar{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:2;display:flex;align-items:center;gap:8px;background:rgba(20,20,22,.88);color:#f3f4f6;border-radius:16px;padding:6px 8px;transition:opacity .3s,transform .3s;font-size:var(--t-sm)}
 .lgbar.nascosta{opacity:0;transform:translateY(120%);pointer-events:none}
 .lgb{background:none;border:0;color:inherit;font-size:var(--t-lg);padding:6px 10px;min-height:44px;min-width:44px;border-radius:12px}
+.lgses{font-size:var(--t-xs);font-weight:600;opacity:.85;white-space:nowrap}
+.lgses b{font-variant-numeric:tabular-nums;margin-left:4px}
 .lgb.big{background:#f3f4f6;color:#111;font-size:var(--t-sm);font-weight:700;padding:8px 16px}
 .lgb.big.on{background:#c96442;color:#fff}
 .lgnum{font-variant-numeric:tabular-nums;opacity:.85;white-space:nowrap}
@@ -604,6 +608,8 @@ details.reg{margin:0 0 8px}
 .opt{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
 .opt input{margin-top:4px;width:20px;height:20px;flex:none}
 .opt>span{display:flex;flex-direction:column;gap:2px}
+.lgload{display:flex;flex-direction:column;align-items:center;gap:2px}
+.lgload small{display:block;font-size:var(--t-xs);font-weight:500;opacity:.8}
 
 /* ===================== versione 2.1: dimensioni e stili ===================== */
 /* Dimensioni: testo di base più piccolo e titoli meno ingombranti; in più la misura «piccolo». */
@@ -802,7 +808,7 @@ const OMR_DATI = null;
 <script>
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '5.2.0';
+const APP_VERSION = '5.2.1';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -1138,6 +1144,8 @@ const ICO = {
 /* 5.2: «Gira pagine» (64-girapagine.js), chiesta da Alessandro il 24/12/2026 come sezione a sé. */
 const TABS = [['home', 'Oggi'], ['history', 'Storico'], ['leggio', 'Gira pagine'], ['analisi', 'Analisi'], ['settings', 'Impostazioni']];
 let analisiTab = 'carico';
+/* 5.2.1: dalla sessione aperta al gira pagine con un tocco (la sessione resta aperta e il cronometro continua). */
+const gpBtn = () => `<button class="ib gpb" data-act="go" data-h="#leggio" aria-label="Gira pagine (la sessione continua)"><svg viewBox="0 0 24 24" aria-hidden="true">${ICO.leggio}</svg></button>`;
 const hashTab = id => '#' + (id === 'analisi' ? analisiTab : id);
 /* Barra in basso delle schermate principali; con una sessione aperta mostra sempre come riprenderla. */
 function tabs(cur, noResume) {
@@ -1698,7 +1706,7 @@ function renderFree(S) {
   const perB = {}; S.log.forEach(l => { perB[l.brano] = (perB[l.brano] || 0) + (l.secondi || 0); });
   const T = S.timer, running = !!T.since;
   const bt = id => (perB[id] || 0) + (id === S.corrente ? T.slot + tRun(T) : 0);
-  app.innerHTML = `<div class="runh ${running ? '' : 'paused'}"><div class="l1"><span class="grow">Sessione libera</span><button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
+  app.innerHTML = `<div class="runh ${running ? '' : 'paused'}"><div class="l1"><span class="grow">Sessione libera</span>${gpBtn()}<button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
     <div class="timers"><span>Sessione <b id="t-sess">${fmtClock(T.sess + tRun(T))}</b></span>
       <button class="ib pausebtn" data-act="pause">${running ? 'Pausa' : 'Riprendi'}</button></div></div>
   <main class="wrap" style="padding-bottom:calc(110px + env(safe-area-inset-bottom))">
@@ -2267,7 +2275,7 @@ function runHead(S, extra) {
   const { c, a, s } = S.pos, circ = S.circuiti[c], sl = circ.slot[s], T = S.timer, running = !!T.since, pr = progress(S);
   const chips = circ.slot.map((x, i) => `<span class="chip ${i === s ? 'cur' : i < s ? 'done' : ''} ${isDropped(S, c, a, x) ? 'drop' : ''}">${esc(x.etichetta)}</span>`).join('');
   return `<div class="runh ${running ? '' : 'paused'}">
-    <div class="l1"><span class="grow">Circuito ${circ.n} · Andata ${a}/${circ.andate_previste} · Slot ${esc(sl.etichetta)}</span><button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
+    <div class="l1"><span class="grow">Circuito ${circ.n} · Andata ${a}/${circ.andate_previste} · Slot ${esc(sl.etichetta)}</span>${gpBtn()}<button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
     ${extra.lines || ''}
     <div class="pos">${chips}${extra.dots || ''}</div>
     <div class="progrow"><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.tot}" aria-valuenow="${pr.done}" aria-label="Avanzamento della sessione"><span style="width:${(pr.done / pr.tot * 100).toFixed(1)}%"></span></div><span>slot ${pr.done + 1} di ${pr.tot}</span></div>
@@ -2581,6 +2589,7 @@ function runMenu() {
     ${S.tipo === 'circuito' ? `<button class="btn dropb" data-act="addandata">Aggiungi un'andata<small>circuito ${S.circuiti[S.pos.c].n}: ora ${S.circuiti[S.pos.c].andate_previste} andate</small></button>` : ''}
     ${S.tipo === 'circuito' && S.modo !== 'libero' ? '<button class="btn" data-act="circedit">Modifica il circuito: aggiungi o togli frammenti</button>' : ''}
     ${S.tipo !== 'libera' && S.modo !== 'libero' ? '<button class="btn" data-act="go" data-h="#rules">Sigle e regole</button>' : ''}
+    <button class="btn" data-act="go" data-h="#leggio">Gira pagine (la sessione resta aperta)</button>
     <button class="btn" data-act="go" data-h="#home">Vai alla home (la sessione resta aperta)</button>
     <button class="btn primary" data-act="endsession">Termina e salva la sessione</button>
     <button class="btn" data-act="closesheet">Chiudi</button>
@@ -3206,7 +3215,7 @@ function renderCuc(S) {
   const T = S.timer, running = !!T.since, n = S.frammenti.length - 1, g = S.pos.g, r = S.pos.r, a = fr(S.frammenti[g]), b = fr(S.frammenti[g + 1]);
   if (!a || !b) { closeSession(); return; }
   app.innerHTML = `<div class="runh ${running ? '' : 'paused'}">
-    <div class="l1"><span class="grow">Cucitura · giuntura ${g + 1} di ${n}</span><button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
+    <div class="l1"><span class="grow">Cucitura · giuntura ${g + 1} di ${n}</span>${gpBtn()}<button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
     <div class="l2">${esc(branoNome(S.brano))}</div>
     <div class="l3"><b class="bat">${esc(a.battute)}</b>→ <b class="bat">${esc(b.battute)}</b></div>
     <div class="progrow"><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${g}" aria-label="Avanzamento della sessione"><span style="width:${(g / n * 100).toFixed(1)}%"></span></div><span>giuntura ${g + 1} di ${n}</span></div>
@@ -3266,7 +3275,7 @@ function provaFinalize(S) {
 }
 function renderProva(S) {
   const T = S.timer, running = !!T.since, n = S.frammenti.length;
-  app.innerHTML = `<div class="runh ${running ? '' : 'paused'}"><div class="l1"><span class="grow">Prova</span><button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
+  app.innerHTML = `<div class="runh ${running ? '' : 'paused'}"><div class="l1"><span class="grow">Prova</span>${gpBtn()}<button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
     <div class="timers"><span>Sessione <b id="t-sess">${fmtClock(T.sess + tRun(T))}</b></span><button class="ib pausebtn" data-act="pause">${running ? 'Pausa' : 'Riprendi'}</button></div></div>
   <main class="wrap" style="padding-bottom:calc(110px + env(safe-area-inset-bottom))">
     ${pausedBanner(S)}
@@ -4961,7 +4970,7 @@ function newsSheet() {
   openSheet(`<h2>Novità della versione 5</h2>
     <ul class="news">
       <li><b>Telefono e tablet insieme (5.2).</b> In Impostazioni › Google Drive collega i due dispositivi allo stesso account: i dati si uniscono da soli quando apri o chiudi l'app, e ogni giorno un backup va nella cartella «Summum Studium» del tuo Drive.</li>
-      <li><b>Gira pagine (5.2),</b> nella barra in basso: scegli un brano che studi o carica un PDF. Mentre suoni, ascolta e gira da sola.</li>
+      <li><b>Gira pagine (5.2),</b> nella barra in basso e, durante la sessione, con l'icona in alto: un brano che studi o qualsiasi PDF. Ascolta e gira da sola.</li>
       <li><b>Pause come in Anki (5.1).</b> Contano tutti i voti del passaggio: Lento e poi Quasi torna prima di un Quasi al primo voto. Stabilità, difficoltà e tenuta sono nella sua pagina.</li>
       <li><b>Tarate sui tuoi ritest (5.1),</b> brano per brano. Molte si accorciano: all'inizio trovi più passaggi da ripassare. Se sono troppi, abbassa la retention in Analisi › Carico.</li>
       <li><b>Analisi</b>, nella barra in basso: Carico, Brani (la mappa, con le zone ferme) e Passaggi (chi è fermo, che cosa unire). Sigle e regole sono in Impostazioni.</li>
@@ -5652,9 +5661,9 @@ async function lgImporta(files) {
 SCREENS.leggio = () => {
   const cat = lgCatalogo();
   app.innerHTML = topbar('Gira pagine', 'Suona: ascolta e gira da solo') + `<main class="wrap tabbed lgmain">
-    <label class="btn primary xl lgload"><input type="file" id="lg-file" accept="application/pdf,image/*" multiple hidden>Carica un PDF o delle foto</label>
+    <label class="btn primary xl lgload"><input type="file" id="lg-file" accept="application/pdf,image/*" multiple hidden>Carica uno spartito qualsiasi<small>PDF o foto, anche di brani che non sono nell'app</small></label>
     <p class="small muted" id="lg-carica" style="margin:-2px 0 14px;min-height:1em"></p>
-    ${cat.length ? `<div class="label" style="margin:6px 0 8px">I brani che stai studiando</div>
+    ${cat.length ? `<div class="label" style="margin:6px 0 8px">Già pronti: i brani che stai studiando</div>
       ${cat.map(s => `<button class="dayrow" data-lg="${esc(s.id)}"><div class="d"><span>${esc(s.nome)}</span><span class="small muted">${s.n} pagine</span></div><div class="small muted">${s.note ? 'Gira da solo dalla prima volta' : 'Gira a mano'}</div></button>`).join('')}` : ''}
     <div id="lg-miei"></div>
     ${OMR_C ? '' : '<p class="small muted">In questa versione dell\'app gli spartiti caricati non si leggono in note: la prima volta giri tu (la prova), poi giro da solo.</p>'}
@@ -5682,9 +5691,11 @@ function lgStatoNote(s) {
 
 /* ---------- il leggio: una pagina (o due affiancate), girata dall'ascolto ---------- */
 let LG = null;   // stato del leggio aperto
+const lgUltima = {};   // 5.2.1: pagina a cui eri, per tornarci dopo essere passato alla sessione
 function leggioEsci(schermata) { if (LG && schermata !== 'suona') lgChiudi(); }
 function lgChiudi() {
   if (!LG) return;
+  lgUltima[LG.id] = LG.p;
   lgStop(true);
   document.removeEventListener('keydown', LG.keys);
   window.removeEventListener('resize', LG.resize);
@@ -5702,14 +5713,14 @@ SCREENS.suona = async id => {
     <button class="lgzona sx" id="lg-sx" aria-label="Pagina precedente"></button><button class="lgzona dx" id="lg-dx" aria-label="Pagina seguente"></button>
     <div class="lgbar" id="lg-bar">
       <button class="lgb" id="lg-esci" aria-label="Esci">‹</button>
-      <span class="lgnum" id="lg-num"></span>
+      <span class="lgnum" id="lg-num"></span>${D.sessione_aperta ? `<button class="lgb lgses" id="lg-ses" aria-label="Torna alla sessione">Sessione <b data-live="sess">${fmtClock(D.sessione_aperta.timer.sess + tRun(D.sessione_aperta.timer))}</b></button>` : ''}
       <span class="lgstato grow" id="lg-stato" role="status"></span>
       <button class="lgb" id="lg-opz" aria-label="Opzioni">⋯</button>
       <button class="lgb big" id="lg-ascolta">Ascolta</button>
     </div></div>`;
   const sp = await lgSpartito(id);
   if (!sp) { app.innerHTML = header('Gira pagine', '', '#leggio') + '<main class="wrap"><div class="empty"><b>Spartito non trovato</b><span>Forse è stato eliminato da questo dispositivo.</span></div></main>'; return; }
-  if (!LG) LG = { id, p: 0, sopra: false, ascolto: false };
+  if (!LG) LG = { id, p: lgUltima[id] || 0, sopra: false, ascolto: false };
   LG.sp = sp; LG.rif = await lgNote(sp).catch(() => null);
   LG.keys = e => {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -5725,6 +5736,7 @@ SCREENS.suona = async id => {
   $('#lg-dx').addEventListener('click', () => lgGiraMano(1));
   $('#lg-pag').addEventListener('click', () => lgBarra(true));
   $('#lg-esci').addEventListener('click', () => goBack('#leggio'));
+  if ($('#lg-ses')) $('#lg-ses').addEventListener('click', () => go('#run'));
   $('#lg-ascolta').addEventListener('click', () => lgToggle());
   $('#lg-opz').addEventListener('click', () => lgOpzioni());
   requestWake();

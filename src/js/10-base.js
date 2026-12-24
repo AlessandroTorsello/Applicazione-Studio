@@ -1,6 +1,6 @@
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '5.2.0';
+const APP_VERSION = '5.2.1';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -336,6 +336,8 @@ const ICO = {
 /* 5.2: «Gira pagine» (64-girapagine.js), chiesta da Alessandro il 24/12/2026 come sezione a sé. */
 const TABS = [['home', 'Oggi'], ['history', 'Storico'], ['leggio', 'Gira pagine'], ['analisi', 'Analisi'], ['settings', 'Impostazioni']];
 let analisiTab = 'carico';
+/* 5.2.1: dalla sessione aperta al gira pagine con un tocco (la sessione resta aperta e il cronometro continua). */
+const gpBtn = () => `<button class="ib gpb" data-act="go" data-h="#leggio" aria-label="Gira pagine (la sessione continua)"><svg viewBox="0 0 24 24" aria-hidden="true">${ICO.leggio}</svg></button>`;
 const hashTab = id => '#' + (id === 'analisi' ? analisiTab : id);
 /* Barra in basso delle schermate principali; con una sessione aperta mostra sempre come riprenderla. */
 function tabs(cur, noResume) {

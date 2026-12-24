@@ -137,9 +137,9 @@ async function lgImporta(files) {
 SCREENS.leggio = () => {
   const cat = lgCatalogo();
   app.innerHTML = topbar('Gira pagine', 'Suona: ascolta e gira da solo') + `<main class="wrap tabbed lgmain">
-    <label class="btn primary xl lgload"><input type="file" id="lg-file" accept="application/pdf,image/*" multiple hidden>Carica un PDF o delle foto</label>
+    <label class="btn primary xl lgload"><input type="file" id="lg-file" accept="application/pdf,image/*" multiple hidden>Carica uno spartito qualsiasi<small>PDF o foto, anche di brani che non sono nell'app</small></label>
     <p class="small muted" id="lg-carica" style="margin:-2px 0 14px;min-height:1em"></p>
-    ${cat.length ? `<div class="label" style="margin:6px 0 8px">I brani che stai studiando</div>
+    ${cat.length ? `<div class="label" style="margin:6px 0 8px">Già pronti: i brani che stai studiando</div>
       ${cat.map(s => `<button class="dayrow" data-lg="${esc(s.id)}"><div class="d"><span>${esc(s.nome)}</span><span class="small muted">${s.n} pagine</span></div><div class="small muted">${s.note ? 'Gira da solo dalla prima volta' : 'Gira a mano'}</div></button>`).join('')}` : ''}
     <div id="lg-miei"></div>
     ${OMR_C ? '' : '<p class="small muted">In questa versione dell\'app gli spartiti caricati non si leggono in note: la prima volta giri tu (la prova), poi giro da solo.</p>'}
@@ -167,9 +167,11 @@ function lgStatoNote(s) {
 
 /* ---------- il leggio: una pagina (o due affiancate), girata dall'ascolto ---------- */
 let LG = null;   // stato del leggio aperto
+const lgUltima = {};   // 5.2.1: pagina a cui eri, per tornarci dopo essere passato alla sessione
 function leggioEsci(schermata) { if (LG && schermata !== 'suona') lgChiudi(); }
 function lgChiudi() {
   if (!LG) return;
+  lgUltima[LG.id] = LG.p;
   lgStop(true);
   document.removeEventListener('keydown', LG.keys);
   window.removeEventListener('resize', LG.resize);
@@ -187,14 +189,14 @@ SCREENS.suona = async id => {
     <button class="lgzona sx" id="lg-sx" aria-label="Pagina precedente"></button><button class="lgzona dx" id="lg-dx" aria-label="Pagina seguente"></button>
     <div class="lgbar" id="lg-bar">
       <button class="lgb" id="lg-esci" aria-label="Esci">‹</button>
-      <span class="lgnum" id="lg-num"></span>
+      <span class="lgnum" id="lg-num"></span>${D.sessione_aperta ? `<button class="lgb lgses" id="lg-ses" aria-label="Torna alla sessione">Sessione <b data-live="sess">${fmtClock(D.sessione_aperta.timer.sess + tRun(D.sessione_aperta.timer))}</b></button>` : ''}
       <span class="lgstato grow" id="lg-stato" role="status"></span>
       <button class="lgb" id="lg-opz" aria-label="Opzioni">⋯</button>
       <button class="lgb big" id="lg-ascolta">Ascolta</button>
     </div></div>`;
   const sp = await lgSpartito(id);
   if (!sp) { app.innerHTML = header('Gira pagine', '', '#leggio') + '<main class="wrap"><div class="empty"><b>Spartito non trovato</b><span>Forse è stato eliminato da questo dispositivo.</span></div></main>'; return; }
-  if (!LG) LG = { id, p: 0, sopra: false, ascolto: false };
+  if (!LG) LG = { id, p: lgUltima[id] || 0, sopra: false, ascolto: false };
   LG.sp = sp; LG.rif = await lgNote(sp).catch(() => null);
   LG.keys = e => {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -210,6 +212,7 @@ SCREENS.suona = async id => {
   $('#lg-dx').addEventListener('click', () => lgGiraMano(1));
   $('#lg-pag').addEventListener('click', () => lgBarra(true));
   $('#lg-esci').addEventListener('click', () => goBack('#leggio'));
+  if ($('#lg-ses')) $('#lg-ses').addEventListener('click', () => go('#run'));
   $('#lg-ascolta').addEventListener('click', () => lgToggle());
   $('#lg-opz').addEventListener('click', () => lgOpzioni());
   requestWake();

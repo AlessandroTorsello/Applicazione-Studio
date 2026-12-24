@@ -225,7 +225,7 @@ function newsSheet() {
   openSheet(`<h2>Novità della versione 5</h2>
     <ul class="news">
       <li><b>Telefono e tablet insieme (5.2).</b> In Impostazioni › Google Drive collega i due dispositivi allo stesso account: i dati si uniscono da soli quando apri o chiudi l'app, e ogni giorno un backup va nella cartella «Summum Studium» del tuo Drive.</li>
-      <li><b>Gira pagine (5.2),</b> nella barra in basso: scegli un brano che studi o carica un PDF. Mentre suoni, ascolta e gira da sola.</li>
+      <li><b>Gira pagine (5.2),</b> nella barra in basso e, durante la sessione, con l'icona in alto: un brano che studi o qualsiasi PDF. Ascolta e gira da sola.</li>
       <li><b>Pause come in Anki (5.1).</b> Contano tutti i voti del passaggio: Lento e poi Quasi torna prima di un Quasi al primo voto. Stabilità, difficoltà e tenuta sono nella sua pagina.</li>
       <li><b>Tarate sui tuoi ritest (5.1),</b> brano per brano. Molte si accorciano: all'inizio trovi più passaggi da ripassare. Se sono troppi, abbassa la retention in Analisi › Carico.</li>
       <li><b>Analisi</b>, nella barra in basso: Carico, Brani (la mappa, con le zone ferme) e Passaggi (chi è fermo, che cosa unire). Sigle e regole sono in Impostazioni.</li>

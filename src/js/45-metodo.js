@@ -559,7 +559,7 @@ function renderCuc(S) {
   const T = S.timer, running = !!T.since, n = S.frammenti.length - 1, g = S.pos.g, r = S.pos.r, a = fr(S.frammenti[g]), b = fr(S.frammenti[g + 1]);
   if (!a || !b) { closeSession(); return; }
   app.innerHTML = `<div class="runh ${running ? '' : 'paused'}">
-    <div class="l1"><span class="grow">Cucitura · giuntura ${g + 1} di ${n}</span><button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
+    <div class="l1"><span class="grow">Cucitura · giuntura ${g + 1} di ${n}</span>${gpBtn()}<button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
     <div class="l2">${esc(branoNome(S.brano))}</div>
     <div class="l3"><b class="bat">${esc(a.battute)}</b>→ <b class="bat">${esc(b.battute)}</b></div>
     <div class="progrow"><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${g}" aria-label="Avanzamento della sessione"><span style="width:${(g / n * 100).toFixed(1)}%"></span></div><span>giuntura ${g + 1} di ${n}</span></div>
@@ -619,7 +619,7 @@ function provaFinalize(S) {
 }
 function renderProva(S) {
   const T = S.timer, running = !!T.since, n = S.frammenti.length;
-  app.innerHTML = `<div class="runh ${running ? '' : 'paused'}"><div class="l1"><span class="grow">Prova</span><button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
+  app.innerHTML = `<div class="runh ${running ? '' : 'paused'}"><div class="l1"><span class="grow">Prova</span>${gpBtn()}<button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
     <div class="timers"><span>Sessione <b id="t-sess">${fmtClock(T.sess + tRun(T))}</b></span><button class="ib pausebtn" data-act="pause">${running ? 'Pausa' : 'Riprendi'}</button></div></div>
   <main class="wrap" style="padding-bottom:calc(110px + env(safe-area-inset-bottom))">
     ${pausedBanner(S)}

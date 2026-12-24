@@ -264,7 +264,7 @@ function renderFree(S) {
   const perB = {}; S.log.forEach(l => { perB[l.brano] = (perB[l.brano] || 0) + (l.secondi || 0); });
   const T = S.timer, running = !!T.since;
   const bt = id => (perB[id] || 0) + (id === S.corrente ? T.slot + tRun(T) : 0);
-  app.innerHTML = `<div class="runh ${running ? '' : 'paused'}"><div class="l1"><span class="grow">Sessione libera</span><button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
+  app.innerHTML = `<div class="runh ${running ? '' : 'paused'}"><div class="l1"><span class="grow">Sessione libera</span>${gpBtn()}<button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
     <div class="timers"><span>Sessione <b id="t-sess">${fmtClock(T.sess + tRun(T))}</b></span>
       <button class="ib pausebtn" data-act="pause">${running ? 'Pausa' : 'Riprendi'}</button></div></div>
   <main class="wrap" style="padding-bottom:calc(110px + env(safe-area-inset-bottom))">

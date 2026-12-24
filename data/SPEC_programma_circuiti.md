@@ -680,6 +680,8 @@ Prove: `tests/unione.js` (unione, anche su 400 sessioni e 4000 voti) e `tests/v5
 
 Nuova scheda in basso, **Gira pagine**, tra Storico e Analisi. Una sola schermata: si carica uno spartito (PDF o foto) oppure si sceglie un brano che si sta studiando, e il leggio gira le pagine ascoltando dal microfono. Tutto avviene nel telefono, anche senza rete. Codice: `src/js/62-girapagine-motore.js` (ascolto e inseguimento), `src/js/63-omr.js` (lettura delle note), `src/js/64-girapagine.js` (schermate e archivio).
 
+**5.2.1:** con una sessione aperta, l'icona del gira pagine in alto (e «Gira pagine» nel menu della sessione) apre la sezione senza chiudere la sessione: il cronometro continua. Nel leggio il tasto «Sessione», con il tempo, riporta alla sessione; riaprendo lo stesso spartito si riparte dalla pagina a cui eri. La sezione non dipende dalla sessione: si può aprire qualsiasi spartito.
+
 ### 28.1 Da dove vengono le pagine
 
 - **Brani che stai studiando:** quelli del catalogo con le pagine preparate (`leggio/<brano>/pNNN.webp` e `leggio.json`, fuori dal repository come le partiture: `build.py` quarto argomento). Non si ricarica niente.

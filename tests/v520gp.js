@@ -1,4 +1,4 @@
-/* 5.2.0: gira pagine (64-girapagine.js, 62-girapagine-motore.js, SPEC § 28) nell'app vera, con un microfono finto
+/* 5.2.0-5.2.1: gira pagine (64-girapagine.js, 62-girapagine-motore.js, SPEC § 28) nell'app vera, con un microfono finto
    che suona un pianoforte sintetico (tests/girapagine/genera_audio.py, versione «corto»: 12 battute, 3 pagine).
    Uso: python3 tests/girapagine/genera_audio.py /tmp/gp_audio && node tests/v520gp.js /tmp/gp_audio [cartella schermate] */
 const { chromium } = require('playwright');
@@ -45,7 +45,7 @@ const U = 'file://' + T + '/docs/index.html';
   // la sezione è nella barra in basso
   ok(await p.locator('.tabs button', { hasText: 'Gira pagine' }).count() === 1, 'barra in basso: tasto «Gira pagine»');
   await p.locator('.tabs button', { hasText: 'Gira pagine' }).click(); await p.waitForTimeout(300);
-  ok((await p.textContent('main')).includes('I brani che stai studiando'), 'sezione: elenco dei brani del catalogo con le pagine');
+  ok((await p.textContent('main')).includes('brani che stai studiando'), 'sezione: elenco dei brani del catalogo con le pagine');
   ok(await p.locator('[data-lg="b:corto"]').count() === 1 && (await p.textContent('[data-lg="b:corto"]')).includes('Gira da solo'), 'brano con le note: «Gira da solo dalla prima volta»');
   if (shots) await p.screenshot({ path: shots + '/v520-sezione.png' });
 
@@ -127,6 +127,20 @@ const U = 'file://' + T + '/docs/index.html';
   ok(nota && nota.tipo === 'prova' && nota.giri === 3 && nota.n > 300, `prova salvata (${nota && nota.n} fotogrammi, ${nota && nota.giri} giri compreso l'inizio)`);
   await q.click('#lg-esci'); await q.waitForTimeout(500);
   ok((await q.textContent('#lg-miei')).includes('dalla tua prova'), 'elenco: «gira da solo (dalla tua prova)»');
+
+  // --- 5.2.1: dalla sessione aperta al gira pagine e ritorno; la sessione continua, il leggio riprende dalla stessa pagina ---
+  const r = await nuova();
+  await r.evaluate(() => startFree([CATALOGO.brani[0].id])); await r.waitForTimeout(400);
+  ok(await r.evaluate(() => location.hash) === '#run' && await r.locator('.runh .gpb').count() === 1, 'nella sessione c\'è il tasto del gira pagine');
+  await r.click('.runh .gpb'); await r.waitForTimeout(400);
+  ok(await r.evaluate(() => location.hash) === '#leggio' && await r.locator('.tabwrap .resume').count() === 1, 'gira pagine aperto, con «Sessione in corso · Riprendi» sotto');
+  await r.click('[data-lg="b:corto"]'); await r.waitForTimeout(800); await r.keyboard.press('ArrowRight'); await r.waitForTimeout(300);
+  ok(await r.locator('#lg-ses').count() === 1 && (await r.textContent('#lg-num')).trim().startsWith('2'), 'nel leggio: tasto per tornare alla sessione; pagina 2');
+  await r.mouse.click(400, 500); await r.waitForTimeout(300); await r.click('#lg-ses'); await r.waitForTimeout(400);
+  const ses = await r.evaluate(() => ({ h: location.hash, aperta: !!D.sessione_aperta, corre: !!D.sessione_aperta.timer.since }));
+  ok(ses.h === '#run' && ses.aperta && ses.corre, 'di nuovo nella sessione, ancora aperta e col cronometro che va');
+  await r.click('.runh .gpb'); await r.waitForTimeout(300); await r.click('[data-lg="b:corto"]'); await r.waitForTimeout(800);
+  ok((await r.textContent('#lg-num')).trim().startsWith('2'), 'riaperto il brano, riparte dalla pagina a cui eri');
 
   ok(!errs.length, 'nessun errore: ' + errs.join(' | '));
   await b.close();

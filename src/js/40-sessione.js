@@ -177,7 +177,7 @@ function runHead(S, extra) {
   const { c, a, s } = S.pos, circ = S.circuiti[c], sl = circ.slot[s], T = S.timer, running = !!T.since, pr = progress(S);
   const chips = circ.slot.map((x, i) => `<span class="chip ${i === s ? 'cur' : i < s ? 'done' : ''} ${isDropped(S, c, a, x) ? 'drop' : ''}">${esc(x.etichetta)}</span>`).join('');
   return `<div class="runh ${running ? '' : 'paused'}">
-    <div class="l1"><span class="grow">Circuito ${circ.n} · Andata ${a}/${circ.andate_previste} · Slot ${esc(sl.etichetta)}</span><button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
+    <div class="l1"><span class="grow">Circuito ${circ.n} · Andata ${a}/${circ.andate_previste} · Slot ${esc(sl.etichetta)}</span>${gpBtn()}<button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
     ${extra.lines || ''}
     <div class="pos">${chips}${extra.dots || ''}</div>
     <div class="progrow"><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.tot}" aria-valuenow="${pr.done}" aria-label="Avanzamento della sessione"><span style="width:${(pr.done / pr.tot * 100).toFixed(1)}%"></span></div><span>slot ${pr.done + 1} di ${pr.tot}</span></div>
@@ -491,6 +491,7 @@ function runMenu() {
     ${S.tipo === 'circuito' ? `<button class="btn dropb" data-act="addandata">Aggiungi un'andata<small>circuito ${S.circuiti[S.pos.c].n}: ora ${S.circuiti[S.pos.c].andate_previste} andate</small></button>` : ''}
     ${S.tipo === 'circuito' && S.modo !== 'libero' ? '<button class="btn" data-act="circedit">Modifica il circuito: aggiungi o togli frammenti</button>' : ''}
     ${S.tipo !== 'libera' && S.modo !== 'libero' ? '<button class="btn" data-act="go" data-h="#rules">Sigle e regole</button>' : ''}
+    <button class="btn" data-act="go" data-h="#leggio">Gira pagine (la sessione resta aperta)</button>
     <button class="btn" data-act="go" data-h="#home">Vai alla home (la sessione resta aperta)</button>
     <button class="btn primary" data-act="endsession">Termina e salva la sessione</button>
     <button class="btn" data-act="closesheet">Chiudi</button>
