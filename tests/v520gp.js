@@ -56,13 +56,15 @@ const U = 'file://' + T + '/docs/index.html';
   await p.click('[data-lg="b:corto"]'); await p.waitForTimeout(400);
   ok((await p.textContent('#lg-num')).trim() === '1 / 3', 'leggio aperto alla pagina 1 di 3');
   await p.click('#lg-ascolta');
-  const t0 = Date.now(), storia = [], cursori = []; let meta = false, ultimo = '';
+  const t0 = Date.now(), storia = [], cursori = [], tagli = []; let meta = false, ultimo = '';
   while (Date.now() - t0 < 30000) {
     await sleep(150);
     const n = (await p.textContent('#lg-num')).trim(), m = await p.locator('.lgmeta').count() > 0;
     const stato = (await p.textContent('#lg-stato')).trim();
     if (n !== ultimo || m !== meta) { storia.push({ t: ((Date.now() - t0) / 1000).toFixed(1), n, meta: m, stato }); ultimo = n; meta = m; }
     const cur = await p.evaluate(() => { const c = document.getElementById('lg-cur'); return c && !c.hidden ? c.querySelector('.linea').getBoundingClientRect().left : null; });
+    // 5.2.4: con la pagina che scorre, il rigo che stai suonando resta visibile sotto la linea
+    tagli.push(await p.evaluate(() => { const d = LG && LG.A ? lgDove(LG.A) : null; return { meta: !!document.querySelector('.lgmeta'), t: LG && LG.taglio, p: LG && LG.p, g: d && d.g }; }));
     if (cur != null) cursori.push(cur);
     if (m && shots && !fs.existsSync(shots + '/v520-meta.png')) await p.screenshot({ path: shots + '/v520-meta.png' });
   }
@@ -70,8 +72,29 @@ const U = 'file://' + T + '/docs/index.html';
   const pagine = storia.map(x => Number(x.n.split(' ')[0]));
   ok(pagine[pagine.length - 1] === 3, 'girato da solo fino alla pagina 3');
   ok(pagine.every((x, i) => i === 0 || x >= pagine[i - 1]), 'mai girato indietro');
-  ok(storia.some(x => x.meta), 'a metà pagina: compare la metà alta della pagina seguente prima del giro');
+  ok(storia.some(x => x.meta), 'pagina che scorre: prima del giro, sopra compare l\'inizio della pagina seguente');
+  const conMeta = tagli.filter(x => x.meta && x.t != null && x.g && x.g[0] === x.p);
+  ok(conMeta.length > 5 && conMeta.every(x => x.g[1] >= x.t - 0.001), `il rigo che stai suonando non è mai coperto dalla pagina seguente (${conMeta.length} letture)`);
+  ok(new Set(conMeta.map(x => x.p + ':' + x.t.toFixed(3))).size >= 2, 'la linea scende con te: almeno due posizioni diverse sulla stessa pagina');
   ok(cursori.length > 20 && new Set(cursori.map(Math.round)).size > 10, `cursore visibile mentre suoni e si muove (${cursori.length} letture, ${new Set(cursori.map(Math.round)).size} posizioni)`);
+  // 5.2.5: colore solo dentro il rigo; in «Riga in evidenza» sull'ultima battuta del rigo si vede già il seguente; linea che si può togliere
+  const fermo = await p.evaluate(async () => {
+    const A = LG.A, vecchio = A.ins, prima = { p: LG.p, sopra: LG.sopra, taglio: LG.taglio, muto: A.muto }, cur = () => { lgCursore(); const c = document.getElementById('lg-cur'), q = c.children; const r = e => e.getBoundingClientRect(); return { hidden: c.hidden, mez: r(q[1]).height, riga: r(q[3]), linea: getComputedStyle(q[5]).display, box: document.getElementById('lg-pag').getBoundingClientRect() }; };
+    const mostra = async st => { Object.assign(LG, st); lgMostra(); await Promise.all([...document.querySelectorAll('#lg-pag img')].map(i => i.decode())); };
+    // punto finto e fermo: l'ascolto continua ma non sposta niente (alimenta non fa nulla)
+    A.muto = false; A.ins = new Proxy({ pos: 0, fiducia: 1 }, { get: (o, k) => k in o ? o[k] : () => {} });
+    await mostra({ p: 0, sopra: false, taglio: null });
+    const mf = A.mf, at = i => (mf[i] + (i + 1 < mf.length ? mf[i + 1] : A.nRif)) / 2;
+    lgSalvaPref(Object.assign(lgPref(), { cursore: 'battuta', linea: true })); LG.A.ins.pos = at(0); const b0 = cur();
+    lgSalvaPref(Object.assign(lgPref(), { cursore: 'riga' })); LG.A.ins.pos = at(0); const r0 = cur(); LG.A.ins.pos = at(1); const r1 = cur();
+    lgSalvaPref(Object.assign(lgPref(), { linea: false })); const r2 = cur();
+    lgSalvaPref(Object.assign(lgPref(), { cursore: 'battuta', linea: true })); A.ins = vecchio; A.muto = prima.muto; await mostra({ p: prima.p, sopra: prima.sopra, taglio: prima.taglio });
+    return { b0, r0, r1, r2 };
+  });
+  const w = fermo.b0.box.width;
+  ok(!fermo.b0.hidden && fermo.b0.riga.width < 0.95 * w && fermo.b0.riga.left > fermo.b0.box.left + 0.03 * w, `«Riga e battuta»: il colore resta dentro il rigo (largo ${Math.round(fermo.b0.riga.width)} su ${Math.round(w)} px)`);
+  ok(fermo.r0.mez === 0 && fermo.r1.mez > 10, '«Riga in evidenza»: sull\'ultima battuta del rigo si vede già il rigo seguente');
+  ok(fermo.r1.linea !== 'none' && fermo.r2.linea === 'none' && !fermo.r2.hidden, 'linea che avanza: si toglie e si rimette, il modo resta');
   const t2 = storia.find(x => x.n.startsWith('2 '));
   ok(t2 && Number(t2.t) > 7 && Number(t2.t) < 16, `pagina 2 al momento giusto (vera a 9,7 s dall'inizio dell'audio, girata a ${t2 && t2.t} s dall'avvio)`);
   ok(/Segue|ascolto/.test(await p.textContent('#lg-stato')), 'stato: segue o in ascolto');
@@ -87,7 +110,7 @@ const U = 'file://' + T + '/docs/index.html';
   await p.click('#lg-opz'); await p.waitForTimeout(300);
   ok((await p.textContent('#sheet')).includes('Segue le note dello spartito'), 'opzioni: dice che segue le note');
   await p.click('#lgo-meta'); await p.waitForTimeout(100);
-  ok(await p.evaluate(() => JSON.parse(localStorage.getItem('circuiti_studio_v2')).leggio.pref.meta === false), 'opzione «a metà pagina» salvata');
+  ok(await p.evaluate(() => JSON.parse(localStorage.getItem('circuiti_studio_v2')).leggio.pref.meta === false), 'opzione «pagina che scorre» salvata');
   await p.click('#sheet [data-act="closesheet"]'); await p.waitForTimeout(400);
   ok(await p.evaluate(() => !!JSON.parse(localStorage.getItem('circuiti_studio_v2')).leggio.tempi['b:corto']), 'tempo suonato ricordato per la prossima volta');
 
