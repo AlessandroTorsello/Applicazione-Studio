@@ -808,7 +808,7 @@ const OMR_DATI = null;
 <script>
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '5.2.1';
+const APP_VERSION = '5.2.2';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -5111,33 +5111,42 @@ const GPM = (function () {
     const N = rif.length, fps = opz.fps || FPS_RIF;
     const LAM = opz.lambda || 0.97, FERMO = opz.fermo != null ? opz.fermo : 0.3;
     const INDIETRO = Math.round(1.5 * fps), AVANTI = Math.round(6 * fps), CONFERMA = Math.round(1.5 * fps);
-    let D1 = new Float32Array(N), D2 = new Float32Array(N), C = new Float32Array(N), dPrev = new Float32Array(N);
+    let D1 = new Float32Array(N), D2 = new Float32Array(N), D3 = new Float32Array(N), D4 = new Float32Array(N), C = new Float32Array(N);
+    let dPrev = new Float32Array(N), dPrev2 = new Float32Array(N), dPrev3 = new Float32Array(N);
     const d = new Float32Array(N);
     const KT = opz.kTempo != null ? opz.kTempo : 0.5, STORIA = Math.round(4 * fps);
+    // 5.2.2: quanto conta all'inizio la pagina aperta: poco, così un attacco da un punto qualsiasi si trova in 2-3 secondi;
+    // passi 3× e 4× più lenti per lo studio molto lento, a basso costo solo quando il tempo stimato è già lento (SPEC § 28.2)
+    const PRIMA = opz.prima != null ? opz.prima : 0.3, LENTO = opz.lento != null ? opz.lento : 0.05,
+      LENTO_VIA = opz.lentoVia != null ? opz.lentoVia : 0.3, SOGLIA_LENTO = opz.sogliaLento || 0.8;
     let pos = 0, n = 0, cand = -1, candN = 0, fiducia = 0, saltato = false, r = 1, storia = [];
     function riparti(da) {
       pos = Math.max(0, Math.min(N - 1, Math.round(da || 0)));
       // all'inizio la posizione indicata è favorita, le altre costano in proporzione alla distanza
       const base = 0.5 / (1 - LAM);
-      for (let i = 0; i < N; i++) { const pen = base + Math.min(1, Math.abs(i - pos) / (10 * fps)) * base; D1[i] = pen; D2[i] = pen; dPrev[i] = 0.5; }
+      for (let i = 0; i < N; i++) { const pen = base + Math.min(1, Math.abs(i - pos) / (10 * fps)) * PRIMA * base; D1[i] = D2[i] = D3[i] = D4[i] = pen; dPrev[i] = dPrev2[i] = dPrev3[i] = 0.5; }
       cand = -1; candN = 0; n = 0; storia = [];
     }
     riparti(opz.da || 0);
     function passo(f) {
       for (let i = 0; i < N; i++) d[i] = dist(f, rif[i]);
-      const l2 = LAM * LAM;
+      const l2 = LAM * LAM, l3 = l2 * LAM, l4 = l3 * LAM;
+      // i passi molto lenti costano poco solo quando stai già suonando lento (altrimenti farebbero restare indietro)
+      const LE = r < SOGLIA_LENTO ? LENTO : LENTO_VIA;
       for (let i = 0; i < N; i++) {
         let m = LAM * D1[i] + FERMO;                                   // fermo: il riferimento non avanza
         if (i >= 1) {
           m = Math.min(m, LAM * D1[i - 1],                             // diagonale
-            l2 * D2[i - 1] + LAM * dPrev[i]);                          // dal vivo 2× più lento
+            l2 * D2[i - 1] + LAM * dPrev[i],                           // dal vivo 2× più lento
+            l3 * D3[i - 1] + l2 * dPrev2[i] + LAM * dPrev[i] + LE,  // 3× e 4× più lento (studio molto lento)
+            l4 * D4[i - 1] + l3 * dPrev3[i] + l2 * dPrev2[i] + LAM * dPrev[i] + 2 * LE);
           if (i >= 2) m = Math.min(m, LAM * D1[i - 2] + 0.5 * d[i - 1] - 0.5 * d[i]);   // dal vivo 2× più veloce: media dei due
           if (i >= 3) m = Math.min(m, LAM * D1[i - 3] + 0.1 + (d[i - 2] + d[i - 1] - 2 * d[i]) / 3);   // 3× (tempo scritto molto più lento del tuo)
         }
         C[i] = d[i] + m;
       }
-      const t = D2; D2 = D1; D1 = C; C = t;
-      dPrev.set(d);
+      const t = D4; D4 = D3; D3 = D2; D2 = D1; D1 = C; C = t;
+      const u = dPrev3; dPrev3 = dPrev2; dPrev2 = dPrev; dPrev = u; dPrev.set(d);
       n++;
       // minimo vicino e minimo globale
       const a = Math.max(0, pos - INDIETRO), b = Math.min(N - 1, pos + AVANTI);
@@ -5156,7 +5165,7 @@ const GPM = (function () {
       // tempo: rapporto tra fotogrammi di riferimento e dal vivo negli ultimi 4 secondi
       if (saltato) storia = [];
       storia.push(pos); if (storia.length > STORIA) storia.shift();
-      if (storia.length > fps) r = Math.max(0.4, Math.min(2.5, (storia[storia.length - 1] - storia[0]) / (storia.length - 1)));
+      if (storia.length > fps) r = Math.max(0.2, Math.min(3, (storia[storia.length - 1] - storia[0]) / (storia.length - 1)));
       // fiducia: quanto il costo qui è più basso della mediana del riferimento (0-1)
       const vivo = D1[pos] * (1 - LAM);
       fiducia = Math.max(0, Math.min(1, (0.55 - vivo) / 0.35));

@@ -691,7 +691,7 @@ Nuova scheda in basso, **Gira pagine**, tra Storico e Analisi. Una sola schermat
 
 - **Ascolto:** chroma e attacchi (differenza positiva) da una FFT di 4096 campioni, sottratto il rumore di fondo per frequenza; i silenzi non muovono la posizione.
 - **Riferimento:** si costruisce dalle note (chroma sintetica con armonici e smorzamento, al tempo della partitura o a quello stimato l'ultima volta). Se le note non ci sono, si usa una **prova**: suoni una volta girando tu, e quella registrazione diventa il riferimento.
-- **Inseguimento:** DTW in linea con oblio (λ 0,97) su tutto il brano, passi da metà velocità a tre volte, finestra da −1,5 s a +6 s con un richiamo al tempo degli ultimi 4 s. Se un punto lontano combacia molto meglio per 1,5 s, salta lì (ripresa da un altro punto, salto di una ripetizione).
+- **Inseguimento:** DTW in linea con oblio (λ 0,97) su tutto il brano, passi da un quarto della velocità del riferimento a tre volte, finestra da −1,5 s a +6 s con un richiamo al tempo degli ultimi 4 s. I passi 3× e 4× più lenti (5.2.2) costano poco solo quando il tempo stimato è già sotto 0,8 del riferimento: così lo studio molto lento si segue, e a tempo normale l'inseguimento non resta indietro. Se un punto lontano combacia molto meglio per 1,5 s, salta lì (ripresa da un altro punto, salto avanti o indietro). All'inizio la pagina aperta conta poco (5.2.2): si può attaccare da qualsiasi punto, anche di un'altra pagina.
 - **Giro:** con «Mezza pagina», passata metà della pagina la metà alta mostra già la pagina dopo; il giro completo avviene all'inizio della nuova. In orizzontale due pagine affiancate. Anticipo regolabile (0-3 s).
 - **A mano, sempre:** tocco a sinistra o a destra, frecce, pedale Bluetooth, tasti del volume (nell'APK). Un giro a mano durante l'ascolto riallinea l'inseguimento.
 
@@ -714,5 +714,7 @@ Appena carichi uno spartito, l'app ne legge le note in sottofondo, pagina per pa
 `D.leggio = { tempi: { <id>: semiminime al minuto stimate l'ultima volta }, pref: { meta, inverti, anticipo } }`; i tempi valgono per i brani del catalogo, per i tuoi il tempo sta nelle note in IndexedDB. In IndexedDB `note` = `{ tipo: 'note' | 'prova', … }`; una prova fatta da te non viene sostituita dalla lettura automatica.
 
 ### 28.6 Quanto è provato
+
+**Tempo e punto d'attacco (5.2.2, `tests/girapagine_tempo.js`).** Riferimento dalle note al tempo scritto; esecuzioni sintetiche. Quota del tempo con la pagina giusta aperta: 0,35× 95%, 0,5× 98%, 0,6× con pause 100%, rubato 97%, 1,6× 99%, 2× 94%, tempo che va di continuo da 0,5× a 2× e ritorno 98%. Prima della 5.2.2 a 0,35× era 82%. Attacco a metà pagina: ritrovato in 2,5-3,5 s, anche con aperta un'altra pagina; dentro una ripresa identica (stesse note in due punti) solo quando la musica diverge, qui 8 s. Salto indietro ritrovato in 3,5 s, salto avanti in 4,4 s (prima 10 s). Il tempo da 0,35× a 2× è quello provato, non un limite noto: più lento o più veloce non è stato misurato.
 
 Solo su audio sintetico (pianoforte di fluidsynth, brano di 60 battute e 7 pagine con ripresa; versioni a tempo, rubato, lento, veloce, da metà, con salto, con rumore). Giri entro −4/+1,5 s su 35: riferimento dalle note esatte 33, dalle note con il 12% di errori 34, dalla prova 29. Nessuna prova su un pianoforte vero né su un telefono reale.

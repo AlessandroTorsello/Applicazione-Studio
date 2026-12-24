@@ -85,10 +85,15 @@ def tempo_map(kind, nbeats):
         return np.full(nbeats, BEAT / 0.6)
     if kind == 'veloce':
         return np.full(nbeats, BEAT / 1.25)
+    if kind.startswith('x'):  # 5.2.1: tempo costante a un fattore qualsiasi del tempo scritto (x0.35 = molto lento)
+        return np.full(nbeats, BEAT / float(kind[1:]))
+    if kind == 'accel':       # 5.2.1: da metà del tempo al doppio e di nuovo giù, in modo continuo
+        f = 0.5 + 1.5 * (0.5 - 0.5 * np.cos(2 * np.pi * b / max(1, nbeats - 1)))
+        return BEAT / f
     raise ValueError(kind)
 
 def rendi(nome, kind, sf, rumore_db=None, sbagliate=0.0, pause=(), da_battuta=0, ripeti=None, vel_jit=8, gain=0.6):
-    """ripeti=(a, b): dopo la battuta b torna alla battuta a (salto indietro) e prosegue."""
+    """ripeti=(a, b): dopo la battuta b torna alla battuta a (salto indietro, o avanti se a > b) e prosegue."""
     ordine = list(range(da_battuta, NB))
     if ripeti:
         a, bb = ripeti; k = ordine.index(bb)
@@ -138,6 +143,16 @@ V['veloce'] = rendi('veloce', 'veloce', 'tim', rumore_db=-40)
 V['da_meta'] = rendi('da_meta', 'rubato', 'fluid', da_battuta=24, rumore_db=-40)
 V['salto'] = rendi('salto', 'rif', 'tim', ripeti=(8, 21), rumore_db=-40)
 V['sporco'] = rendi('sporco', 'rubato', 'tim', rumore_db=-28, sbagliate=0.06, vel_jit=15)
+# 5.2.1: tempo molto diverso da quello scritto, e attacchi da punti qualsiasi senza dire dove
+V['x035'] = rendi('x035', 'x0.35', 'tim', rumore_db=-40)
+V['x05'] = rendi('x05', 'x0.5', 'fluid', rumore_db=-40)
+V['x16'] = rendi('x16', 'x1.6', 'fluid', rumore_db=-40)
+V['x20'] = rendi('x20', 'x2.0', 'tim', rumore_db=-40)
+V['accel'] = rendi('accel', 'accel', 'tim', rumore_db=-40)
+V['da_b13'] = rendi('da_b13', 'x0.6', 'tim', da_battuta=13, rumore_db=-40)
+V['da_b37'] = rendi('da_b37', 'rubato', 'fluid', da_battuta=37, rumore_db=-40)
+V['da_b50'] = rendi('da_b50', 'x1.4', 'tim', da_battuta=50, rumore_db=-40)
+V['salto_av'] = rendi('salto_av', 'x0.7', 'fluid', ripeti=(44, 20), rumore_db=-40)
 json.dump(info, open(os.path.join(OUT, 'pagine.json'), 'w'), indent=1)
 print(json.dumps({k: v['durata'] for k, v in V.items()}))
 
