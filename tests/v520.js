@@ -1,4 +1,4 @@
-/* 5.2.0: gira pagine (64-girapagine.js, 62-girapagine-motore.js, SPEC § 27) nell'app vera, con un microfono finto
+/* 5.2.0: gira pagine (64-girapagine.js, 62-girapagine-motore.js, SPEC § 28) nell'app vera, con un microfono finto
    che suona un pianoforte sintetico (tests/girapagine/genera_audio.py, versione «corto»: 12 battute, 3 pagine).
    Uso: python3 tests/girapagine/genera_audio.py /tmp/gp_audio && node tests/v520.js /tmp/gp_audio [cartella schermate] */
 const { chromium } = require('playwright');

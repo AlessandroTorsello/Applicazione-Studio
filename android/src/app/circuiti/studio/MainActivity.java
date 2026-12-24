@@ -15,11 +15,17 @@ import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.ArrayList;
 
 /**
@@ -31,7 +37,10 @@ import java.util.ArrayList;
  *  - scelta di file con tipi (PDF, immagini) e scelta multipla;
  *  - tasti del volume e tasti multimediali (molti pedali Bluetooth) inoltrati a JavaScript
  *    solo quando l'app li chiede (AndroidApp.captureKeys(true));
- *  - schermo intero (AndroidApp.fullscreen(true)).
+ *  - schermo intero (AndroidApp.fullscreen(true));
+ *  - i file dell'APK anche da https://appassets.androidplatform.net/assets/… (con CORS aperto): fetch non legge
+ *    file://, e i modelli dell'OMR (assets/omr/) si caricano così. La pagina resta su file://, quindi i dati
+ *    salvati (localStorage, IndexedDB) non cambiano.
  * Compilazione: android/compila_involucro.sh
  */
 public class MainActivity extends Activity {
@@ -63,6 +72,21 @@ public class MainActivity extends Activity {
                 if (url.startsWith("file:")) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { }
                 return true;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                String path = u.getPath();
+                if (!ASSETS_HOST.equals(u.getHost()) || path == null || !path.startsWith("/assets/") || path.contains("..")) return null;
+                Map<String, String> h = new HashMap<String, String>();
+                h.put("Access-Control-Allow-Origin", "*");
+                try {
+                    InputStream in = getAssets().open(path.substring(8));
+                    return new WebResourceResponse(mime(path), null, 200, "OK", h, in);
+                } catch (Exception e) {
+                    return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", h, new ByteArrayInputStream(new byte[0]));
+                }
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -117,6 +141,16 @@ public class MainActivity extends Activity {
         setContentView(web);
         if (bundle == null) web.loadUrl("file:///android_asset/index.html");
         else web.restoreState(bundle);
+    }
+
+    private static final String ASSETS_HOST = "appassets.androidplatform.net";
+
+    private static String mime(String p) {
+        if (p.endsWith(".js") || p.endsWith(".mjs")) return "text/javascript";
+        if (p.endsWith(".wasm")) return "application/wasm";
+        if (p.endsWith(".json")) return "application/json";
+        if (p.endsWith(".webp")) return "image/webp";
+        return "application/octet-stream";
     }
 
     private boolean chiedeSoloAudio(PermissionRequest req) {

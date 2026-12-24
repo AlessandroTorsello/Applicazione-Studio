@@ -5,3 +5,5 @@
 node_modules/
 docs/partiture/
 docs/leggio/
+docs/omr/
+__pycache__/

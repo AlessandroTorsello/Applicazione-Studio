@@ -107,8 +107,8 @@ def main():
         add('AndroidManifest.xml', patch_manifest(open(os.path.join(BASE, 'AndroidManifest.xml'), 'rb').read(), a.version_code, a.version_name))
         add('assets/index.html', open(a.html, 'rb').read())
         # 4.0: ritagli delle partiture accanto a index.html (docs/partiture/<brano>/*.webp), se compilati
-        # 5.2: anche il leggio del gira pagine (docs/leggio/<brano>/) e pdf.js (docs/vendor/)
-        for cartella in ('partiture', 'leggio', 'vendor'):
+        # 5.2: anche il leggio del gira pagine (docs/leggio/<brano>/), pdf.js (docs/vendor/) e l'OMR (docs/omr/)
+        for cartella in ('partiture', 'leggio', 'vendor', 'omr'):
             pdir = os.path.join(os.path.dirname(os.path.abspath(a.html)), cartella)
             for root, _d, files in sorted(os.walk(pdir)):
                 for f in sorted(files):

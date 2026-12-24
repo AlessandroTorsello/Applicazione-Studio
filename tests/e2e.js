@@ -26,7 +26,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
 
   await p.goto(U); await w();
   await shot('home-vuota');
-  ok(await p.locator('.tabs button').count() === 4, 'barra con 4 schede');
+  ok(await p.locator('.tabs button').count() === 5, 'barra con 5 schede (5.2: Gira pagine)');
   ok(!(await p.locator('.sheet.on').count()), 'nessun foglio novità su installazione nuova');
   await p.evaluate(() => { D.impostazioni.rep_per_rep = true; save(); });   // qui si prova la guida Rep per Rep; dalla 5.0 si parte con un tocco per slot (tests/v500.js)
 
@@ -149,14 +149,14 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await p.locator('.dayrow').first().click(); await w(); await shot('giornata');
   ok(await p.locator('.dayrow').count() === 4, 'giornata con 4 sessioni');
   await p.click('[data-act="back"]'); await w();
-  await p.click('.tabs button >> nth=2'); await w(); await shot('carico'); await p.click('.seg.wide [data-h="#frammenti"]'); await w(); await shot('per-frammento');
+  await p.click('.tabs [data-h="#carico"]'); await w(); await shot('carico'); await p.click('.seg.wide [data-h="#frammenti"]'); await w(); await shot('per-frammento');
   await p.locator('.dayrow').first().click(); await w(); await shot('frammento');
   ok(await p.locator('svg.chart').count() === 1, 'grafico del frammento');
   await p.click('[data-act="back"]'); await w();
   await p.click('.tabs [data-h="#settings"]'); await w(); await p.click('.accrow[data-h="#rules"]'); await w(); await shot('regole');
   ok(await p.locator('.tabs').count() === 0 && await p.locator('#metodo details').count() > 10, '5.0: Sigle e regole si apre da Impostazioni');
   await p.click('[data-act="back"]'); await w(); ok(await hash() === '#settings', 'e torna a Impostazioni');
-  await p.click('.tabs button >> nth=2'); await w(); ok(await hash() === '#frammenti', 'Analisi riapre l\'ultima scheda');
+  await p.click('.tabs button >> nth=3'); await w(); ok(await hash() === '#frammenti', 'Analisi riapre l\'ultima scheda');
   await p.locator('.dayrow').first().click(); await w();
   await p.locator('details.sub2 summary').last().click(); await w(200);
   await p.locator('.sig:visible').first().scrollIntoViewIfNeeded();

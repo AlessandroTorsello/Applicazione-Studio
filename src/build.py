@@ -7,11 +7,14 @@ in <uscita>/partiture/ e la mappa delle battute entra in index.html. Senza ritag
 
 5.2: il leggio del gira pagine (pagine e note dei brani del catalogo, tools/girapagine) sta fuori dal repository per lo
 stesso motivo; quarto argomento o variabile LEGGIO: <cartella>/leggio.json + una cartella per brano, copiati in <uscita>/leggio/.
+Quinto argomento o variabile OMR: la cartella di tools/girapagine/prepara_omr.py (modelli TrOMR e onnxruntime-web,
+circa 75 MB), copiata in <uscita>/omr/; senza, gli spartiti caricati si seguono solo con la prova.
 src/vendor (pdf.js per leggere i PDF caricati) va sempre in <uscita>/vendor/."""
 import json, sys, os, shutil, hashlib, glob, base64
 src = os.path.dirname(os.path.abspath(__file__)); cat = sys.argv[1]; out = sys.argv[2]
 part = sys.argv[3] if len(sys.argv) > 3 else os.environ.get('PARTITURE')
 leg = sys.argv[4] if len(sys.argv) > 4 else os.environ.get('LEGGIO')
+omr = sys.argv[5] if len(sys.argv) > 5 else os.environ.get('OMR')
 os.makedirs(out, exist_ok=True)
 rd = lambda p: open(p, encoding='utf-8').read()
 catalog = json.load(open(cat, encoding='utf-8'))
@@ -36,9 +39,13 @@ if leg and os.path.isfile(f'{leg}/leggio.json'):
     shutil.rmtree(f'{out}/leggio', ignore_errors=True)
     for b in lmap: shutil.copytree(f'{leg}/{b}', f'{out}/leggio/{b}')
     print('leggio:', ', '.join(lmap))
+oj = 'null'
+shutil.rmtree(f'{out}/omr', ignore_errors=True)
+if omr and os.path.isfile(f'{omr}/vocab.json'):   # 5.2: note dai PDF dentro l'app (tools/girapagine/prepara_omr.py)
+    shutil.copytree(omr, f'{out}/omr'); oj = 'true'; print('omr: sì')
 shutil.rmtree(f'{out}/vendor', ignore_errors=True)
 shutil.copytree(f'{src}/vendor', f'{out}/vendor')
-t = rd(f'{src}/template.html').replace('/*FONTS*/', fonts).replace('/*CSS*/', rd(f'{src}/app.css') + rd(f'{src}/stili.css')).replace('/*CATALOGO*/', cj).replace('/*JS*/', js).replace('/*PARTITURE*/', pj).replace('/*LEGGIO*/', lj)
+t = rd(f'{src}/template.html').replace('/*FONTS*/', fonts).replace('/*CSS*/', rd(f'{src}/app.css') + rd(f'{src}/stili.css')).replace('/*CATALOGO*/', cj).replace('/*JS*/', js).replace('/*PARTITURE*/', pj).replace('/*LEGGIO*/', lj).replace('/*OMR*/', oj)
 open(f'{out}/index.html', 'w', encoding='utf-8').write(t)
 ver = hashlib.sha1(t.encode()).hexdigest()[:10]
 open(f'{out}/sw.js', 'w', encoding='utf-8').write(rd(f'{src}/sw.js').replace('__VER__', ver))

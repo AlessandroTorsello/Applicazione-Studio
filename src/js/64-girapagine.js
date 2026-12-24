@@ -4,8 +4,8 @@
    - Brani del catalogo: pagine e note preparate prima (tools/girapagine, OMR homr), in leggio/<brano>/ accanto a index.html;
      LEGGIO_DATI (da build.py) dice quali ci sono.
    - Spartiti caricati: pagine salvate in IndexedDB (database «summum_leggio», fuori dal backup perché pesano), note
-     ricavate nell'app (§ 27.4) oppure, se mancano, una «prova» in cui giri tu e l'app impara.
-   - Ascolto: motore in 62-girapagine-motore.js (GPM). SPEC § 27. */
+     ricavate nell'app (§ 28.4) oppure, se mancano, una «prova» in cui giri tu e l'app impara.
+   - Ascolto: motore in 62-girapagine-motore.js (GPM). SPEC § 28. */
 const LEGGIO = (typeof LEGGIO_DATI !== 'undefined' && LEGGIO_DATI) || {};
 const LG_NOTE = window.LEGGIO_NOTE = window.LEGGIO_NOTE || {};   // riempito da leggio/<brano>/note.js
 
@@ -124,8 +124,9 @@ async function lgImporta(files) {
     for (let i = 0; i < foto.length; i++) { msg(`Foto ${i + 1} di ${foto.length}…`); pagine.push(await lgPaginaFoto(foto[i])); }
     for (let p = 0; p < pagine.length; p++) await lgPut('pagine', id + '/' + p, pagine[p].blob);
     const meta = { id, nome, n: pagine.length, w: pagine[0].w, h: pagine[0].h, creato: new Date().toISOString(), foto: !pdf.length };
+    if (OMR_C) meta.conv = { fatte: 0 };
     await lgPut('spartiti', id, meta);
-    if (typeof lgConvertiPoi === 'function') lgConvertiPoi(id);   // § 27.4: note ricavate nell'app, in sottofondo
+    if (typeof lgConvertiPoi === 'function') lgConvertiPoi(id);   // § 28.4: note ricavate nell'app, in sottofondo
     go('#suona/' + encodeURIComponent(id));
   } catch (e) {
     msg(''); toast('Non riesco a leggere il file: ' + (e && e.message || e), 4000);
@@ -141,10 +142,12 @@ SCREENS.leggio = () => {
     ${cat.length ? `<div class="label" style="margin:6px 0 8px">I brani che stai studiando</div>
       ${cat.map(s => `<button class="dayrow" data-lg="${esc(s.id)}"><div class="d"><span>${esc(s.nome)}</span><span class="small muted">${s.n} pagine</span></div><div class="small muted">${s.note ? 'Gira da solo dalla prima volta' : 'Gira a mano'}</div></button>`).join('')}` : ''}
     <div id="lg-miei"></div>
+    ${OMR_C ? '' : '<p class="small muted">In questa versione dell\'app gli spartiti caricati non si leggono in note: la prima volta giri tu (la prova), poi giro da solo.</p>'}
     <p class="small muted" style="margin-top:18px">Durante l'esecuzione: tocca a destra o a sinistra della pagina, il pedale Bluetooth o i tasti del volume per girare a mano. Gli spartiti caricati restano su questo dispositivo e non sono nel backup.</p>
   </main>` + tabs('leggio');
   $('#lg-file').addEventListener('change', e => lgImporta(e.target.files));
   $$('[data-lg]').forEach(b => b.addEventListener('click', () => go('#suona/' + encodeURIComponent(b.dataset.lg))));
+  omrRiprendi().catch(() => { });
   lgAll('spartiti').then(list => {
     const box = $('#lg-miei'); if (!box || !list || !list.length) return;
     list.sort((a, b) => b.creato.localeCompare(a.creato));
@@ -254,7 +257,8 @@ function lgStato(t) {
   const el = $('#lg-stato'); if (!el || !LG) return;
   if (t != null) { el.textContent = t; return; }
   const A = LG.A;
-  if (!LG.ascolto) { el.textContent = LG.rif ? '' : 'Gira a mano, oppure premi Ascolta per la prova'; el.className = 'lgstato grow'; return; }
+  const cv = lgConv();
+  if (!LG.ascolto) { el.textContent = cv ? `Leggo le note: pagina ${cv.fatte + 1} di ${LG.sp.n}` : LG.rif ? '' : 'Gira a mano, oppure premi Ascolta per la prova'; el.className = 'lgstato grow' + (cv ? ' pausa' : ''); return; }
   if (A && A.prova) { el.textContent = 'Prova: giri tu, io imparo'; el.className = 'lgstato grow rec'; return; }
   if (!A || !A.ins) return;
   const f = A.ins.fiducia, b = A.battuta ? A.battuta(A.ins.pos) : null;
@@ -263,7 +267,13 @@ function lgStato(t) {
 }
 
 /* ---------- ascolto ---------- */
-async function lgToggle() { if (LG.ascolto) lgStop(); else await lgStart(); }
+/* conversione delle note in corso per lo spartito aperto (63-omr.js), o null */
+function lgConv() { const c = LG && (LG.conv || LG.sp.conv); return c && c.fatte < LG.sp.n && !c.errore ? c : null; }
+async function lgToggle() {
+  if (LG.ascolto) return lgStop();
+  if (!LG.rif && lgConv()) { toast(`Sto ancora leggendo le note (pagina ${lgConv().fatte + 1} di ${LG.sp.n}): intanto gira a mano.`, 4000); return; }
+  await lgStart();
+}
 async function lgStart() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Questo dispositivo non dà il microfono all\'app. Serve l\'aggiornamento dell\'app (versione 5.2).', 5000); return; }
   let stream;

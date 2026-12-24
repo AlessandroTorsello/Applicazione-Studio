@@ -270,14 +270,14 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
   /* ---------- 11. disposizione ---------- */
   await p.evaluate(() => { pulisci(); L.slice(0, 40).forEach((id, i) => { D.stato_frammenti[id] = 'consolidato'; }); for (let i = 0; i < 6; i++) ses('d' + i, i + 1, L.slice(i * 6, i * 6 + 6).map(id => S(id, i + 1, 'quasi'))); analisiTab = 'carico'; save(); }); await p.vai('#home');
   uguali(await p.locator('.tabs button').allInnerTexts(), ['Oggi', 'Storico', 'Analisi', 'Impostazioni'], 'barra in basso: Analisi al posto di Sigle e regole');
-  await p.tocca('.tabs button >> nth=2'); ok(await p.hash() === '#carico', 'Analisi si apre sul Carico');
+  await p.tocca('.tabs button >> nth=3'); ok(await p.hash() === '#carico', 'Analisi si apre sul Carico');
   uguali(await p.locator('.seg.wide button').allInnerTexts(), ['Carico', 'Brani', 'Passaggi'], 'Analisi: Carico, Brani, Passaggi'); await p.foto('v500-carico.png');
   await p.tocca('.seg.wide button >> nth=2'); await p.tocca('.tabs button >> nth=1');
-  ok(await p.hash() === '#history' && !(await p.locator('.seg.wide').count()) && await p.locator('.dayrow').count() === 6, 'Storico: solo le sessioni'); await p.tocca('.tabs button >> nth=2'); ok(await p.hash() === '#frammenti', 'Analisi riapre l\'ultima scheda');
+  ok(await p.hash() === '#history' && !(await p.locator('.seg.wide').count()) && await p.locator('.dayrow').count() === 6, 'Storico: solo le sessioni'); await p.tocca('.tabs button >> nth=3'); ok(await p.hash() === '#frammenti', 'Analisi riapre l\'ultima scheda');
   const y = await p.evaluate(() => { document.querySelectorAll('.dayrow')[8].scrollIntoView({ block: 'center' }); return window.scrollY; }); await p.locator('.dayrow').nth(8).click(); await p.w(); ok((await p.hash()).startsWith('#frag/') && await p.evaluate(() => window.scrollY) === 0, 'un passaggio si apre dall\'alto');
   await p.tocca('[data-act="back"]'); ok(await p.hash() === '#frammenti' && Math.abs(await p.evaluate(() => window.scrollY) - y) < 3 && y > 200, 'tornando indietro l\'elenco è dov\'era');
   await p.locator('.dayrow').nth(8).click(); await p.w(); await p.goBack(); await p.w(); ok(Math.abs(await p.evaluate(() => window.scrollY) - y) < 3, 'anche col tasto Indietro del telefono');
-  await p.tocca('.tabs button >> nth=3');
+  await p.tocca('.tabs button >> nth=4');
   r = await p.evaluate(() => [...document.querySelectorAll('main > *')].map(x => x.id || x.dataset.h || x.dataset.act || '').filter(Boolean)); ok(r[0] === 'imp-backup' && r.includes('imp-aspetto') && r.includes('#rules'), 'Impostazioni: il backup è il primo, l\'aspetto è una sezione da aprire: ' + r.join(' '));
   ok(await p.locator('main details[open]').count() === 0 && !(await p.locator('[data-act="tema"]').first().isVisible()), 'le sezioni partono chiuse'); await p.foto('v500-impostazioni.png');
   await p.tocca('#imp-sessione summary'); await p.tocca('[data-act="slotmodo"][data-v="rep"]'); ok(await p.evaluate(() => D.impostazioni.rep_per_rep === true) && await p.locator('#imp-sessione[open]').count() === 1, 'Sessione: un tocco o Rep per Rep'); await p.tocca('[data-act="slotmodo"][data-v="uno"]'); ok(!(await p.evaluate(() => D.impostazioni.rep_per_rep)), 'e si torna al tocco unico');

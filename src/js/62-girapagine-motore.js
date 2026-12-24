@@ -1,6 +1,6 @@
 /* ================= GIRA PAGINE: MOTORE D'ASCOLTO (5.2) =================
    Nessuna dipendenza dal resto dell'app: tests/girapagine_motore.js lo carica da solo in Node.
-   Metodo (SPEC § 27): allineamento audio-audio tra l'esecuzione dal vivo e una tua esecuzione di riferimento
+   Metodo (SPEC § 28): allineamento audio-audio tra l'esecuzione dal vivo e una tua esecuzione di riferimento
    registrata una volta (la «prova»), durante la quale giri tu le pagine. Lo stesso metodo di Newzik
    (audiomatching) e CueFlip; serve perché da un PDF scansionato o da una foto non si possono leggere le note.
    - Caratteristiche per fotogramma (finestra 4096 campioni a 44,1-48 kHz, passo metà, circa 21-23 al secondo):
