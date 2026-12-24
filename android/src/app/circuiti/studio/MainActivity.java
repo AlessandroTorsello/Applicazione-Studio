@@ -1,0 +1,270 @@
+package app.circuiti.studio;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+import java.io.OutputStream;
+import java.util.ArrayList;
+
+/**
+ * Involucro Android di Summum Studium (pacchetto app.circuiti.studio: non cambiarlo mai).
+ *
+ * Versione 2 dell'involucro (app 5.2.0). Rispetto alla 1.0 (ricostruita dal classes.dex originale,
+ * stesso comportamento) aggiunge:
+ *  - microfono per il gira pagine: risponde a getUserMedia chiedendo RECORD_AUDIO a runtime;
+ *  - scelta di file con tipi (PDF, immagini) e scelta multipla;
+ *  - tasti del volume e tasti multimediali (molti pedali Bluetooth) inoltrati a JavaScript
+ *    solo quando l'app li chiede (AndroidApp.captureKeys(true));
+ *  - schermo intero (AndroidApp.fullscreen(true)).
+ * Compilazione: android/compila_involucro.sh
+ */
+public class MainActivity extends Activity {
+    private static final int REQ_SAVE = 1;
+    private static final int REQ_OPEN = 2;
+    private static final int REQ_MIC = 3;
+
+    private ValueCallback<Uri[]> fileCallback;
+    private String pendingSave;
+    private PermissionRequest pendingMic;
+    private WebView web;
+    private boolean captureKeys = false;
+
+    @Override
+    protected void onCreate(Bundle bundle) {
+        super.onCreate(bundle);
+        web = new WebView(this);
+        web.setBackgroundColor(0xFF0F1216);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.addJavascriptInterface(new Bridge(), "AndroidApp");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                if (url.startsWith("file:")) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { }
+                return true;
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                ArrayList<String> tipi = new ArrayList<String>();
+                String[] accept = params == null ? null : params.getAcceptTypes();
+                if (accept != null) {
+                    for (String a : accept) {
+                        if (a == null) continue;
+                        for (String t : a.split(",")) {
+                            t = t.trim();
+                            if (t.equals(".pdf")) t = "application/pdf";
+                            else if (t.equals(".json")) t = "application/json";
+                            else if (t.startsWith(".")) continue;
+                            if (t.length() > 0 && !tipi.contains(t)) tipi.add(t);
+                        }
+                    }
+                }
+                if (tipi.size() == 1) intent.setType(tipi.get(0));
+                else {
+                    intent.setType("*/*");
+                    if (tipi.size() > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, tipi.toArray(new String[0]));
+                }
+                if (params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE)
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try {
+                    startActivityForResult(intent, REQ_OPEN);
+                    return true;
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+            }
+
+            @Override
+            public void onPermissionRequest(final PermissionRequest req) {
+                runOnUiThread(new Runnable() {
+                    public void run() { chiediMicrofono(req); }
+                });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest req) {
+                if (pendingMic == req) pendingMic = null;
+            }
+        });
+        setContentView(web);
+        if (bundle == null) web.loadUrl("file:///android_asset/index.html");
+        else web.restoreState(bundle);
+    }
+
+    private boolean chiedeSoloAudio(PermissionRequest req) {
+        String[] r = req.getResources();
+        if (r == null || r.length == 0) return false;
+        for (String x : r) if (!PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(x)) return false;
+        return true;
+    }
+
+    private void chiediMicrofono(PermissionRequest req) {
+        if (!chiedeSoloAudio(req)) { req.deny(); return; }
+        if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            req.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            return;
+        }
+        if (pendingMic != null) pendingMic.deny();
+        pendingMic = req;
+        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code != REQ_MIC || pendingMic == null) return;
+        boolean ok = results != null && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (ok) pendingMic.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        else pendingMic.deny();
+        pendingMic = null;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle bundle) {
+        super.onSaveInstanceState(bundle);
+        web.saveState(bundle);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else moveTaskToBack(true);
+    }
+
+    private String tasto(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_VOLUME_DOWN: return "volgiu";
+            case KeyEvent.KEYCODE_VOLUME_UP: return "volsu";
+            case KeyEvent.KEYCODE_MEDIA_NEXT: return "avanti";
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS: return "indietro";
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: return "playpausa";
+            default: return null;
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent ev) {
+        if (captureKeys) {
+            String t = tasto(ev.getKeyCode());
+            if (t != null) {
+                if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0)
+                    web.evaluateJavascript("window.onAndroidKey&&window.onAndroidKey('" + t + "')", null);
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(ev);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_OPEN && fileCallback != null) {
+            Uri[] uris = null;
+            if (res == RESULT_OK && data != null) {
+                ClipData clip = data.getClipData();
+                if (clip != null && clip.getItemCount() > 0) {
+                    uris = new Uri[clip.getItemCount()];
+                    for (int i = 0; i < uris.length; i++) uris[i] = clip.getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    uris = new Uri[]{data.getData()};
+                }
+            }
+            fileCallback.onReceiveValue(uris);
+            fileCallback = null;
+            return;
+        }
+        if (req == REQ_SAVE) {
+            boolean ok = res == RESULT_OK && data != null && data.getData() != null && pendingSave != null;
+            if (ok) {
+                try {
+                    OutputStream out = getContentResolver().openOutputStream(data.getData());
+                    out.write(pendingSave.getBytes("UTF-8"));
+                    out.close();
+                } catch (Exception e) { ok = false; }
+            }
+            pendingSave = null;
+            Toast.makeText(this, ok ? "Backup salvato" : "Backup non salvato", Toast.LENGTH_SHORT).show();
+            web.evaluateJavascript("window.onAndroidSave&&window.onAndroidSave(" + ok + ")", null);
+        }
+    }
+
+    class Bridge {
+        @JavascriptInterface
+        public void keepScreenOn(final boolean on) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void saveFile(final String name, final String content) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    pendingSave = content;
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("application/json");
+                    intent.putExtra(Intent.EXTRA_TITLE, name);
+                    try { startActivityForResult(intent, REQ_SAVE); } catch (Exception e) { pendingSave = null; }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void copy(String text) {
+            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Circuiti", text));
+        }
+
+        @JavascriptInterface
+        public String version() { return "2.0.0"; }
+
+        /** true se l'involucro sa dare il microfono alla pagina (dalla versione 2). */
+        @JavascriptInterface
+        public boolean hasMic() { return true; }
+
+        @JavascriptInterface
+        public void captureKeys(boolean on) { captureKeys = on; }
+
+        @JavascriptInterface
+        public void fullscreen(final boolean on) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    View d = getWindow().getDecorView();
+                    if (on) d.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                    else d.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                }
+            });
+        }
+    }
+}
