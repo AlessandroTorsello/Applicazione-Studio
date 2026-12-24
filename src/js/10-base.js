@@ -1,6 +1,6 @@
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '5.1.0';
+const APP_VERSION = '5.2.0';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -328,11 +328,13 @@ const ICO = {
   home: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   history: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/>',
   analisi: '<path d="M5 20V11M12 20V5M19 20v-6"/>',
-  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'
+  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  leggio: '<path d="M6 4h9l3 3v13H6z"/><path d="M9 10h6M9 13h6M9 16h4"/>'
 };
 /* 5.0: «Analisi» (carico, brani, passaggi) al posto di «Sigle e regole», che ora si apre da Impostazioni (chiesto da Alessandro il
    22/12/2026). Il tasto riapre l'ultima delle sue tre schede. */
-const TABS = [['home', 'Oggi'], ['history', 'Storico'], ['analisi', 'Analisi'], ['settings', 'Impostazioni']];
+/* 5.2: «Gira pagine» (64-girapagine.js), chiesta da Alessandro il 24/12/2026 come sezione a sé. */
+const TABS = [['home', 'Oggi'], ['history', 'Storico'], ['leggio', 'Gira pagine'], ['analisi', 'Analisi'], ['settings', 'Impostazioni']];
 let analisiTab = 'carico';
 const hashTab = id => '#' + (id === 'analisi' ? analisiTab : id);
 /* Barra in basso delle schermate principali; con una sessione aperta mostra sempre come riprenderla. */
@@ -380,7 +382,8 @@ function render() {
   const fn = SCREENS[parts[0]] || SCREENS.home;
   fn(...parts.slice(1));
   bindScores(app);
-  if (parts[0] !== 'run') releaseWake();
+  leggioEsci(parts[0]);
+  if (parts[0] !== 'run' && parts[0] !== 'suona') releaseWake();
   if (!ticker && D.sessione_aperta && $('[data-live]')) ticker = setInterval(liveTick, 1000);
   lastRender = Date.now();
   window.scrollTo(0, 0);

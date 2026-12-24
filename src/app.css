@@ -234,7 +234,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* barra delle schede */
 .wrap.tabbed{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 .tabwrap{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-.tabs{display:grid;grid-template-columns:repeat(4,1fr);max-width:760px;margin:0 auto}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);max-width:760px;margin:0 auto}
 .tabs button{background:none;border:0;padding:8px 2px 9px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--muted);font-size:min(var(--t-xs),13px);font-weight:600;line-height:1.15;min-height:56px}
 .tabs button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tabs button.on{color:var(--accent)}
@@ -555,3 +555,32 @@ details.avv>summary{color:var(--accent);font-weight:600}
 .accrow{display:flex;align-items:center;gap:10px;width:100%;padding:16px;margin:0 0 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;font-weight:700;font-size:var(--t-md);text-align:left}
 .accrow .grow{flex:1}
 details.reg{margin:0 0 8px}
+
+/* 5.2: gira pagine */
+.lgload{cursor:pointer}
+.lg{position:fixed;inset:0;background:#fff;z-index:20;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.lgpag{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.lgpag img{display:block;max-width:100%;max-height:100%;object-fit:contain}
+.lgpag.inv{background:#000}.lgpag.inv img{filter:invert(1) hue-rotate(180deg)}
+.lguna{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.lgdue{width:100%;height:100%;display:grid;grid-template-columns:1fr 1fr;gap:6px;align-items:center}
+.lgdue img{width:100%;height:100%;object-fit:contain}
+.lgmeta{position:relative;width:100%;height:100%}
+.lgmeta img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
+.lgmeta img.alto{clip-path:inset(0 0 50% 0)}.lgmeta img.basso{clip-path:inset(50% 0 0 0)}
+.lgtaglio{position:absolute;left:0;right:0;top:50%;border-top:2px dashed #c96442;pointer-events:none}
+.lgvuota{width:100%;height:100%}
+.lgzona{position:absolute;top:0;bottom:0;width:28%;background:none;border:0;padding:0;z-index:1;-webkit-tap-highlight-color:transparent}
+.lgzona.sx{left:0}.lgzona.dx{right:0}
+.lgbar{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:2;display:flex;align-items:center;gap:8px;background:rgba(20,20,22,.88);color:#f3f4f6;border-radius:16px;padding:6px 8px;transition:opacity .3s,transform .3s;font-size:var(--t-sm)}
+.lgbar.nascosta{opacity:0;transform:translateY(120%);pointer-events:none}
+.lgb{background:none;border:0;color:inherit;font-size:var(--t-lg);padding:6px 10px;min-height:44px;min-width:44px;border-radius:12px}
+.lgb.big{background:#f3f4f6;color:#111;font-size:var(--t-sm);font-weight:700;padding:8px 16px}
+.lgb.big.on{background:#c96442;color:#fff}
+.lgnum{font-variant-numeric:tabular-nums;opacity:.85;white-space:nowrap}
+.lgstato{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:16px;position:relative}
+.lgstato::before{content:"";position:absolute;left:2px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:transparent}
+.lgstato.ok::before{background:#4cc38a}.lgstato.incerto::before{background:#f2b84b}.lgstato.pausa::before{background:#9a9ea8}.lgstato.rec::before{background:#ff6b6b}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.opt input{margin-top:4px;width:20px;height:20px;flex:none}
+.opt>span{display:flex;flex-direction:column;gap:2px}

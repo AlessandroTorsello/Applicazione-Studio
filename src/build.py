@@ -1,12 +1,17 @@
 """Compila l'app in un unico index.html (catalogo incorporato) più i file della PWA.
-Uso: python3 src/unisci_catalogo.py && python3 src/build.py data/catalogo.json <cartella di uscita> [cartella dei ritagli]
+Uso: python3 src/unisci_catalogo.py && python3 src/build.py data/catalogo.json <cartella di uscita> [cartella dei ritagli] [cartella del leggio]
 
 4.0: i ritagli delle partiture (partiture.json + una cartella di immagini per brano) non stanno nel repository
 (sono scansioni di edizioni protette); se si indica la cartella, o se c'è la variabile PARTITURE, vengono copiati
-in <uscita>/partiture/ e la mappa delle battute entra in index.html. Senza ritagli l'app funziona e la freccetta non compare."""
+in <uscita>/partiture/ e la mappa delle battute entra in index.html. Senza ritagli l'app funziona e la freccetta non compare.
+
+5.2: il leggio del gira pagine (pagine e note dei brani del catalogo, tools/girapagine) sta fuori dal repository per lo
+stesso motivo; quarto argomento o variabile LEGGIO: <cartella>/leggio.json + una cartella per brano, copiati in <uscita>/leggio/.
+src/vendor (pdf.js per leggere i PDF caricati) va sempre in <uscita>/vendor/."""
 import json, sys, os, shutil, hashlib, glob, base64
 src = os.path.dirname(os.path.abspath(__file__)); cat = sys.argv[1]; out = sys.argv[2]
 part = sys.argv[3] if len(sys.argv) > 3 else os.environ.get('PARTITURE')
+leg = sys.argv[4] if len(sys.argv) > 4 else os.environ.get('LEGGIO')
 os.makedirs(out, exist_ok=True)
 rd = lambda p: open(p, encoding='utf-8').read()
 catalog = json.load(open(cat, encoding='utf-8'))
@@ -24,7 +29,16 @@ if part and os.path.isfile(f'{part}/partiture.json'):
     shutil.rmtree(f'{out}/partiture', ignore_errors=True)
     for b in pmap: shutil.copytree(f'{part}/{b}', f'{out}/partiture/{b}')
     print('partiture:', ', '.join(pmap))
-t = rd(f'{src}/template.html').replace('/*FONTS*/', fonts).replace('/*CSS*/', rd(f'{src}/app.css') + rd(f'{src}/stili.css')).replace('/*CATALOGO*/', cj).replace('/*JS*/', js).replace('/*PARTITURE*/', pj)
+lj = '{}'
+if leg and os.path.isfile(f'{leg}/leggio.json'):
+    lmap = json.load(open(f'{leg}/leggio.json', encoding='utf-8'))
+    lj = json.dumps(lmap, separators=(',', ':'))
+    shutil.rmtree(f'{out}/leggio', ignore_errors=True)
+    for b in lmap: shutil.copytree(f'{leg}/{b}', f'{out}/leggio/{b}')
+    print('leggio:', ', '.join(lmap))
+shutil.rmtree(f'{out}/vendor', ignore_errors=True)
+shutil.copytree(f'{src}/vendor', f'{out}/vendor')
+t = rd(f'{src}/template.html').replace('/*FONTS*/', fonts).replace('/*CSS*/', rd(f'{src}/app.css') + rd(f'{src}/stili.css')).replace('/*CATALOGO*/', cj).replace('/*JS*/', js).replace('/*PARTITURE*/', pj).replace('/*LEGGIO*/', lj)
 open(f'{out}/index.html', 'w', encoding='utf-8').write(t)
 ver = hashlib.sha1(t.encode()).hexdigest()[:10]
 open(f'{out}/sw.js', 'w', encoding='utf-8').write(rd(f'{src}/sw.js').replace('__VER__', ver))
