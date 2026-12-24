@@ -724,6 +724,23 @@ Appena carichi uno spartito, l'app ne legge le note in sottofondo, pagina per pa
 
 **Tempo e punto d'attacco (motore della 5.2.2, `tests/girapagine_tempo.js`).** Riferimento dalle note al tempo scritto; esecuzioni sintetiche. Quota del tempo con la pagina giusta aperta: 0,35× 95%, 0,5× 98%, 0,6× con pause 100%, rubato 97%, 1,6× 99%, 2× 94%, tempo che va di continuo da 0,5× a 2× e ritorno 98%. Prima della 5.2.2 a 0,35× era 82%. Attacco a metà pagina: ritrovato in 2,5-3,5 s, anche con aperta un'altra pagina; dentro una ripresa identica (stesse note in due punti) solo quando la musica diverge, qui 8 s. Salto indietro ritrovato in 3,5 s, salto avanti in 4,4 s (prima 10 s). Il tempo da 0,35× a 2× è quello provato, non un limite noto: più lento o più veloce non è stato misurato.
 
-@@TAB@@
+**Su registrazioni vere (5.3.0, `tests/girapagine/reale`).** 16 esecuzioni di MAESTRO di 9 brani del catalogo, posizione vera nota dal MIDI. «Studio» = spezzoni di 4-14 s ripetuti, interrotti, con pause. Limiti e cause in `DIAGNOSI.md`. Nessuna misura viene da un telefono reale.
+
+| | 5.2.5 | 5.3.0 |
+|---|---|---|
+| **Studio, audio pulito:** posizione entro due battute | 38% | 77% |
+| pagina giusta | 65% | 84% |
+| riprese ritrovate | 53-63% | 85-94% |
+| giri sbagliati (32 prove da 2-4 minuti) | 80 | 71 |
+| **Studio, stanza e telefono simulati:** entro due battute | 44% | 74% |
+| **Studio, microfono rumoroso** (−54 dBFS): entro due battute | 33% | 70% |
+| **Attacco a caso con aperta la prima pagina:** ritrovato entro 5 s | 45% | 81% |
+| entro 10 s | 60% | 92% |
+| **Brano intero:** pagina giusta | 84% | 93% |
+| giri a tempo, su 156 | 109 | 129 |
+| giri sbagliati | 61 | 45 |
+| **Lento (0,4-0,7 volte) con il 7% di note sbagliate, pianoforte digitale:** pagina giusta | 70% | 94% |
+| attacco a caso ritrovato entro 5 s | 31% | 85% |
+| **Solo la mano destra, lento:** attacco a caso ritrovato entro 5 s | 19% | 50% |
 
 **Prova sintetica (motore della 5.2).** Solo su audio sintetico (pianoforte di fluidsynth, brano di 60 battute e 7 pagine con ripresa; versioni a tempo, rubato, lento, veloce, da metà, con salto, con rumore). Giri entro −4/+1,5 s su 35: riferimento dalle note esatte 33, dalle note con il 12% di errori 34, dalla prova 29. Nessuna prova su un pianoforte vero né su un telefono reale.

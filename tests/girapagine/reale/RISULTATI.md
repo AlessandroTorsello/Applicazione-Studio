@@ -55,3 +55,6 @@ lì il prototipo ha ragione e risulta in errore.
   Prototipo 69% (taratura), con il pavimento che parte dal minimo visto 73%. Una seconda via, «niente attacchi per 1-1,5 s», non aggiunge niente quando il pavimento è giusto e porta giri sbagliati: tolta.
 - Soglie dei salti (taratura, studio + cieco puliti), giri sbagliati: 0,7/0,2 s/2 s 20+19; **0,8/0,5 s/3 s 11+14** con ±2b 79→77%, entro 5 s 88→83%. Adottata.
 - Pagina: `sicura` 0,7 e `attesa` 1 s al posto di 0,5 e 0,6 s (fruscio, taratura): giri sbagliati 35 → 29.
+
+## 5. Versione definitiva 5.3.0 (`H_*`), prima e dopo
+Tabella in `DIAGNOSI.md`. Pagina seguente con fiducia > 0,5, le altre > 0,7 per 1 s. Baseline 5.2.3 = 5.2.5: `base_pulito`, `base_stanza`, `fr_vecchio`, `base_lento`, `base_destra`.
