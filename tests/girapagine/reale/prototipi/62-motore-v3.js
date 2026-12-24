@@ -193,14 +193,14 @@ const GPM = (function () {
     for (let i = 0; i < bt.length; i++) rho[Math.min(N - 1, bt[i])] += o.pesoBattute / bt.length;
     const gA = new Float32Array(LIV * NP), gT = new Float32Array(LIV * NP);
     const W = Math.round(o.finestra * fps), INDIETRO = Math.round(2 * fps), AVANTI = Math.round(4 * fps);
-    let pos = 0, n = 0, fiducia = 0, saltato = false, r = 1, cand = 0, ultN = -1, posF = 0;
+    let pos = 0, n = 0, fiducia = 0, saltato = false, r = 1, cand = 0, candP = 0, ultN = -1, posF = 0, nPausa = 0, inerzia = 0;
     function semina(da, quota) {   // probabilità di partenza: «quota» attorno a da (la pagina aperta), il resto ovunque
       for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * (1 - quota) * rho[j];
       const L = Math.round(o.pagina * fps); let s = 0; const g = j => Math.exp(-Math.max(0, j - da) / L) * (j < da - fps ? 0 : 1);
       for (let j = Math.max(0, Math.round(da - fps)); j < N && j < da + 6 * L; j++) s += g(j) * rho[j];
       if (s > 0) for (let j = Math.max(0, Math.round(da - fps)); j < N && j < da + 6 * L; j++) { const v = quota * g(j) * rho[j] / s; for (let k = 0; k < K; k++) A[k * N + j] += prT[k] * v; }
     }
-    function riparti(da) { pos = posF = Math.max(0, Math.min(N - 1, Math.round(da || 0))); semina(pos, o.quotaPagina); n = 0; fiducia = 0; cand = 0; saltato = false; ultN = -1; }
+    function riparti(da) { pos = posF = Math.max(0, Math.min(N - 1, Math.round(da || 0))); semina(pos, o.quotaPagina); n = 0; fiducia = 0; cand = 0; saltato = false; ultN = -1; nPausa = 0; inerzia = 0; }
     riparti(opz.da || 0);
     function passo(f) {
       // 1. guadagni per tasto e livello
@@ -214,7 +214,7 @@ const GPM = (function () {
       for (let j = 0; j < N; j++) { let s = 0; for (let i = ia[j], e = ia[j + 1]; i < e; i++) s += gA[va[i]]; if (conT) for (let i = it[j], e = it[j + 1]; i < e; i++) s += gT[vt[i]]; LL[j] = s; if (s > mx) mx = s; }
       for (let j = 0; j < N; j++) LL[j] = Math.exp(Math.max(-25, LL[j] - mx));   // -25: niente numeri denormali (lentissimi) e nessun punto escluso per sempre
       // 2. probabilità di salto: di norma piccola; dopo una pausa (silenzio di oltre 0,8 s) molto più alta
-      const pausa = ultN >= 0 && f.n != null ? f.n - ultN - 1 : 0; ultN = f.n != null ? f.n : ultN + 1;
+      const pausa = ultN >= 0 && f.n != null ? f.n - ultN - 1 : 0; ultN = f.n != null ? f.n : ultN + 1; if (pausa > 0.8 * fps) nPausa = n;
       const JG = pausa > 0.8 * fps ? o.saltoPausa : o.salto, JL = pausa > 0.8 * fps ? o.saltoPausa : o.saltoVicino;
       // salti vicini: inizi di battuta da 24 battute prima a 8 dopo
       let b1 = 0; while (b1 + 1 < bt.length && bt[b1 + 1] <= pos) b1++; const v0 = Math.max(0, b1 - 24), v1 = Math.min(bt.length - 1, b1 + 8), nv = bt.length ? v1 - v0 + 1 : 0;
@@ -238,11 +238,17 @@ const GPM = (function () {
       const a = Math.max(0, pos - INDIETRO), b = Math.min(N - 1, pos + AVANTI); let loc = pos, ml = -1, glo = 0, mg = -1;
       for (let j = 0; j < N; j++) { const v = massa(j); if (v > mg) { mg = v; glo = j; } if (j >= a && j <= b && v > ml) { ml = v; loc = j; } }
       saltato = false; let centro = loc;
-      if ((glo < a || glo > b) && mg > o.sogliaSalto && mg > 3 * ml) { cand++; if (cand >= o.conferma) { centro = glo; saltato = true; cand = 0; ml = mg; } } else cand = 0;
-      if (ml > 0.02) { let sp = 0, sm = 0; for (let j = Math.max(0, centro - W), e = Math.min(N - 1, centro + W); j <= e; j++) { sp += j * marg[j]; sm += marg[j]; } posF = sp / sm; }
+      // un punto lontano deve restare il più probabile per un po': poco dopo una pausa o un attacco, di più se stavi suonando di fila
+      const fresco = n - nPausa < o.fresco * fps, vicinoG = nv && glo >= bt[v0] - W && glo <= bt[v1] + W;
+      const conf = Math.round((fresco ? o.confFresco : vicinoG ? o.confVicino : o.confLontano) * fps);
+      if ((glo < a || glo > b) && mg > o.sogliaSalto && mg > 3 * ml) {
+        if (cand > 0 && glo >= candP - 1.5 * fps && glo <= candP + 1.5 * fps + 3 * r) cand++; else cand = 1;
+        candP = glo; if (cand >= conf) { centro = glo; saltato = true; cand = 0; ml = mg; }
+      } else cand = 0;
+      if (ml > 0.02) { let sp = 0, sm = 0; for (let j = Math.max(0, centro - W), e = Math.min(N - 1, centro + W); j <= e; j++) { sp += j * marg[j]; sm += marg[j]; } posF = sp / sm; inerzia = 0; }
+      else if (inerzia++ < o.inerzia * fps) posF = Math.min(N - 1, posF + r);   // perso il filo: per qualche secondo va avanti al tuo tempo
       pos = Math.round(posF); fiducia = ml;
-      let sv = 0, st = 0; for (let k = 0; k < K; k++) { let q = 0; for (let j = k * N + Math.max(0, pos - W), e = k * N + Math.min(N - 1, pos + W); j <= e; j++) q += A[j]; sv += q * Math.log(vel[k]); st += q; }
-      if (st > 1e-9) r = Math.exp(sv / st);
+      if (ml > 0.1) { let sv = 0, st = 0; for (let k = 0; k < K; k++) { let q = 0; for (let j = k * N + Math.max(0, pos - W), e = k * N + Math.min(N - 1, pos + W); j <= e; j++) q += A[j]; sv += q * Math.log(vel[k]); st += q; } if (st > 1e-9) r = Math.exp(sv / st); }
       return pos;
     }
     return {
@@ -251,7 +257,7 @@ const GPM = (function () {
     };
   }
   const INS = { nTempi: 14, velMin: 0.17, velPasso: 1.25, velMedia: 0.8, velSigma: 0.7, pesoBattute: 0.5, finestra: 1.0, pagina: 20, quotaPagina: 0.5,
-    tetto: 60, fondo: 0.02, eMax: 0.55, prior: -5, priorA: -2.5, beta: 0.5, betaT: 0.15, salto: 1e-5, saltoVicino: 1e-4, saltoPausa: 0.1, cambioTempo: 0.03, fermo: 0.03, sogliaSalto: 0.7, conferma: 4 };
+    tetto: 60, fondo: 0.02, eMax: 0.55, prior: -5, priorA: -2.5, beta: 0.5, betaT: 0.15, salto: 1e-7, saltoVicino: 1e-6, saltoPausa: 0.1, cambioTempo: 0.03, fermo: 0.03, sogliaSalto: 0.7, fresco: 8, confFresco: 0.2, confVicino: 0.5, confLontano: 2, inerzia: 6 };
 
   /* Durante la prova: raccoglie i fotogrammi non muti e il fotogramma di ogni cambio pagina. */
   function prova() {

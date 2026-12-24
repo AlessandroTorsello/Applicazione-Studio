@@ -26,3 +26,23 @@ Formato: ogni blocco dice comando, casi e numeri. «pag» = pagina aperta giusta
 
 («note e tempi veri»: la pagina della op. 111 I è bassa per come il banco mette i giri con le ripetizioni, conta la colonna ±2b.)
 Fiducia: mediana 0,97-1,00, > 0,3 nel 100% dei fotogrammi anche quando la posizione è sbagliata.
+
+## 2. Motore 5.2.3 (uguale nella 5.2.5), audio da concerto pulito, 16 esecuzioni, tutti gli scenari
+`corre.sh base_pulito tutti --scenari intero,cieco,giusta,pratica`
+
+| scenario | risultato |
+|---|---|
+| intero dal principio | pag 84% (minimo 59%), ±2b 78%, giri a tempo 109/156, giri sbagliati 61 |
+| attacco a caso, aperta la prima pagina (128) | ritrovato entro 5 s 45%, 10 s 60%, 20 s 81%; mediana 6,2 s; mai 5% |
+| attacco a caso, aperta la pagina giusta (128) | ritrovato entro 5 s 49%, 10 s 70%; mediana 4,9 s |
+| studio: spezzoni ripetuti e pause (496 riprese) | pag 65%, ±2b **38%**, riprese ritrovate 53-63%, giri sbagliati 80 |
+
+È lo scenario «studio» quello che riproduce la lamentela. Il motore non distingue una ripresa da una continuazione.
+
+## 3. Prototipo (rete degli attacchi + inseguitore probabilistico), prima misura
+Le prove del prototipo caricavano i motori in un contesto `vm`: tempi per fotogramma falsati di 3-5 volte. Corretto in `caricaMotore`.
+Primo inseguitore: 47 giri sbagliati nell'Arietta intera, quasi tutti lampi di meno di 1 s verso punti lontani dove l'OMR ha letto male
+(bb. 69-77, 106-131, 176-183). Corretto con conferma del salto secondo il contesto (0,2 s dopo una pausa, 0,5 s vicino, 2 s lontano) e
+con l'inerzia (6 s avanti al proprio tempo quando si perde il filo): 47 → 17.
+La verità a terra dell'Arietta 2014 è sbagliata tra 1005 e 1044 s (la ripetizione delle bb. 70-77 non è riconosciuta perché l'OMR di quelle battute è quasi tutto errato):
+lì il prototipo ha ragione e risulta in errore.

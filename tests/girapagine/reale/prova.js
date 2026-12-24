@@ -3,7 +3,8 @@
    node prova.js --motore <file.js> --casi a,b|tutti|taratura|verifica --scenari intero,cieco,giusta,pratica [--audio pulito|stanza|...]
         [--opz '{"beta":0.6}'] [--pref '{"nuovo":true}'] [--tempo 100] [--rif app|vero|notevere] [--n 8] [--cache] [--uscita f.json]
    cieco = attacco da una battuta a caso con aperta la PRIMA pagina; giusta = idem con aperta la pagina giusta.
-   pratica = 5 episodi: 4-14 s di musica ripetuti 2-4 volte (a volte interrotti a metà) con pause di 1,5-5 s, poi si passa altrove. */
+   pratica = 5 episodi: 4-14 s di musica ripetuti 2-4 volte (a volte interrotti a metà) con pause
+   (4 volte su 10 brevissime, 0,3-1,2 s; se no 1,5-5 s), poi si passa altrove. */
 const fs = require('fs'), path = require('path'), B = require('./banco.js');
 const a = process.argv.slice(2), o = {}; for (let i = 0; i < a.length; i++) if (a[i].startsWith('--')) { const k = a[i].slice(2); o[k] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true; }
 const DATI = o.dati || '/tmp/gp', corpus = JSON.parse(fs.readFileSync(path.join(__dirname, 'corpus.json'), 'utf8'));
@@ -28,7 +29,7 @@ function pratica(V, audio, s) {   // spezzoni di audio vero -> esecuzione di stu
       for (let i = 0; i < nf; i++) { y[i] *= i / nf; y[y.length - 1 - i] *= i / nf; }
       attacchi.push({ t, tipo: e === 0 && r === 0 ? 'inizio' : r === 0 ? 'altrove' : 'ripete', dur: (k1 - k0) / F }); pezzi.push(y); t += (k1 - k0) / F;
       for (let k = k0; k < k1; k++) { T.pos_q.push(V.pos_q[k]); T.battuta.push(V.battuta[k]); T.pagina.push(V.pagina[k]); }
-      muto(tra(1.5, 5));
+      muto(rnd() < 0.4 ? tra(0.3, 1.2) : tra(1.5, 5));   // spesso si riattacca subito
     }
     i0 = rnd() < 0.5 ? Math.min(bar.length - 12, i1) : Math.floor(tra(0.02, 0.9) * bar.length); i0 = Math.max(0, i0);
   }
@@ -53,7 +54,10 @@ for (const nome of casi) {
   const e = corpus.esecuzioni.find(x => x.nome === nome), propria = fs.existsSync(`${DATI}/verita/${nome}_${cond}.json`), V = JSON.parse(fs.readFileSync(`${DATI}/verita/${nome}${propria ? '_' + cond : ''}.json`, 'utf8')), P0 = B.caricaNote(DATI + '/leggio', e.brano), P = !o.norisana && GPM.risana ? GPM.risana(P0) : P0;
   const base = path.basename(e.audio).replace('.wav', ''), suf = cond === 'pulito' ? '' : '_' + cond;
   const audio = B.leggiWav(propria ? `${DATI}/audio_degradato/${nome}${suf}.wav` : `${DATI}/audio${suf ? '_degradato' : ''}/${base}_24k${suf}.wav`), fps = GPM.estrattore(audio.sr).fps;
-  const R = B.costruisciRif(GPM, o.rif || 'app', P, V, fps, { tempo: o.tempo, midiFile: `${DATI}/midi/${base}.midi` });
+  // --rif altra: note vere prese da un'altra esecuzione dello stesso brano (i brani con una sola esecuzione si saltano)
+  let rif = o.rif || 'app', altro = null;
+  if (rif === 'altra') { const z = corpus.esecuzioni.find(x => x.brano === e.brano && x.nome !== nome); if (!z) continue; rif = 'note_di:' + z.nome; altro = { V: JSON.parse(fs.readFileSync(`${DATI}/verita/${z.nome}.json`, 'utf8')), midi: `${DATI}/midi/${path.basename(z.audio).replace('.wav', '')}.midi` }; }
+  const R = B.costruisciRif(GPM, rif, P, V, fps, { tempo: o.tempo, midiFile: `${DATI}/midi/${base}.midi`, altro });
   const r = { caso: nome, audio: cond }; let riga = nome.padEnd(17);
   const sim = (au, VV, t0, t1, pag, ch) => { const S = B.simula(GPM, R, P, VV, au, { t0, t1, motore: OPZ, pref: PREF, paginaAperta: pag, E: estrai(ch, au, t0) }); return [S, B.metriche(S, P, VV, { t0, t1 })]; };
   for (const sc of scen) {
@@ -66,10 +70,13 @@ for (const nome of casi) {
       const T = B.attacchi(V, P, Number(o.n || 8), Number(o.seme || 1)), L = [];
       for (const ta of T) { const k = Math.round(ta * V.fps), [S, m] = sim(audio, V, ta, Math.min(V.t_fine, ta + 60), sc === 'cieco' ? 0 : V.pagina[k], `${propria ? nome : base}${suf}`); L.push({ ta, b: V.battuta[k] + 1, r: B.ritrovo(S, P, V, ta), b2: m.entro2, pag: m.pagina, sb: m.sbagliati }); }
       r[sc] = L; riga += ` | ${sc} ${L.map(x => x.r == null ? 'mai' : x.r.toFixed(0)).join(' ')} pag ${pc(M(L.map(x => x.pag)))} ±2b ${pc(M(L.map(x => x.b2)))}`;
+    } else if (sc === 'esporta') {   // audio di studio pulito + verità su disco, da degradare tutto intero (code del riverbero e rumore anche nelle pause)
+      for (let s = 1; s <= Number(o.np || 2); s++) { const Q = pratica(V, audio, s), f = `${DATI}/audio/${nome}_prat${s}`; B.scriviWav(f + '.wav', Q.audio); fs.writeFileSync(`${DATI}/verita/${nome}_prat${s}.json`, JSON.stringify({ V: Q.V, attacchi: Q.attacchi, pagina0: Q.pagina0 })); }
     } else if (sc === 'pratica') {
       const L = [];
       for (let s = 1; s <= Number(o.np || 2); s++) {
-        const Q = pratica(V, audio, s), [S, m] = sim(Q.audio, Q.V, 0, Q.V.t_fine, Q.pagina0, `${nome}${suf}_prat${s}`);
+        const fp = `${DATI}/audio_degradato/${nome}_prat${s}${suf}.wav`, pronto = suf && !propria && fs.existsSync(fp);
+        const Q = pronto ? Object.assign({ audio: B.leggiWav(fp) }, JSON.parse(fs.readFileSync(`${DATI}/verita/${nome}_prat${s}.json`, 'utf8'))) : pratica(V, audio, s), [S, m] = sim(Q.audio, Q.V, 0, Q.V.t_fine, Q.pagina0, `${nome}${suf}_prat${s}_${Math.round(Q.V.t_fine * 10)}`);
         const at = Q.attacchi.map(x => { let ini = null; const F = Q.V.fps; for (const [t, p, so, bm, fi, mu] of S.traccia) { if (t < x.t || t > x.t + x.dur || mu) continue; const tb = Q.V.battuta[Math.round(t * F)]; if (tb == null || tb < 0) continue; if (Math.abs(bm - tb) <= 2) { if (ini == null) ini = t; if (t - ini >= 1.5) return { tipo: x.tipo, r: ini - x.t }; } else ini = null; } return { tipo: x.tipo, r: ini != null && x.t + x.dur - ini < 1.5 ? ini - x.t : null, corto: x.dur < 5 }; });
         L.push({ pagina: m.pagina, vis: m.visibile, b2: m.entro2, sb: m.sbagliati, at });
       }

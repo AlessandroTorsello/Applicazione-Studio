@@ -26,10 +26,8 @@ function caricaMotore(file) {
   }
   // solo per misurare: espone i costi accumulati D1 (non cambia il comportamento)
   src = src.replace('get pos() { return pos; }', 'get D() { return D1; }, get pos() { return pos; }');
-  const ctx = { console, Math, Float32Array, Int8Array, Int32Array, Uint8Array, Float64Array, Uint16Array, Int16Array, Map, Set, Array, Object, Number, String, Infinity, JSON };
-  vm.createContext(ctx);
-  vm.runInContext(src + ';this.GPM = GPM;', ctx);
-  return ctx.GPM;
+  // non in un contesto vm: lì ogni accesso ai globali costa e i tempi per fotogramma risultano 3 volte più lunghi del vero
+  return new Function(src + '\nreturn GPM;')();
 }
 function caricaNote(leggio, id) {
   const ctx = { window: {} }; vm.createContext(ctx);
@@ -50,6 +48,11 @@ function leggiWav(file) {
   if (bits !== 16 || ch !== 1) throw new Error('serve WAV mono 16 bit: ' + file);
   const x = new Float32Array(data.length / 2); for (let i = 0; i < x.length; i++) x[i] = data.readInt16LE(2 * i) / 32768;
   return { sr, x };
+}
+function scriviWav(file, { sr, x }) {
+  const n = x.length, b = Buffer.alloc(44 + 2 * n); b.write('RIFF', 0); b.writeUInt32LE(36 + 2 * n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(sr, 24); b.writeUInt32LE(2 * sr, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(2 * n, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(32767 * x[i]))), 44 + 2 * i); fs.writeFileSync(file, b);
 }
 function leggiMidiNote(file) {   // MIDI minimale (formato 0/1): note on/off con tempo; restituisce [[inizio s, fine s, midi]]
   const b = fs.readFileSync(file); let o = 0;
@@ -89,27 +92,34 @@ function tempoVero(V) {   // semiminime al minuto suonate (avanzamenti positivi 
   for (const x of V.pos_q) { if (x < 0) continue; if (prev != null && x > prev && x - prev < 4) q += x - prev; prev = x; }
   return 60 * q / (V.t_fine - V.t_inizio);
 }
+/* Note vere (MIDI di un'esecuzione) sulla posizione del catalogo in cui sono suonate: [semiminima, durata, midi]. Solo la prima volta: ripetizioni escluse. */
+function noteSulCatalogo(P, V, midi) {
+  const F = V.fps, pq = V.pos_q, note = []; let maxq = -1, lastK = -1;
+  const qDi = t => { const x = t * F, k = Math.floor(x), a = pq[k], b = pq[k + 1]; if (a == null || a < 0) return b >= 0 ? b : -1; return b >= a && b - a < 2 ? a + (b - a) * (x - k) : a; };
+  for (const [on, off, p] of midi) {
+    if (on < V.t_inizio - 0.5 || on > V.t_fine + 0.5) continue;
+    const q0 = qDi(on); if (q0 < 0) continue;
+    const k = Math.round(on * F);
+    for (let i = lastK + 1; i < k; i++) if (pq[i] >= 0) maxq = Math.max(maxq, pq[i]);
+    lastK = Math.max(lastK, k - 1);
+    if (q0 < maxq - 1) continue;
+    let q1 = qDi(off); if (q1 < q0) q1 = q0 + 0.25;
+    note.push([q0, Math.max(0.05, q1 - q0), p]);
+  }
+  return note;
+}
 function costruisciRif(GPM, tipo, P, V, fps, opz) {
   let Pr = P, qpm, mappaQ = null;
   if (tipo === 'app') qpm = opz.tempo ? Number(opz.tempo) : (P.tempo || 100);
   else qpm = tempoVero(V);
-  if (tipo === 'notevere' || tipo === 'midi') {
-    const midi = leggiMidiNote(opz.midiFile);
+  const daAltro = tipo.startsWith('note_di:');   // note vere prese da UN'ALTRA esecuzione dello stesso brano (V e MIDI di quella), al tempo dell'app
+  if (daAltro) { V = opz.altro.V; qpm = opz.tempo ? Number(opz.tempo) : (P.tempo || 100); }
+  if (tipo === 'notevere' || tipo === 'midi' || daAltro) {
+    const midi = leggiMidiNote(daAltro ? opz.altro.midi : opz.midiFile);
     const F = V.fps, pq = V.pos_q;
     const qDi = t => { const k = Math.round(t * F); return k >= 0 && k < pq.length ? pq[k] : -1; };
-    if (tipo === 'notevere') {
-      // ogni nota vera sulla posizione del catalogo in cui la suona (solo la prima volta: ripetizioni escluse)
-      const note = []; let maxq = -1, lastK = -1;
-      for (const [on, off, p] of midi) {
-        if (on < V.t_inizio - 0.5 || on > V.t_fine + 0.5) continue;
-        const q0 = qDi(on); if (q0 < 0) continue;
-        const k = Math.round(on * F);
-        for (let i = lastK + 1; i < k; i++) if (pq[i] >= 0) maxq = Math.max(maxq, pq[i]);
-        lastK = Math.max(lastK, k - 1);
-        if (q0 < maxq - 1) continue;
-        let q1 = qDi(off); if (q1 < q0) q1 = q0 + 0.25;
-        note.push([q0, Math.max(0.05, q1 - q0), p]);
-      }
+    if (tipo === 'notevere' || daAltro) {
+      const note = noteSulCatalogo(P, V, midi);
       Pr = Object.assign({}, P, { note });
     } else {
       // tempi veri: 1 semiminima = 1 secondo (tempo 60), dall'inizio del brano
@@ -330,4 +340,4 @@ function main() {
   if (o.uscita) fs.writeFileSync(o.uscita, JSON.stringify(ris, null, 1));
 }
 if (require.main === module) main();
-module.exports = { caricaMotore, caricaNote, leggiWav, leggiMidiNote, costruisciRif, simula, metriche, tempoVero, attacchi, ritrovo };
+module.exports = { caricaMotore, caricaNote, leggiWav, scriviWav, leggiMidiNote, noteSulCatalogo, costruisciRif, simula, metriche, tempoVero, attacchi, ritrovo };
