@@ -32,6 +32,8 @@ import java.util.ArrayList;
  *  - tasti del volume e tasti multimediali (molti pedali Bluetooth) inoltrati a JavaScript
  *    solo quando l'app li chiede (AndroidApp.captureKeys(true));
  *  - schermo intero (AndroidApp.fullscreen(true)).
+ * Versione 2.1 (app 5.2.0): accesso a Google Drive per sincronizzazione e backup (GoogleDrive.java), avvisi
+ * window.onAndroidPausa / window.onAndroidRitorno quando l'app va in secondo piano o torna.
  * Compilazione: android/compila_involucro.sh
  */
 public class MainActivity extends Activity {
@@ -44,6 +46,7 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingMic;
     private WebView web;
     private boolean captureKeys = false;
+    private GoogleDrive drive;
 
     @Override
     protected void onCreate(Bundle bundle) {
@@ -56,6 +59,7 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true);
         s.setMediaPlaybackRequiresUserGesture(false);
+        drive = new GoogleDrive(this, web);
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -147,6 +151,18 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        if (web != null) web.evaluateJavascript("window.onAndroidPausa&&window.onAndroidPausa()", null);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("window.onAndroidRitorno&&window.onAndroidRitorno()", null);
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle bundle) {
         super.onSaveInstanceState(bundle);
         web.saveState(bundle);
@@ -185,6 +201,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (drive != null && drive.risultato(req, res, data)) return;
         if (req == REQ_OPEN && fileCallback != null) {
             Uri[] uris = null;
             if (res == RESULT_OK && data != null) {
@@ -246,7 +263,27 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String version() { return "2.0.0"; }
+        public String version() { return "2.1.0"; }
+
+        /** true se l'involucro sa collegarsi a Google Drive (dalla versione 2.1). */
+        @JavascriptInterface
+        public boolean googleDisponibile() { return true; }
+
+        @JavascriptInterface
+        public void googleAccedi(String id, boolean interattivo) { drive.accedi(id, interattivo); }
+
+        @JavascriptInterface
+        public void googleDimentica() { drive.dimentica(); }
+
+        @JavascriptInterface
+        public void drive(String id, String metodo, String url, String intestazioni, String corpo) { drive.richiesta(id, metodo, url, intestazioni, corpo); }
+
+        /** «tablet» o «telefono» (larghezza minima dello schermo) e il modello, per riconoscere i dispositivi. */
+        @JavascriptInterface
+        public String dispositivo() {
+            boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+            return (tablet ? "tablet" : "telefono") + "|" + Build.MANUFACTURER + " " + Build.MODEL;
+        }
 
         /** true se l'involucro sa dare il microfono alla pagina (dalla versione 2). */
         @JavascriptInterface

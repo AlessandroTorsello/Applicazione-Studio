@@ -141,6 +141,12 @@ const ACT = {
   testo: el => { D.impostazioni.testo = el.dataset.v; save(); applyPrefs(); renderFermo(); },
   stile: el => { const y = window.scrollY; D.impostazioni.stile = el.dataset.v; D.impostazioni.stile_scelto = true; save(); applyPrefs(); render(); window.scrollTo(0, y); },
   export: () => exportData(),
+  drivecollega: () => collegaDrive(),
+  drivesync: () => sincronizzaOra(),
+  drivebackup: () => backupDriveOra(),
+  drivericollega: () => ricollegaDrive(),
+  driveannulla: () => annullaUnioneDrive(),
+  drivescollega: () => scollegaDrive(),
   pickfile: el => $('#' + el.dataset.target).click(),
   undoimport: () => undoImport(),
   restorepre2: () => restorePre2(),
@@ -175,6 +181,7 @@ try {
   if (cambia) save();
 } catch (e) { }
 render();
+avviaSync();   // 5.2: telefono e tablet su Google Drive
 if (datiKO) setTimeout(datiKoSheet, 300);
 else if (D.impostazioni.visto_versione !== APP_VERSION) {
   const prima = D.impostazioni.visto_versione;   // null alla prima installazione

@@ -31,7 +31,8 @@ function canRepeat(s) {
 SCREENS.home = () => {
   const today = todayStr(), t = totals(dayLogs(today)), S = D.sessione_aperta;
   const lastExp = D.impostazioni.ultimo_export;
-  const needBackup = D.sessioni.length && (!lastExp || (Date.now() - new Date(lastExp).getTime()) > 7 * 864e5);
+  const bkDrive = SM.attiva && SM.backup_ora && (Date.now() - new Date(SM.backup_ora).getTime()) <= 7 * 864e5;   // 5.2: c'è un backup recente su Drive
+  const needBackup = D.sessioni.length && !bkDrive && (!lastExp || (Date.now() - new Date(lastExp).getTime()) > 7 * 864e5);
   const ch = daysChart(7), last = lastRepeatable(), due = daRipassare(), nt = nuoviDaTestare();
   /* 4.0 (Quadrante): il tempo di oggi in grande, due riquadri con i conteggi, i tre passaggi più in ritardo (4.2; prima col voto più basso). */
   const tile = (lab, n, act, extra) => `<button class="tile ${n ? '' : 'zero'}" ${n ? act : 'disabled'}><span class="label">${lab}</span><span class="tn">${n}</span><span class="ts">${extra}</span></button>`;

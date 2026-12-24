@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Costruisce l'APK Android di Summum Studium (fino alla 3.0 «Circuiti di studio»; il pacchetto resta app.circuiti.studio).
 
-L'involucro nativo (android/base: manifest, classes.dex, risorse) è quello della versione 1.0 e non
-cambia: è una WebView che apre assets/index.html e offre a JavaScript il ponte `AndroidApp`
-(keepScreenOn, saveFile, copy). Qui si sostituisce solo l'app web e si aggiorna il numero di versione.
+L'involucro nativo (android/base: manifest, classes*.dex, risorse, META-INF/services) è una WebView che apre
+assets/index.html e offre a JavaScript il ponte `AndroidApp`; si ricompila con android/compila_involucro.sh
+(sorgenti in android/src, progetto Gradle in android/progetto; dalla 5.2.0 comprende l'accesso a Google Drive).
+Qui si aggiungono l'app web e i ritagli, si aggiorna il numero di versione e si firma.
 
 Uso:
   python3 android/build_apk.py --html docs/index.html --out Summum-Studium.apk \
@@ -58,7 +59,7 @@ def patch_manifest(data, code, name):
 def patch_label(data, old, new):
     """Cambia il nome dell'app (la stringa `old`) nella tabella delle risorse, ricostruendo l'elenco delle stringhe.
     Le risorse puntano alle stringhe per posizione, quindi basta riscrivere l'elenco e aggiornare le dimensioni."""
-    if old == new:
+    if old == new or new.encode('utf-8') in data:   # 5.2: l'involucro compilato con Gradle ha già il nome giusto
         return data
     off = 12
     ctype, hsize, csize = struct.unpack_from('<HHI', data, off)
@@ -111,15 +112,17 @@ def main():
         for root, _d, files in sorted(os.walk(pdir)):
             for f in sorted(files):
                 p = os.path.join(root, f); add('assets/partiture/' + os.path.relpath(p, pdir).replace(os.sep, '/'), open(p, 'rb').read())
-        for root, _d, files in sorted(os.walk(os.path.join(BASE, 'res'))):
+        # tutto il resto dell'involucro: risorse, uno o più classes*.dex, META-INF/services (librerie di Google)
+        for root, _d, files in sorted(os.walk(BASE)):
             for f in sorted(files):
-                p = os.path.join(root, f); add(os.path.relpath(p, BASE).replace(os.sep, '/'), open(p, 'rb').read())
+                p = os.path.join(root, f); arc = os.path.relpath(p, BASE).replace(os.sep, '/')
+                if arc in ('AndroidManifest.xml', 'resources.arsc'): continue
+                add(arc, open(p, 'rb').read())
         add('resources.arsc', patch_label(open(os.path.join(BASE, 'resources.arsc'), 'rb').read(), 'Circuiti', a.label))
-        add('classes.dex', open(os.path.join(BASE, 'classes.dex'), 'rb').read())
     subprocess.check_call(['zipalign', '-f', '-p', '4', unaligned, aligned])
     subprocess.check_call(['apksigner', 'sign', '--ks', a.keystore, '--ks-key-alias', a.alias, '--ks-pass', 'env:KS_PASS', '--key-pass', 'env:KS_PASS',
-                           '--min-sdk-version', '21', '--v1-signing-enabled', 'true', '--v2-signing-enabled', 'true', '--v3-signing-enabled', 'true', '--out', a.out, aligned])
-    subprocess.check_call(['apksigner', 'verify', '--min-sdk-version', '21', a.out])
+                           '--min-sdk-version', '23', '--v1-signing-enabled', 'true', '--v2-signing-enabled', 'true', '--v3-signing-enabled', 'true', '--out', a.out, aligned])
+    subprocess.check_call(['apksigner', 'verify', '--min-sdk-version', '23', a.out])
     print('APK pronto:', a.out, os.path.getsize(a.out), 'byte')
 
 
