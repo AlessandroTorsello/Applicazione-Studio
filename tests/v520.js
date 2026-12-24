@@ -87,7 +87,7 @@ const datiSuDrive = () => JSON.parse(fileSync().contenuto);
   for (const [i, g] of ['2026-12-20', '2026-12-21', '2026-12-22'].entries()) await tel.sessione('m' + i, g, F.slice(i, i + 3));
 
   /* ---------- 1. la scheda nelle Impostazioni ---------- */
-  ok(await tel.evaluate(() => APP_VERSION) === '5.2.3', 'versione 5.2.3');
+  ok(await tel.evaluate(() => APP_VERSION) === '5.2.4', 'versione 5.2.4');
   await tel.vai('#settings');
   ok(/Collega Google Drive/.test(await tel.locator('#imp-drive').innerText()), 'Impostazioni: «Collega Google Drive» se l\'involucro lo sa fare');
   await tel.foto('v520-1-da-collegare.png');
@@ -101,7 +101,7 @@ const datiSuDrive = () => JSON.parse(fileSync().contenuto);
   ok(cartella && cartella.name === 'Summum Studium', 'cartella «Summum Studium» creata');
   ok(fileSync() && fileSync().parents[0] === cartella.id, 'file di sincronizzazione nella cartella');
   let su = datiSuDrive();
-  ok(su.formato === 'summum-studium-sync' && su.app === '5.2.3' && su.dati.sessioni.length === 3 && /^Telefono/.test(su.nome), 'sul file: busta con versione, nome del dispositivo e le 3 sessioni');
+  ok(su.formato === 'summum-studium-sync' && su.app === '5.2.4' && su.dati.sessioni.length === 3 && /^Telefono/.test(su.nome), 'sul file: busta con versione, nome del dispositivo e le 3 sessioni');
   ok(!('sessione_aperta' in su.dati) && !('bozza' in su.dati) && !('tema' in su.dati.impostazioni), 'sessione aperta, bozza e aspetto non vanno su Drive');
   const bk = [...DRIVE.files.values()].find(f => f.name === 'summum-studium-backup-2026-12-24.json');
   ok(bk && JSON.parse(bk.contenuto).esportato && JSON.parse(bk.contenuto).sessioni.length === 3, 'backup del giorno nel formato del backup a mano (con «esportato»)');
