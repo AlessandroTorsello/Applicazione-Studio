@@ -225,13 +225,39 @@ function lgMostra() {
   const img = (q, cls) => q < n ? `<img class="${cls || ''}" data-q="${q}" src="${esc(sp.url(q))}" alt="Pagina ${q + 1}" draggable="false">` : '<div class="lgvuota"></div>';
   el.className = 'lgpag' + (inv ? ' inv' : '');
   if (lgDue()) el.innerHTML = `<div class="lgdue">${img(p)}${img(p + 1)}</div>`;
-  // a metà pagina: sopra la metà alta della pagina seguente, sotto la metà bassa di quella che stai suonando
+  // 5.2.4: pagina che scorre. Sopra il rigo che stai suonando c'è già l'inizio della pagina seguente; dal tuo rigo in giù
+  // la pagina attuale, ferma dov'era. La linea scende con te; in fondo alla pagina giri e sei già in alto.
   else if (LG.sopra && p + 1 < n) el.innerHTML = `<div class="lgmeta">${img(p + 1, 'alto')}${img(p, 'basso')}<div class="lgtaglio"></div></div>`;
   else el.innerHTML = `<div class="lguna">${img(p)}</div>`;
   $('#lg-num').textContent = lgDue() && p + 1 < n ? `${p + 1}-${p + 2} / ${n}` : `${p + 1} / ${n}`;
   el.insertAdjacentHTML('beforeend', '<div class="lgcur" id="lg-cur" hidden><div class="vsu"></div><div class="vgiu"></div><div class="riga"></div><div class="batt"></div><div class="linea"></div></div>');
-  $$('img', el).forEach(im => { if (!im.complete) im.addEventListener('load', () => lgCursore(), { once: true }); });
-  lgStato(); lgCursore();
+  $$('img', el).forEach(im => { if (!im.complete) im.addEventListener('load', () => { lgTaglia(); lgCursore(); }, { once: true }); });
+  lgTaglia(); lgStato(); lgCursore();
+}
+/* Dove tagliare (frazione dell'altezza della pagina): poco sopra il rigo che stai suonando. Con la posizione delle battute
+   (geo) è l'alto del tuo sistema; senza, una stima dal punto della pagina in cui sei (sempre un po' più in alto). */
+function lgTaglioDi(A) {
+  const p = LG.p, d = lgDove(A);
+  if (d && d.g) {
+    if (d.g[0] !== p) return null;
+    // a metà strada tra il sistema di sopra e il tuo, così restano visibili dinamiche e tagli addizionali sopra il tuo rigo
+    let su = null; for (const g of A.geo) if (g && g[0] === p && g[2] < d.g[1] && (su == null || g[2] > su)) su = g[2];
+    return Math.max(0, su != null ? (su + d.g[1]) / 2 : d.g[1] - 0.03);
+  }
+  if (!A || !A.ins) return null;
+  const ini = lgInizio(p), next = lgInizio(p + 1), f = (A.ins.pos - ini) / Math.max(1, next - ini);
+  return f >= 0 && f < 1 ? Math.max(0, 0.92 * f - 0.15) : null;
+}
+function lgTaglia() {
+  const m = $('#lg-pag .lgmeta'); if (!m || !LG) return;
+  const im = $('img.basso', m), t = LG.taglio != null ? LG.taglio : 0.5;
+  // da frazione della pagina a frazione del riquadro (l'immagine è centrata con object-fit: contain)
+  let q = t;
+  if (im && im.naturalWidth) { const W = m.clientWidth, H = m.clientHeight, sc = Math.min(W / im.naturalWidth, H / im.naturalHeight), ch = im.naturalHeight * sc; q = ((H - ch) / 2 + t * ch) / H; }
+  const pc = (100 * q).toFixed(2);
+  $$('img.alto', m).forEach(x => { x.style.clipPath = `inset(0 0 ${(100 - q * 100).toFixed(2)}% 0)`; });
+  $$('img.basso', m).forEach(x => { x.style.clipPath = `inset(${pc}% 0 0 0)`; });
+  const l = $('.lgtaglio', m); if (l) l.style.top = pc + '%';
 }
 /* 5.2.3: cursore sulla pagina mentre suoni. Stile «battuta» (riga appena colorata, battuta più forte, linea) o «riga»
    (il resto della pagina attenuato, linea). Serve la posizione delle battute (geo), che hanno solo gli spartiti con le note. */
@@ -250,7 +276,8 @@ function lgCursore() {
   const s = Math.min(r.width / im.naturalWidth, r.height / im.naturalHeight), cw = im.naturalWidth * s, ch = im.naturalHeight * s;
   const ox = r.left - box.left + (r.width - cw) / 2, oy = r.top - box.top + (r.height - ch) / 2;
   const [, y0, y1, xa, xb] = d.g, ym = (y0 + y1) / 2;
-  if ((im.classList.contains('alto') && ym > 0.5) || (im.classList.contains('basso') && ym < 0.5)) { c.hidden = true; return; }   // metà nascosta
+  const tg = LG.taglio != null ? LG.taglio : 0.5;
+  if ((im.classList.contains('alto') && ym > tg) || (im.classList.contains('basso') && ym < tg)) { c.hidden = true; return; }   // parte nascosta
   const X = v => ox + v * cw, Y = v => oy + v * ch, px = (el, l, t, w, h) => { el.style.cssText = `left:${l}px;top:${t}px;width:${Math.max(0, w)}px;height:${Math.max(0, h)}px`; };
   c.hidden = false; c.className = 'lgcur ' + (stile === 'riga' ? 'riga' : 'battuta');
   const [su, giu, riga, batt, linea] = c.children, x = X(xa + d.f * (xb - xa));
@@ -266,13 +293,13 @@ function lgBarra(mostra) {
 function lgVai(p, sopra) {
   const n = LG.sp.n; p = Math.max(0, Math.min(n - 1, p));
   if (p === LG.p && !!sopra === !!LG.sopra) return;
-  LG.p = p; LG.sopra = !!sopra; lgMostra();
+  LG.p = p; LG.sopra = !!sopra; if (!sopra) LG.taglio = null; lgMostra();
 }
 /* A mano (tocco, pedale, volume): gira, e se l'ascolto è attivo riparte da lì. Con la prova in corso registra il giro. */
 function lgGiraMano(d) {
   if (!LG) return;
   const n = LG.sp.n;
-  if (d > 0 && LG.sopra) { LG.sopra = false; LG.p = Math.min(n - 1, LG.p + 1); lgMostra(); }
+  if (d > 0 && LG.sopra) { LG.sopra = false; LG.taglio = null; LG.p = Math.min(n - 1, LG.p + 1); lgMostra(); }
   else lgVai(LG.p + d, false);
   LG.ultimoGiro = performance.now();
   if (LG.A && LG.A.prova) LG.A.prova.gira(LG.p);
@@ -351,7 +378,14 @@ function lgAuto(A) {
   const p = LG.p; if (p >= n - 1) return;
   const ini = lgInizio(p), next = lgInizio(p + 1), ant = Math.round(pr.anticipo * A.E.fps);
   if (lgDue()) { if (pos >= next + Math.round(1.5 * A.E.fps) && ins.fiducia > 0.3) { lgVai(p + 1, false); LG.ultimoGiro = ora; } return; }
-  if (pr.meta && !LG.sopra && pos >= ini + 0.55 * (next - ini) && pos < next && ins.fiducia > 0.3) { LG.sopra = true; lgMostra(); return; }
+  // pagina che scorre: appena hai finito il primo rigo, sopra il tuo rigo compare la pagina seguente, e la linea scende con te
+  if (pr.meta && pos < next && ins.fiducia > 0.3) {
+    const t = lgTaglioDi(A);
+    if (t != null && t > 0.12) {
+      if (!LG.sopra) { LG.sopra = true; LG.taglio = t; lgMostra(); return; }
+      if (Math.abs(t - LG.taglio) > 0.005) { LG.taglio = t; lgTaglia(); }
+    }
+  }
   if (pos >= next - (pr.meta ? 0 : ant) && ins.fiducia > 0.3) { lgVai(p + 1, false); LG.ultimoGiro = ora; }
 }
 async function lgStop(silenzioso) {
@@ -379,7 +413,7 @@ async function lgStop(silenzioso) {
 function lgOpzioni() {
   const pr = lgPref(), R = LG.rif;
   openSheet(`<h2>Opzioni del gira pagine</h2>
-    <label class="opt"><input type="checkbox" id="lgo-meta" ${pr.meta ? 'checked' : ''}><span><b>A metà pagina</b><span class="small muted">A metà della pagina compare in alto l'inizio della seguente: un giro un po' in ritardo o in anticipo non ti ferma.</span></span></label>
+    <label class="opt"><input type="checkbox" id="lgo-meta" ${pr.meta ? 'checked' : ''}><span><b>Pagina che scorre</b><span class="small muted">Finito il primo rigo, sopra il rigo che stai suonando compare già l'inizio della pagina seguente; il tuo rigo resta dov'è. Un giro un po' in ritardo o in anticipo non ti ferma.</span></span></label>
     <label class="opt"><input type="checkbox" id="lgo-inv" ${pr.inverti ? 'checked' : ''}><span><b>Pagine scure col tema scuro</b><span class="small muted">Altrimenti restano bianche.</span></span></label>
     <div class="label" style="margin:12px 0 6px">Cursore mentre suoni</div>
     <div class="seg wide" id="lgo-cur">${[['battuta', 'Riga e battuta'], ['riga', 'Riga in evidenza'], ['no', 'Nessuno']].map(([v, t]) => `<button data-v="${v}" class="${pr.cursore === v ? 'on' : ''}">${t}</button>`).join('')}</div>
