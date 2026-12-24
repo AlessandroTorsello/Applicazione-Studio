@@ -77,6 +77,24 @@ const U = 'file://' + T + '/docs/index.html';
   ok(conMeta.length > 5 && conMeta.every(x => x.g[1] >= x.t - 0.001), `il rigo che stai suonando non è mai coperto dalla pagina seguente (${conMeta.length} letture)`);
   ok(new Set(conMeta.map(x => x.p + ':' + x.t.toFixed(3))).size >= 2, 'la linea scende con te: almeno due posizioni diverse sulla stessa pagina');
   ok(cursori.length > 20 && new Set(cursori.map(Math.round)).size > 10, `cursore visibile mentre suoni e si muove (${cursori.length} letture, ${new Set(cursori.map(Math.round)).size} posizioni)`);
+  // 5.2.5: colore solo dentro il rigo; in «Riga in evidenza» sull'ultima battuta del rigo si vede già il seguente; linea che si può togliere
+  const fermo = await p.evaluate(async () => {
+    const A = LG.A, vecchio = A.ins, prima = { p: LG.p, sopra: LG.sopra, taglio: LG.taglio, muto: A.muto }, cur = () => { lgCursore(); const c = document.getElementById('lg-cur'), q = c.children; const r = e => e.getBoundingClientRect(); return { hidden: c.hidden, mez: r(q[1]).height, riga: r(q[3]), linea: getComputedStyle(q[5]).display, box: document.getElementById('lg-pag').getBoundingClientRect() }; };
+    const mostra = async st => { Object.assign(LG, st); lgMostra(); await Promise.all([...document.querySelectorAll('#lg-pag img')].map(i => i.decode())); };
+    // punto finto e fermo: l'ascolto continua ma non sposta niente (alimenta non fa nulla)
+    A.muto = false; A.ins = new Proxy({ pos: 0, fiducia: 1 }, { get: (o, k) => k in o ? o[k] : () => {} });
+    await mostra({ p: 0, sopra: false, taglio: null });
+    const mf = A.mf, at = i => (mf[i] + (i + 1 < mf.length ? mf[i + 1] : A.nRif)) / 2;
+    lgSalvaPref(Object.assign(lgPref(), { cursore: 'battuta', linea: true })); LG.A.ins.pos = at(0); const b0 = cur();
+    lgSalvaPref(Object.assign(lgPref(), { cursore: 'riga' })); LG.A.ins.pos = at(0); const r0 = cur(); LG.A.ins.pos = at(1); const r1 = cur();
+    lgSalvaPref(Object.assign(lgPref(), { linea: false })); const r2 = cur();
+    lgSalvaPref(Object.assign(lgPref(), { cursore: 'battuta', linea: true })); A.ins = vecchio; A.muto = prima.muto; await mostra({ p: prima.p, sopra: prima.sopra, taglio: prima.taglio });
+    return { b0, r0, r1, r2 };
+  });
+  const w = fermo.b0.box.width;
+  ok(!fermo.b0.hidden && fermo.b0.riga.width < 0.95 * w && fermo.b0.riga.left > fermo.b0.box.left + 0.03 * w, `«Riga e battuta»: il colore resta dentro il rigo (largo ${Math.round(fermo.b0.riga.width)} su ${Math.round(w)} px)`);
+  ok(fermo.r0.mez === 0 && fermo.r1.mez > 10, '«Riga in evidenza»: sull\'ultima battuta del rigo si vede già il rigo seguente');
+  ok(fermo.r1.linea !== 'none' && fermo.r2.linea === 'none' && !fermo.r2.hidden, 'linea che avanza: si toglie e si rimette, il modo resta');
   const t2 = storia.find(x => x.n.startsWith('2 '));
   ok(t2 && Number(t2.t) > 7 && Number(t2.t) < 16, `pagina 2 al momento giusto (vera a 9,7 s dall'inizio dell'audio, girata a ${t2 && t2.t} s dall'avvio)`);
   ok(/Segue|ascolto/.test(await p.textContent('#lg-stato')), 'stato: segue o in ascolto');

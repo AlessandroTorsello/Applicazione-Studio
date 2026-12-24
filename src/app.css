@@ -598,6 +598,7 @@ details.reg{margin:0 0 8px}
 .lgcur.battuta .riga{background:rgba(201,100,66,.09)}
 .lgcur.battuta .batt{background:rgba(201,100,66,.16);transition:left .15s,width .15s}
 .lgcur.battuta .vsu,.lgcur.battuta .vgiu{display:none}
+.lgcur.senzalinea .linea{display:none}
 .lgcur.riga .vsu,.lgcur.riga .vgiu{background:rgba(255,255,255,.66)}
 .lgpag.inv .lgcur.riga .vsu,.lgpag.inv .lgcur.riga .vgiu{background:rgba(0,0,0,.62)}
 .lgcur.riga .riga,.lgcur.riga .batt{display:none}

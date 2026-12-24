@@ -230,7 +230,7 @@ function lgMostra() {
   else if (LG.sopra && p + 1 < n) el.innerHTML = `<div class="lgmeta">${img(p + 1, 'alto')}${img(p, 'basso')}<div class="lgtaglio"></div></div>`;
   else el.innerHTML = `<div class="lguna">${img(p)}</div>`;
   $('#lg-num').textContent = lgDue() && p + 1 < n ? `${p + 1}-${p + 2} / ${n}` : `${p + 1} / ${n}`;
-  el.insertAdjacentHTML('beforeend', '<div class="lgcur" id="lg-cur" hidden><div class="vsu"></div><div class="vgiu"></div><div class="riga"></div><div class="batt"></div><div class="linea"></div></div>');
+  el.insertAdjacentHTML('beforeend', '<div class="lgcur" id="lg-cur" hidden><div class="vsu"></div><div class="vsu"></div><div class="vgiu"></div><div class="riga"></div><div class="batt"></div><div class="linea"></div></div>');
   $$('img', el).forEach(im => { if (!im.complete) im.addEventListener('load', () => { lgTaglia(); lgCursore(); }, { once: true }); });
   lgTaglia(); lgStato(); lgCursore();
 }
@@ -265,24 +265,45 @@ function lgDove(A) {
   if (!A || !A.mf || !A.geo || !A.ins) return null;
   const pos = A.ins.pos, mf = A.mf; let i = 0; while (i + 1 < mf.length && mf[i + 1] <= pos) i++;
   const fine = i + 1 < mf.length ? mf[i + 1] : A.nRif;
-  return { g: A.geo[i], f: Math.max(0, Math.min(1, (pos - mf[i]) / Math.max(1, fine - mf[i]))) };
+  return { g: A.geo[i], i, f: Math.max(0, Math.min(1, (pos - mf[i]) / Math.max(1, fine - mf[i]))) };
+}
+/* Dove sta, nel riquadro, un tratto [y0, y1] della pagina q: l'immagine che lo mostra (nella pagina che scorre la parte sopra
+   la linea è della pagina seguente, quella sotto della pagina attuale) e i pixel. null se non si vede. */
+function lgRett(q, y0, y1) {
+  const box = $('#lg-pag').getBoundingClientRect(), tg = LG.taglio != null ? LG.taglio : 0.5, ym = (y0 + y1) / 2;
+  for (const im of $$(`#lg-pag img[data-q="${q}"]`)) {
+    if (!im.naturalWidth) continue;
+    if ((im.classList.contains('alto') && ym > tg) || (im.classList.contains('basso') && ym < tg)) continue;   // parte nascosta
+    const r = im.getBoundingClientRect(), s = Math.min(r.width / im.naturalWidth, r.height / im.naturalHeight), cw = im.naturalWidth * s, ch = im.naturalHeight * s;
+    const ox = r.left - box.left + (r.width - cw) / 2, oy = r.top - box.top + (r.height - ch) / 2;
+    return { ox, oy, cw, ch, X: v => ox + v * cw, Y: v => oy + v * ch };
+  }
+  return null;
 }
 function lgCursore() {
   const c = $('#lg-cur'); if (!c || !LG) return;
-  const A = LG.A, stile = lgPref().cursore, d = LG.ascolto && stile !== 'no' && A && A.ins && A.ins.fiducia > 0.2 && !A.muto ? lgDove(A) : null;
-  const im = d && d.g ? $(`#lg-pag img[data-q="${d.g[0]}"]`) : null;
-  if (!im || !im.naturalWidth) { c.hidden = true; return; }
-  const box = $('#lg-pag').getBoundingClientRect(), r = im.getBoundingClientRect();
-  const s = Math.min(r.width / im.naturalWidth, r.height / im.naturalHeight), cw = im.naturalWidth * s, ch = im.naturalHeight * s;
-  const ox = r.left - box.left + (r.width - cw) / 2, oy = r.top - box.top + (r.height - ch) / 2;
-  const [, y0, y1, xa, xb] = d.g, ym = (y0 + y1) / 2;
-  const tg = LG.taglio != null ? LG.taglio : 0.5;
-  if ((im.classList.contains('alto') && ym > tg) || (im.classList.contains('basso') && ym < tg)) { c.hidden = true; return; }   // parte nascosta
-  const X = v => ox + v * cw, Y = v => oy + v * ch, px = (el, l, t, w, h) => { el.style.cssText = `left:${l}px;top:${t}px;width:${Math.max(0, w)}px;height:${Math.max(0, h)}px`; };
-  c.hidden = false; c.className = 'lgcur ' + (stile === 'riga' ? 'riga' : 'battuta');
-  const [su, giu, riga, batt, linea] = c.children, x = X(xa + d.f * (xb - xa));
-  px(su, ox, oy, cw, Y(y0) - oy); px(giu, ox, Y(y1), cw, oy + ch - Y(y1));
-  px(riga, ox, Y(y0), cw, Y(y1) - Y(y0)); px(batt, X(xa), Y(y0), X(xb) - X(xa), Y(y1) - Y(y0)); px(linea, x - 2, Y(y0), 4, Y(y1) - Y(y0));
+  const A = LG.A, pr = lgPref(), stile = pr.cursore, d = LG.ascolto && stile !== 'no' && A && A.ins && A.ins.fiducia > 0.2 && !A.muto ? lgDove(A) : null;
+  const R = d && d.g ? lgRett(d.g[0], d.g[1], d.g[2]) : null;
+  if (!R) { c.hidden = true; return; }
+  const [q, y0, y1, xa, xb] = d.g, { X, Y, ox, oy, cw, ch } = R;
+  const px = (el, l, t, w, h) => { el.style.cssText = `left:${l}px;top:${t}px;width:${Math.max(0, w)}px;height:${Math.max(0, h)}px`; };
+  c.hidden = false; c.className = 'lgcur ' + (stile === 'riga' ? 'riga' : 'battuta') + (pr.linea === false ? ' senzalinea' : '');
+  const [su, mez, giu, riga, batt, linea] = c.children, x = X(xa + d.f * (xb - xa));
+  // il sistema che stai suonando: dalla prima all'ultima stanghetta, non tutta la larghezza della pagina
+  const sis = A.geo.filter(g => g && g[0] === q && g[1] === y0), sa = Math.min(...sis.map(g => g[3])), sb = Math.max(...sis.map(g => g[4]));
+  px(riga, X(sa), Y(y0), X(sb) - X(sa), Y(y1) - Y(y0)); px(batt, X(xa), Y(y0), X(xb) - X(xa), Y(y1) - Y(y0)); px(linea, x - 2, Y(y0), 4, Y(y1) - Y(y0));
+  // «Riga in evidenza»: tutto attenuato tranne il tuo sistema; sull'ultima battuta del sistema anche il seguente, per leggerlo in tempo
+  const chiari = [[Y(y0), Y(y1)]];
+  let j = d.i + 1; while (j < A.geo.length && !A.geo[j]) j++;
+  const gN = A.geo[j];
+  if (gN && (gN[0] !== q || gN[1] !== y0)) {
+    const RN = lgRett(gN[0], gN[1], gN[2]);
+    if (RN && Math.abs(RN.ox - ox) < 2) chiari.push([RN.Y(gN[1]), RN.Y(gN[2])]);   // nella stessa colonna (con due pagine affiancate l'altra non è attenuata)
+  }
+  chiari.sort((a, b) => a[0] - b[0]);
+  const m = 6;   // un filo di margine sopra e sotto, per le note fuori dal pentagramma
+  if (chiari.length === 1) { px(su, ox, oy, cw, chiari[0][0] - m - oy); px(mez, 0, 0, 0, 0); px(giu, ox, chiari[0][1] + m, cw, oy + ch - chiari[0][1] - m); }
+  else { px(su, ox, oy, cw, chiari[0][0] - m - oy); px(mez, ox, chiari[0][1] + m, cw, chiari[1][0] - chiari[0][1] - 2 * m); px(giu, ox, chiari[1][1] + m, cw, oy + ch - chiari[1][1] - m); }
 }
 function lgBarra(mostra) {
   const b = $('#lg-bar'); if (!b) return;
@@ -417,6 +438,7 @@ function lgOpzioni() {
     <label class="opt"><input type="checkbox" id="lgo-inv" ${pr.inverti ? 'checked' : ''}><span><b>Pagine scure col tema scuro</b><span class="small muted">Altrimenti restano bianche.</span></span></label>
     <div class="label" style="margin:12px 0 6px">Cursore mentre suoni</div>
     <div class="seg wide" id="lgo-cur">${[['battuta', 'Riga e battuta'], ['riga', 'Riga in evidenza'], ['no', 'Nessuno']].map(([v, t]) => `<button data-v="${v}" class="${pr.cursore === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <label class="opt" style="margin-top:8px"><input type="checkbox" id="lgo-linea" ${pr.linea !== false ? 'checked' : ''}><span><b>Linea che avanza</b><span class="small muted">La lineetta sulla battuta che stai suonando, in entrambi i modi.</span></span></label>
     ${R && R.tipo === 'prova' ? '<p class="small muted">Il cursore c\'è solo con le note dello spartito, non con la prova.</p>' : ''}
     <div class="label" style="margin:12px 0 6px">Anticipo del giro intero</div>
     <div class="seg wide" id="lgo-ant">${[0, 0.5, 1, 2, 3].map(v => `<button data-v="${v}" class="${pr.anticipo === v ? 'on' : ''}">${String(v).replace('.', ',')} s</button>`).join('')}</div>
@@ -424,6 +446,7 @@ function lgOpzioni() {
     ${R && R.tipo === 'prova' ? '<button class="btn" id="lgo-rifai">Rifai la prova</button>' : ''}
     <button class="btn" data-act="closesheet">Chiudi</button>`, sh => {
     const salva = () => { lgSalvaPref(Object.assign(lgPref(), { meta: $('#lgo-meta', sh).checked, inverti: $('#lgo-inv', sh).checked })); lgMostra(); };
+    $('#lgo-linea', sh).addEventListener('change', e => { lgSalvaPref(Object.assign(lgPref(), { linea: e.target.checked })); lgCursore(); });
     $('#lgo-meta', sh).addEventListener('change', salva); $('#lgo-inv', sh).addEventListener('change', salva);
     $$('#lgo-cur button', sh).forEach(b => b.addEventListener('click', () => { lgSalvaPref(Object.assign(lgPref(), { cursore: b.dataset.v })); $$('#lgo-cur button', sh).forEach(x => x.classList.toggle('on', x === b)); lgCursore(); }));
     $$('#lgo-ant button', sh).forEach(b => b.addEventListener('click', () => { lgSalvaPref(Object.assign(lgPref(), { anticipo: Number(b.dataset.v) })); $$('#lgo-ant button', sh).forEach(x => x.classList.toggle('on', x === b)); }));
