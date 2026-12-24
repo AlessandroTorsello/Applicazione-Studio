@@ -97,7 +97,7 @@ const U = 'file://' + T + '/docs/index.html';
   ok(fermo.r1.linea !== 'none' && fermo.r2.linea === 'none' && !fermo.r2.hidden, 'linea che avanza: si toglie e si rimette, il modo resta');
   const t2 = storia.find(x => x.n.startsWith('2 '));
   ok(t2 && Number(t2.t) > 7 && Number(t2.t) < 16, `pagina 2 al momento giusto (vera a 9,7 s dall'inizio dell'audio, girata a ${t2 && t2.t} s dall'avvio)`);
-  ok(/Segue|ascolto/.test(await p.textContent('#lg-stato')), 'stato: segue o in ascolto');
+  ok(storia.filter(x => /Segue/.test(x.stato)).length >= 2, 'stato: «Segue» con la battuta mentre suoni (a fine audio il microfono finto ricomincia da capo)');
   ok(await p.locator('#lg-bar.nascosta').count() === 1, 'mentre ascolta la barra si nasconde');
   await p.mouse.click(400, 500); await p.waitForTimeout(400);   // tocco al centro: torna la barra
   await p.click('#lg-ascolta'); await p.waitForTimeout(300);
@@ -112,7 +112,7 @@ const U = 'file://' + T + '/docs/index.html';
   await p.click('#lgo-meta'); await p.waitForTimeout(100);
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem('circuiti_studio_v2')).leggio.pref.meta === false), 'opzione «pagina che scorre» salvata');
   await p.click('#sheet [data-act="closesheet"]'); await p.waitForTimeout(400);
-  ok(await p.evaluate(() => !!JSON.parse(localStorage.getItem('circuiti_studio_v2')).leggio.tempi['b:corto']), 'tempo suonato ricordato per la prossima volta');
+  ok(await p.evaluate(() => !((JSON.parse(localStorage.getItem('circuiti_studio_v2')).leggio || {}).tempi || {})['b:corto']), '5.3: il tempo suonato non si salva più (dopo un ascolto andato male era sbagliato)');
 
   // --- tablet in orizzontale: due pagine affiancate ---
   await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(300);
@@ -152,7 +152,7 @@ const U = 'file://' + T + '/docs/index.html';
   await sleep(18500 - (Date.now() - s0)); await q.keyboard.press('ArrowRight');
   await sleep(26000 - (Date.now() - s0)); await q.mouse.click(400, 500); await q.waitForTimeout(400); await q.click('#lg-ascolta'); await q.waitForTimeout(800);
   const mieiId = await q.evaluate(() => decodeURIComponent(location.hash.split('/')[1]));
-  const nota = await q.evaluate(id => new Promise(r => { const o = indexedDB.open('summum_leggio'); o.onsuccess = () => { const t = o.result.transaction('note').objectStore('note').get(id); t.onsuccess = () => r(t.result && { tipo: t.result.tipo, giri: t.result.giri.length, n: t.result.dati.length / 24 }); }; }), mieiId);
+  const nota = await q.evaluate(id => new Promise(r => { const o = indexedDB.open('summum_leggio'); o.onsuccess = () => { const t = o.result.transaction('note').objectStore('note').get(id); t.onsuccess = () => r(t.result && { tipo: t.result.tipo, giri: t.result.giri.length, n: t.result.dati.length / 20 }); }; }), mieiId);
   ok(nota && nota.tipo === 'prova' && nota.giri === 3 && nota.n > 300, `prova salvata (${nota && nota.n} fotogrammi, ${nota && nota.giri} giri compreso l'inizio)`);
   await q.click('#lg-esci'); await q.waitForTimeout(500);
   ok((await q.textContent('#lg-miei')).includes('dalla tua prova'), 'elenco: «gira da solo (dalla tua prova)»');

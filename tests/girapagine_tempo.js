@@ -45,7 +45,7 @@ function segui(nome, cieca) {
         const p = GPM.paginaDi(R.giri, I.pos, NPAG, R.frames.length, 0);
         if (I.saltato) salti_motore.push(t);
         if (p !== cand) { cand = p; da = t; }   // come lgAuto: solo se è sicuro; la pagina seguente subito, le altre dopo 1 s
-        if (p !== pagina && I.fiducia > 0.7 && (p === pagina + 1 || t - da >= 1)) { pagina = p; giri.push([t, p]); }
+        if (p !== pagina && I.fiducia > (p === pagina + 1 ? 0.5 : 0.7) && (p === pagina + 1 || t - da >= 1)) { pagina = p; giri.push([t, p]); }
       }
       if (b == null) return;
       nT++;

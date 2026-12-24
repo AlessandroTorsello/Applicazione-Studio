@@ -160,19 +160,19 @@ function simula(GPM, R, P, V, audio, opz) {
   const p0 = opz.paginaAperta != null ? opz.paginaAperta : 0;
   const insOpz = Object.assign({ fps, da: GPM.inizioPagina(R.giri, p0, nPag, R.nRif) }, opz.motore || {});
   const ins = GPM.inseguitore(R.frames, insOpz);
-  const pr = Object.assign({ meta: true, anticipo: 1, sicura: 0.7, attesa: 1 }, opz.pref || {});
+  const pr = Object.assign({ meta: true, anticipo: 1, sicura: 0.7, sicura1: 0.5, attesa: 1 }, opz.pref || {});
   const LG = { p: p0, sopra: false, ultimoGiro: null };
   const A = { muti: 0, muto: false };
   const inizio = p => GPM.inizioPagina(R.giri, p, nPag, R.nRif);
   const vai = (p, sopra) => { p = Math.max(0, Math.min(nPag - 1, p)); if (p === LG.p && !!sopra === !!LG.sopra) return; LG.p = p; LG.sopra = !!sopra; };
   let qPrec = p0, qDa = 0;
   function lgAutoNuovo(ora) {   // regola proposta (DIAGNOSI § B): la pagina segue la posizione, avanti e indietro, solo quando il motore è sicuro
-    const pos = ins.pos, p = LG.p, sic = ins.fiducia > pr.sicura;
+    const pos = ins.pos, p = LG.p, f = ins.fiducia;
     const ini = inizio(p), next = p < nPag - 1 ? inizio(p + 1) : Infinity, marg = Math.round(0.5 * fps * Math.max(0.3, ins.tempo));
     const q = pos >= ini - marg && pos < next ? p : GPM.paginaDi(R.giri, pos, nPag, R.nRif, 0);
     if (q !== qPrec) { qPrec = q; qDa = ora; }
-    if (q !== p) { if (sic && ora - qDa >= (ins.saltato || q !== p + 1 ? pr.attesa * 1000 : 0)) { vai(q, false); LG.ultimoGiro = ora; } return; }
-    if (pr.meta && !LG.sopra && p < nPag - 1 && pos >= ini + 0.55 * (next - ini) && sic) LG.sopra = true;
+    if (q !== p) { if (f > (q === p + 1 ? pr.sicura1 : pr.sicura) && ora - qDa >= (ins.saltato || q !== p + 1 ? pr.attesa * 1000 : 0)) { vai(q, false); LG.ultimoGiro = ora; } return; }
+    if (pr.meta && !LG.sopra && p < nPag - 1 && pos >= ini + 0.55 * (next - ini) && f > pr.sicura1) LG.sopra = true;
   }
   function lgAuto(ora) {
     if (pr.nuovo) return lgAutoNuovo(ora);

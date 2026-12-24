@@ -46,3 +46,12 @@ Primo inseguitore: 47 giri sbagliati nell'Arietta intera, quasi tutti lampi di m
 con l'inerzia (6 s avanti al proprio tempo quando si perde il filo): 47 → 17.
 La verità a terra dell'Arietta 2014 è sbagliata tra 1005 e 1044 s (la ripetizione delle bb. 70-77 non è riconosciuta perché l'OMR di quelle battute è quasi tutto errato):
 lì il prototipo ha ragione e risulta in errore.
+
+## 4. Note vere al posto dell'OMR, rumore del microfono, soglie dei salti
+- `--rif altra` (note vere di un altro pianista sulla griglia del catalogo), 4 esecuzioni di verifica: studio ±2b 71% → 70% (arietta 83→87, mephisto 56→63, rach 39/6 86→85, scriabin 28 59→48: lì
+  anche la verità a terra nasce dall'OMR ed è poco affidabile). Correggere le note del catalogo non è la leva principale.
+- `qualita_omr.js`: richiamo delle note suonate 69% (scriabin 9/2) - 97% (rach 23/6).
+- Condizione `fruscio` (rumore a −54 dBFS), studio: motore 5.2.3 ±2b 33%, riprese ritrovate 43-56%. Il pavimento del rumore partiva da −70 dB: nessuna pausa riconosciuta.
+  Prototipo 69% (taratura), con il pavimento che parte dal minimo visto 73%. Una seconda via, «niente attacchi per 1-1,5 s», non aggiunge niente quando il pavimento è giusto e porta giri sbagliati: tolta.
+- Soglie dei salti (taratura, studio + cieco puliti), giri sbagliati: 0,7/0,2 s/2 s 20+19; **0,8/0,5 s/3 s 11+14** con ±2b 79→77%, entro 5 s 88→83%. Adottata.
+- Pagina: `sicura` 0,7 e `attesa` 1 s al posto di 0,5 e 0,6 s (fruscio, taratura): giri sbagliati 35 → 29.

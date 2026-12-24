@@ -47,7 +47,7 @@ function segui(R, nome, opz) {
       // come lgAuto (64-girapagine.js): solo se è sicuro; la pagina seguente subito, le altre dopo 1 s nello stesso punto
       const p = GPM.paginaDi(R.giri, I.pos, NPAG, rif.length, ant);
       if (p !== cand) { cand = p; da = t; }
-      if (p === pagina || I.fiducia <= 0.7 || (p !== pagina + 1 && t - da < 1)) return;
+      if (p === pagina || I.fiducia <= (p === pagina + 1 ? 0.5 : 0.7) || (p !== pagina + 1 && t - da < 1)) return;
       giri.push({ p, t, salto: p !== pagina + 1 }); pagina = p;
     });
   }
