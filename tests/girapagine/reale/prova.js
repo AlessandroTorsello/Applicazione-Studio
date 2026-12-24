@@ -37,7 +37,7 @@ function pratica(V, audio, s) {   // spezzoni di audio vero -> esecuzione di stu
   T.t_inizio = 0; T.t_fine = t; return { audio: { sr, x: y }, V: T, attacchi, pagina0: T.pagina.find(p => p >= 0) };
 }
 /* fotogrammi dell'estrattore in memoria su disco (solo motori con y/a), per tarare in fretta l'inseguitore */
-const RETE = process.env.GP_RETE_FILE || [path.join(path.dirname(MOT), 'rete.js'), path.join(path.dirname(MOT), '61-girapagine-rete.js')].find(f => fs.existsSync(f)), haRete = !!GPM.spettrografo, tag = haRete && o.cache ? require('crypto').createHash('md5').update(fs.readFileSync(RETE)).digest('hex').slice(0, 8) : '';
+const RETE = process.env.GP_RETE_FILE || [path.join(path.dirname(MOT), 'rete.js'), path.join(path.dirname(MOT), '61-girapagine-rete.js')].find(f => fs.existsSync(f)), haRete = !!GPM.spettrografo, tag = haRete && o.cache ? require('crypto').createHash('md5').update(fs.readFileSync(RETE)).update((fs.readFileSync(MOT, 'utf8').match(/function creaFFT[\s\S]*?const LIV/) || [''])[0]).digest('hex').slice(0, 8) : '';
 function estrai(chiave, audio, t0) {
   if (!haRete || !o.cache) return null;
   const f = `${DATI}/cache/${tag}_${chiave}.f32`, L = 179; let D;
@@ -53,7 +53,8 @@ const ris = [], M = v => v.length ? v.reduce((s, x) => s + x, 0) / v.length : Na
 for (const nome of casi) {
   const e = corpus.esecuzioni.find(x => x.nome === nome), propria = fs.existsSync(`${DATI}/verita/${nome}_${cond}.json`), V = JSON.parse(fs.readFileSync(`${DATI}/verita/${nome}${propria ? '_' + cond : ''}.json`, 'utf8')), P0 = B.caricaNote(DATI + '/leggio', e.brano), P = !o.norisana && GPM.risana ? GPM.risana(P0) : P0;
   const base = path.basename(e.audio).replace('.wav', ''), suf = cond === 'pulito' ? '' : '_' + cond;
-  const audio = B.leggiWav(propria ? `${DATI}/audio_degradato/${nome}${suf}.wav` : `${DATI}/audio${suf ? '_degradato' : ''}/${base}_24k${suf}.wav`), fps = GPM.estrattore(audio.sr).fps;
+  intera = `${DATI}/audio${suf ? '_degradato' : ''}/${base}_24k${suf}.wav`,   // se c'è solo l'audio di studio degradato, basta quello
+    audio = B.leggiWav(propria ? `${DATI}/audio_degradato/${nome}${suf}.wav` : fs.existsSync(intera) ? intera : `${DATI}/audio/${base}_24k.wav`), fps = GPM.estrattore(audio.sr).fps;
   // --rif altra: note vere prese da un'altra esecuzione dello stesso brano (i brani con una sola esecuzione si saltano)
   let rif = o.rif || 'app', altro = null;
   if (rif === 'altra') { const z = corpus.esecuzioni.find(x => x.brano === e.brano && x.nome !== nome); if (!z) continue; rif = 'note_di:' + z.nome; altro = { V: JSON.parse(fs.readFileSync(`${DATI}/verita/${z.nome}.json`, 'utf8')), midi: `${DATI}/midi/${path.basename(z.audio).replace('.wav', '')}.midi` }; }

@@ -152,9 +152,9 @@ const datiSuDrive = () => JSON.parse(fileSync().contenuto);
   ok(datiSuDrive().dati.sessioni.some(s => s.id === 'tab2') && await tab.evaluate(() => SM.errore === null), 'tornata la rete: invio riuscito, errore sparito');
 
   /* ---------- 8. versione più nuova sull'altro dispositivo: non si unisce ---------- */
-  const fs = fileSync(), busta = JSON.parse(fs.contenuto); busta.app = '5.3.0'; busta.dati.sessioni.push({ id: 'futuro', tipo: 'manuale', data: '2026-12-24', inizio: '2026-12-24T12:00:00.000Z', log: [], circuiti: [] }); fs.contenuto = JSON.stringify(busta); fs.version++;
+  const fs = fileSync(), busta = JSON.parse(fs.contenuto); busta.app = '9.0.0'; busta.dati.sessioni.push({ id: 'futuro', tipo: 'manuale', data: '2026-12-24', inizio: '2026-12-24T12:00:00.000Z', log: [], circuiti: [] }); fs.contenuto = JSON.stringify(busta); fs.version++;
   await tel.evaluate(() => onAndroidRitorno()); await tel.fermo();
-  ok(/5\.3\.0/.test(await tel.evaluate(() => SM.errore || '')) && !(await tel.evaluate(() => D.sessioni.some(s => s.id === 'futuro'))), 'Drive con dati di una versione più nuova: avviso «aggiorna l\'app», nessuna unione');
+  ok(/9\.0\.0/.test(await tel.evaluate(() => SM.errore || '')) && !(await tel.evaluate(() => D.sessioni.some(s => s.id === 'futuro'))), 'Drive con dati di una versione più nuova: avviso «aggiorna l\'app», nessuna unione');
   busta.app = '5.2.0'; busta.dati.sessioni = busta.dati.sessioni.filter(s => s.id !== 'futuro'); fs.contenuto = JSON.stringify(busta); fs.version++;
   await tel.evaluate(() => onAndroidRitorno()); await tel.fermo();
   ok(await tel.evaluate(() => SM.errore === null), 'riallineata la versione, si riprende');

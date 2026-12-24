@@ -395,17 +395,17 @@ async function lgStart() {
 }
 /* Giro automatico (5.3): la pagina segue la posizione, in avanti e all'indietro, ma solo quando l'app è sicura di dove sei
    (fiducia = probabilità del punto mostrato). La pagina seguente arriva subito; per tornare indietro o andare lontano il punto
-   deve restare lì 0,6 s, così un dubbio di un attimo non muove niente. */
+   deve restare lì 1 s, così un dubbio di un attimo non muove niente. */
 function lgAuto(A) {
   const ins = A.ins, n = LG.sp.n, pos = ins.pos, pr = lgPref(), ora = performance.now(), p = LG.p, fps = A.E.fps, vel = Math.max(0.3, ins.tempo);
-  const sicuro = ins.fiducia > 0.5, due = lgDue(), ini = lgInizio(p), next = p < n - 1 ? lgInizio(p + 1) : Infinity;
+  const sicuro = ins.fiducia > 0.7, due = lgDue(), ini = lgInizio(p), next = p < n - 1 ? lgInizio(p + 1) : Infinity;
   // «Pagina che scorre» gira quando la seguente comincia; se no con l'anticipo scelto. Con due pagine affiancate, 1,5 s dopo
   const soglia = next + (due ? 1.5 : pr.meta ? 0 : -pr.anticipo) * fps * vel;
   const q = pos >= soglia ? Math.max(p + 1, GPM.paginaDi(A.giri, pos, n, A.nRif, 0)) : pos < ini - 0.5 * fps * vel ? GPM.paginaDi(A.giri, pos, n, A.nRif, 0) : p;
   if (q !== LG.q || LG.qDa == null) { LG.q = q; LG.qDa = ora; }
   if (q !== p) {
     if (!sicuro || (LG.mano && ora - LG.mano < (q < p ? 8000 : 1500))) return;   // appena girato a mano: per 8 s non ti riporta indietro
-    if (q === p + 1 || ora - LG.qDa >= 600) { LG.qDa = null; lgVai(q, false); }
+    if (q === p + 1 || ora - LG.qDa >= 1000) { LG.qDa = null; lgVai(q, false); }
     return;
   }
   // pagina che scorre: appena hai finito il primo rigo, sopra il tuo rigo compare la pagina seguente, e la linea scende con te

@@ -12,6 +12,7 @@ Catene (--cond):
              -20 dBFS, attacco 10 ms, rilascio 0,5 s, guadagno massimo +30 dB (alza il rumore nelle pause, comprime).
   digitale   pianoforte digitale dagli altoparlanti: --wav deve essere il MIDI reso con un piano campionato (rendi_midi.sh);
              altoparlanti 80 Hz-10 kHz con risonanza a 200 Hz, stanza RT60 0,6 s, diretto/riverbero +3 dB.
+  fruscio    stanza con il rumore a 22 dB sotto (circa -54 dBFS: microfono di telefono rumoroso, ventola, finestra aperta).
   rumore     solo rumore forte (25 dB sotto) e passa-alto, senza riverbero.
 Uso: python3 degrada.py <ingresso_24k.wav> <uscita.wav> --cond stanza [--seme 1]"""
 import sys, argparse
@@ -34,6 +35,7 @@ C = {
     'sala':     dict(rt60=1.2, drr=0, hp=150, lp=7000, snr=35, livello=-32, agc=False),
     'agc':      dict(rt60=0.8, drr=6, hp=150, lp=7000, snr=40, livello=-32, agc=True),
     'digitale': dict(rt60=0.6, drr=3, hp=80, lp=10000, snr=40, livello=-30, agc=False, altoparlanti=True),
+    'fruscio':  dict(rt60=0.8, drr=6, hp=150, lp=7000, snr=22, livello=-32, agc=False),
     'rumore':   dict(rt60=0.0, drr=99, hp=150, lp=7000, snr=25, livello=-32, agc=False),
 }[a.cond]
 

@@ -160,7 +160,7 @@ function simula(GPM, R, P, V, audio, opz) {
   const p0 = opz.paginaAperta != null ? opz.paginaAperta : 0;
   const insOpz = Object.assign({ fps, da: GPM.inizioPagina(R.giri, p0, nPag, R.nRif) }, opz.motore || {});
   const ins = GPM.inseguitore(R.frames, insOpz);
-  const pr = Object.assign({ meta: true, anticipo: 1, sicura: 0.5, attesa: 0.6 }, opz.pref || {});
+  const pr = Object.assign({ meta: true, anticipo: 1, sicura: 0.7, attesa: 1 }, opz.pref || {});
   const LG = { p: p0, sopra: false, ultimoGiro: null };
   const A = { muti: 0, muto: false };
   const inizio = p => GPM.inizioPagina(R.giri, p, nPag, R.nRif);

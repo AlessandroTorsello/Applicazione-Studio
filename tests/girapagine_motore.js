@@ -44,10 +44,10 @@ function segui(R, nome, opz) {
     E.push(x.subarray(i, i + blocco)).forEach(f => {
       if (f.muto) return;
       I.passo(f);
-      // come lgAuto (64-girapagine.js): solo se è sicuro; la pagina seguente subito, le altre dopo 0,6 s nello stesso punto
+      // come lgAuto (64-girapagine.js): solo se è sicuro; la pagina seguente subito, le altre dopo 1 s nello stesso punto
       const p = GPM.paginaDi(R.giri, I.pos, NPAG, rif.length, ant);
       if (p !== cand) { cand = p; da = t; }
-      if (p === pagina || I.fiducia <= 0.5 || (p !== pagina + 1 && t - da < 0.6)) return;
+      if (p === pagina || I.fiducia <= 0.7 || (p !== pagina + 1 && t - da < 1)) return;
       giri.push({ p, t, salto: p !== pagina + 1 }); pagina = p;
     });
   }

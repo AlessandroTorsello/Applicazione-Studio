@@ -121,7 +121,7 @@ const GPM = (function () {
   /* Estrattore: campioni (Float32Array di qualsiasi lunghezza) -> fotogrammi { y, a, db, muto, n }.
      y[88] = logit «la nota comincia», a[88] = logit «la nota suona», n = numero progressivo (anche i muti contano). */
   function estrattore(sr) {
-    const S = spettrografo(sr), R = rete(), coda = []; let pavimento = -70, n = 0;
+    const S = spettrografo(sr), R = rete(), coda = []; let pavimento = -42, n = 0;
     return {
       N: S.N, H: S.H, fps: S.fps,
       push(x) {
@@ -129,7 +129,8 @@ const GPM = (function () {
         for (const s of S.push(x)) {
           coda.push(s); if (coda.length > 5) coda.shift(); if (coda.length < 5) continue;
           const db = coda[2].db;
-          if (db > -85) pavimento = Math.min(pavimento + 0.003, db, -42);   // gli zeri digitali con cui può partire il microfono non sono il rumore della stanza
+          if (db > -85) pavimento = Math.min(pavimento + 0.003, db, -42);   // rumore della stanza: il minimo visto finora, che risale piano (4 dB al minuto). Fino alla 5.2.5 partiva da -70 dB: con un fruscio più forte
+          // per minuti nessuna pausa era una pausa. Gli zeri digitali con cui può partire il microfono non contano
           const muto = db < Math.max(-75, pavimento + 6), f = muto ? { y: null, a: null } : R.calcola(coda.map(c => c.x));
           f.db = db; f.muto = muto; f.n = n++; out.push(f);
         }
@@ -194,16 +195,17 @@ const GPM = (function () {
     for (let i = 0; i < bt.length; i++) rho[Math.min(N - 1, bt[i])] += o.pesoBattute / bt.length;
     const gA = new Float32Array(LIV * NP), gT = new Float32Array(LIV * NP);
     const W = Math.round(o.finestra * fps), INDIETRO = Math.round(2 * fps), AVANTI = Math.round(4 * fps);
-    let pos = 0, n = 0, fiducia = 0, saltato = false, r = 1, cand = 0, candP = 0, ultN = -1, posF = 0, nPausa = 0, inerzia = 0, quiete = 0;
+    let pos = 0, n = 0, fiducia = 0, saltato = false, r = 1, cand = 0, candP = 0, ultN = -1, posF = 0, nPausa = 0, inerzia = 0;
     function semina(da, quota) {   // probabilità di partenza: «quota» attorno a da (la pagina aperta), il resto ovunque
       for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * (1 - quota) * rho[j];
       const L = Math.round(o.pagina * fps); let s = 0; const g = j => Math.exp(-Math.max(0, j - da) / L) * (j < da - fps ? 0 : 1);
       for (let j = Math.max(0, Math.round(da - fps)); j < N && j < da + 6 * L; j++) s += g(j) * rho[j];
       if (s > 0) for (let j = Math.max(0, Math.round(da - fps)); j < N && j < da + 6 * L; j++) { const v = quota * g(j) * rho[j] / s; for (let k = 0; k < K; k++) A[k * N + j] += prT[k] * v; }
     }
-    function riparti(da) { pos = posF = Math.max(0, Math.min(N - 1, Math.round(da || 0))); semina(pos, o.quotaPagina); n = 0; fiducia = 0; cand = 0; saltato = false; ultN = -1; nPausa = 0; inerzia = 0; quiete = 0; }
+    function riparti(da) { pos = posF = Math.max(0, Math.min(N - 1, Math.round(da || 0))); semina(pos, o.quotaPagina); n = 0; fiducia = 0; cand = 0; saltato = false; ultN = -1; nPausa = 0; inerzia = 0; }
     riparti(opz.da || 0);
     function passo(f) {
+      if (n === 0 && !f.y.some(v => v > 0)) return pos;   // prima del primo attacco non succede niente
       // 1. guadagni per tasto e livello
       const T = o.tetto, b0 = o.fondo, bA = 0.05;
       for (let p = 0; p < NP; p++) {
@@ -216,10 +218,7 @@ const GPM = (function () {
       for (let j = 0; j < N; j++) LL[j] = Math.exp(Math.max(-25, LL[j] - mx));   // -25: niente numeri denormali (lentissimi) e nessun punto escluso per sempre
       // 2. probabilità di salto: di norma piccola; dopo una pausa (silenzio di oltre 0,8 s) molto più alta
       const pausa = ultN >= 0 && f.n != null ? f.n - ultN - 1 : 0; ultN = f.n != null ? f.n : ultN + 1; if (pausa > 0.8 * fps) nPausa = n;
-      // anche con un rumore di fondo che non si azzera mai: «quieteSec» senza nessun attacco, poi un attacco
-      let ym = -99; for (let p = 0; p < NP; p++) if (f.y[p] > ym) ym = f.y[p];
-      let ferma = pausa > 0.8 * fps; if (ym > o.quieteY) { if (o.quieteSec && quiete > o.quieteSec * fps) { ferma = true; nPausa = n; } quiete = 0; } else quiete++;
-      const JG = ferma ? o.saltoPausa : o.salto, JL = ferma ? o.saltoPausa : o.saltoVicino;
+      const ferma = pausa > 0.8 * fps, JG = ferma ? o.saltoPausa : o.salto, JL = ferma ? o.saltoPausa : o.saltoVicino;
       // salti vicini: inizi di battuta da 24 battute prima a 8 dopo
       let b1 = 0; while (b1 + 1 < bt.length && bt[b1 + 1] <= pos) b1++; const v0 = Math.max(0, b1 - 24), v1 = Math.min(bt.length - 1, b1 + 8), nv = bt.length ? v1 - v0 + 1 : 0;
       for (let k = 0; k < K; k++) { let s = 0; for (let j = k * N, e = j + N; j < e; j++) s += A[j]; mk[k] = s; }
@@ -261,7 +260,7 @@ const GPM = (function () {
     };
   }
   const INS = { nTempi: 14, velMin: 0.17, velPasso: 1.25, velMedia: 0.8, velSigma: 0.7, pesoBattute: 0.5, finestra: 1.0, pagina: 20, quotaPagina: 0.5,
-    tetto: 60, fondo: 0.02, eMax: 0.55, prior: -5, priorA: -2.5, beta: 0.5, betaT: 0.15, salto: 1e-7, saltoVicino: 1e-6, saltoPausa: 0.1, cambioTempo: 0.03, fermo: 0.03, sogliaSalto: 0.7, fresco: 8, confFresco: 0.2, confVicino: 0.5, confLontano: 2, inerzia: 6, quieteSec: 0, quieteY: 0 };
+    tetto: 60, fondo: 0.02, eMax: 0.55, prior: -5, priorA: -2.5, beta: 0.5, betaT: 0.15, salto: 1e-7, saltoVicino: 1e-6, saltoPausa: 0.1, cambioTempo: 0.03, fermo: 0.03, sogliaSalto: 0.7, fresco: 8, confFresco: 0.2, confVicino: 0.5, confLontano: 2, inerzia: 6 };
 
   /* Durante la prova: raccoglie i fotogrammi non muti e il fotogramma di ogni cambio pagina. */
   function prova() {
