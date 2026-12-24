@@ -1,0 +1,29 @@
+// Involucro Android di Summum Studium: compila solo la parte nativa (MainActivity + accesso Google).
+// L'app web, i ritagli, il numero di versione e la firma li aggiunge android/build_apk.py.
+// Uso: android/compila_involucro.sh (serve l'Android SDK: ANDROID_HOME).
+plugins { id 'com.android.application' version '8.13.2' }
+
+android {
+    namespace 'app.circuiti.studio'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.circuiti.studio'   // mai cambiarlo
+        minSdk 23
+        targetSdk 34
+        versionCode 1          // segnaposto: build_apk.py scrive quello vero
+        versionName '0.0.0'    // segnaposto di 5 caratteri, come quelli veri
+    }
+    sourceSets.main {
+        manifest.srcFile 'AndroidManifest.xml'
+        java.srcDirs = ['../src']
+        res.srcDirs = ['res']
+    }
+    buildTypes { release { minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    lint { checkReleaseBuilds false; abortOnError false }
+    packaging { resources { excludes += ['META-INF/**', 'kotlin/**', '**/*.kotlin_builtins', '**/*.properties', 'DebugProbesKt.bin'] } }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-auth:21.6.0'
+}

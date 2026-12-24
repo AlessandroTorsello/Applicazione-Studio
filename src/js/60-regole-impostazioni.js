@@ -39,13 +39,14 @@ SCREENS.settings = () => {
   const riga = (tit, attr) => `<button class="accrow" ${attr}><span class="grow">${tit}</span><span class="muted" aria-hidden="true">›</span></button>`;
   app.innerHTML = topbar('Impostazioni') + `<main class="wrap tabbed">
     <section class="card" id="imp-backup"><div class="label">Backup dei dati</div>
-      <p class="small muted">${I.ultimo_export ? 'Ultimo: ' + new Date(I.ultimo_export).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' }) + '.' : 'Nessun backup finora.'} Sessioni salvate: ${nSes}. I dati stanno solo su questo dispositivo: conserva il file altrove.</p>
+      <p class="small muted">${I.ultimo_export ? 'Ultimo: ' + new Date(I.ultimo_export).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' }) + '.' : 'Nessun backup finora.'} Sessioni salvate: ${nSes}. ${SM.attiva ? 'Su Google Drive i backup si fanno anche da soli (sotto).' : 'I dati stanno solo su questo dispositivo: conserva il file altrove.'}</p>
       <button class="btn primary" data-act="export">Salva un backup (file JSON)</button>
       <button class="btn" data-act="pickfile" data-target="impdata" style="margin:0">Ripristina da un backup</button>
       <input type="file" id="impdata" accept="application/json,.json" hidden>
       ${stored(KEY_KO) ? '<button class="btn" data-act="salvako" style="margin:10px 0 0">Salva in un file i dati che non si leggevano</button>' : ''}
       ${stored(KEY_PREIMP) ? '<button class="btn" data-act="undoimport" style="margin:10px 0 0">Annulla l\'ultimo ripristino</button>' : ''}
     </section>
+    ${syncCard()}
     ${sez('aspetto', 'Aspetto', `<div class="optrow" style="border-top:0"><span>Tema</span><div class="seg"><button data-act="tema" data-v="scuro" class="${I.tema === 'scuro' ? 'on' : ''}" aria-pressed="${I.tema === 'scuro'}">Scuro</button><button data-act="tema" data-v="chiaro" class="${I.tema === 'chiaro' ? 'on' : ''}" aria-pressed="${I.tema === 'chiaro'}">Chiaro</button><button data-act="tema" data-v="auto" class="${I.tema === 'auto' ? 'on' : ''}" aria-pressed="${I.tema === 'auto'}">Come il telefono</button></div></div>
       <div class="optrow"><span>Dimensione del testo</span><div class="seg">${[['piccolo', 'Testo piccolo', '.85em'], ['normale', 'Testo normale', '1em'], ['grande', 'Testo grande', '1.15em'], ['molto', 'Testo molto grande', '1.3em']].map(([v, lab, fs]) => `<button data-act="testo" data-v="${v}" class="${I.testo === v ? 'on' : ''}" style="font-size:${fs}" aria-label="${lab}" aria-pressed="${I.testo === v}">A</button>`).join('')}</div></div>
       <div class="optrow" style="display:block"><span>Stile</span>
@@ -223,7 +224,8 @@ function resetSheet() {
 function newsSheet() {
   openSheet(`<h2>Novità della versione 5</h2>
     <ul class="news">
-      <li><b>Gira pagine (5.2),</b> nella barra in basso. Scegli un brano che stai studiando o carica un PDF o delle foto: l'app ne legge le note e, mentre suoni, gira da sola ascoltando dal microfono. Puoi sempre girare a mano, anche con i tasti del volume o un pedale.</li>
+      <li><b>Telefono e tablet insieme (5.2).</b> In Impostazioni › Google Drive collega i due dispositivi allo stesso account: i dati si uniscono da soli quando apri o chiudi l'app, e ogni giorno un backup va nella cartella «Summum Studium» del tuo Drive.</li>
+      <li><b>Gira pagine (5.2),</b> nella barra in basso: scegli un brano che studi o carica un PDF. Mentre suoni, ascolta e gira da sola.</li>
       <li><b>Pause come in Anki (5.1).</b> Contano tutti i voti del passaggio: Lento e poi Quasi torna prima di un Quasi al primo voto. Stabilità, difficoltà e tenuta sono nella sua pagina.</li>
       <li><b>Tarate sui tuoi ritest (5.1),</b> brano per brano. Molte si accorciano: all'inizio trovi più passaggi da ripassare. Se sono troppi, abbassa la retention in Analisi › Carico.</li>
       <li><b>Analisi</b>, nella barra in basso: Carico, Brani (la mappa, con le zone ferme) e Passaggi (chi è fermo, che cosa unire). Sigle e regole sono in Impostazioni.</li>
@@ -233,8 +235,6 @@ function newsSheet() {
       <li><b>Circuiti rimasti:</b> se chiudi prima, li ritrovi in Oggi.</li>
       <li><b>Unisci e dividi:</b> due passaggi vicini e stabili si uniscono con un tocco; se poi scendono, tornano com'erano.</li>
       <li><b>Cestino:</b> le sessioni scartate o eliminate restano 30 giorni in fondo a Storico, e subito dopo c'è «Annulla».</li>
-      <li><b>Drop-out:</b> «Slot precedente» riporta dentro il passaggio tolto, senza registrarlo due volte.</li>
-      <li><b>Voti a memoria:</b> una sessione votata in pochi secondi dà gli stati, ma non sposta le pause.</li>
     </ul>
     <button class="link" data-act="go" data-h="#rules/metodo" style="display:block;margin:0 0 10px">Leggi le regole</button>
     <button class="btn primary xl" data-act="closesheet">Ho capito</button>`);

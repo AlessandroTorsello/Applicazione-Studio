@@ -48,7 +48,9 @@ node tests/v500.js          # 5.0: «Regge», massimo e arretrati, un tocco per 
 node tests/v510.js          # 5.1: memoria di ogni passaggio (confronto con tests/riferimento_memoria.py), taratura, carico previsto, backup
 python3 tests/girapagine/genera_audio.py /tmp/gp_audio   # audio sintetico per il gira pagine (fluidsynth e un soundfont)
 node tests/girapagine_motore.js /tmp/gp_audio            # 5.2: inseguimento e giri su audio sintetico, dalle note e dalla prova
-node tests/v520.js /tmp/gp_audio                         # 5.2: gira pagine nell'app con un microfono finto, PDF caricato, prova
+node tests/unione.js        # 5.2: unione a tre vie dei dati di due dispositivi
+node tests/v520.js          # 5.2: sincronizzazione con un Drive finto, telefono e tablet
+node tests/v520gp.js /tmp/gp_audio                       # 5.2: gira pagine nell'app con un microfono finto, PDF caricato, prova
 node tests/v520omr.js <cartella modelli omr>             # 5.2: lettura delle note dentro l'app da una pagina vera (si salta senza modelli)
 ```
 
@@ -65,7 +67,7 @@ Servono `zipalign` e `apksigner`. A ogni rilascio `--version-code` deve aumentar
 
 **La chiave di firma non sta in questo repository** (è pubblico). Ogni aggiornamento va firmato con la stessa chiave della versione installata: con una chiave diversa Android rifiuta l'aggiornamento e bisogna disinstallare l'app, perdendo i dati.
 
-Dalla 5.2 l'involucro ha un sorgente, `android/src` (prima era il `classes.dex` della 1.0): una WebView che apre `assets/index.html` e offre a JavaScript il ponte `AndroidApp` (`keepScreenOn`, `saveFile`, `copy`, `version`, `hasMic`, `captureKeys`, `fullscreen`). Si compila con `android/compila_involucro.sh` (javac e dx, da apt: `android-sdk-platform-23`, `dalvik-exchange`) in `android/base/classes.dex`; i permessi del microfono sono nel manifest binario (`android/aggiungi_permessi.py`). Gli asset dell'APK sono serviti anche da `https://appassets.androidplatform.net/assets/`, perché onnxruntime non legge `file://`. L'origine della pagina resta `file://`: cambiarla farebbe perdere i dati in `localStorage`.
+Dalla 5.2 l'involucro ha un sorgente, `android/src` (prima era il `classes.dex` della 1.0): una WebView che apre `assets/index.html` e offre a JavaScript il ponte `AndroidApp` (`keepScreenOn`, `saveFile`, `copy`, `version`, `hasMic`, `captureKeys`, `fullscreen`) e l'accesso a Google Drive. Si compila con `android/compila_involucro.sh` (Gradle, progetto in `android/progetto` con il manifest in chiaro, Android SDK con piattaforma e build-tools 35 in `ANDROID_HOME`), che riempie `android/base`. Gli asset dell'APK sono serviti anche da `https://appassets.androidplatform.net/assets/`, perché onnxruntime non legge `file://`. L'origine della pagina resta `file://`: cambiarla farebbe perdere i dati in `localStorage`.
 
 ## Dati dell'utente
 

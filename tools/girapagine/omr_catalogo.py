@@ -24,7 +24,7 @@ BRANI = {
     # la foto della pagina mancante comincia dalla battuta 131: va tra la pagina che comincia da 121 e quella da 150
     'scriabin28': [('Scriabin Fantasia op. 28.pdf', 1, 10), ('Scriabin Fantasia op. 28 - pagina mancante.jpg', None, None),
                    ('Scriabin Fantasia op. 28.pdf', 11, 13)],
-    'mephisto': [('Liszt Mephisto Valzer n. 1 (Henle).pdf', 17, 60)],
+    'mephisto': [('Liszt Mephisto Valzer n. 1 (Henle).pdf', 17, 42)],   # da 43 in poi: appendice (versione semplificata) e note critiche
 }
 out, lavoro = sys.argv[1], sys.argv[2]
 scelti = sys.argv[3:] or list(BRANI)

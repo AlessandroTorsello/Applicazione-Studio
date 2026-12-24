@@ -150,7 +150,7 @@ let seme = 5; const caso = () => (seme = seme * 48271 % 2147483647) / 2147483647
   uguali(r, { k: ['parametri', 'taratura', 'pausa_max', 'passaggi'], pass: ['stabilita', 'difficolta', 'pausa', 'confermato'], stesso: true, st: true }, 'nel backup: parametri, taratura e i numeri di ogni passaggio; importandolo la taratura resta');
   r = await a.evaluate(() => { const d = JSON.parse(JSON.stringify(D)); d.memoria = null; const prima = D.memoria.s; replaceAll(normalize(d), 'importato'); return [!!D.memoria, D.memoria && D.memoria.s === prima, D.memoria.prima.length]; });
   uguali(r, [true, true, 0], 'un backup senza taratura si tara appena importato');
-  t = await a.evaluate(() => { newsSheet(); return document.querySelector('.sheet.on .news').innerText; }); ok(t.startsWith('Pause come in Anki (5.1).') && t.length < 1500, 'novità: prima le pause, in poche righe'); await a.w(300); if (shots) await a.screenshot({ path: path.join(shots, 'v510-novita.png') });
+  t = await a.evaluate(() => { newsSheet(); return document.querySelector('.sheet.on .news').innerText; }); ok(t.startsWith('Telefono e tablet insieme (5.2).') && t.includes('Pause come in Anki (5.1).') && t.length < 1800, 'novità: prima la sincronizzazione (5.2), poi le pause, in poche righe'); await a.w(300); if (shots) await a.screenshot({ path: path.join(shots, 'v510-novita.png') });
 
   ok(errs.length === 0, 'nessun errore: ' + errs.join(' | '));
   await b.close(); console.log(fails ? fails + ' FALLITI' : 'TUTTO OK'); process.exit(fails ? 1 : 0);

@@ -658,9 +658,25 @@ Da riguardare a metà gennaio 2027: nel backup `esportato.memoria` porta paramet
 - **Analisi › Carico:** quanti passaggi servono e quanti se ne votano, «Taratura sui tuoi ritest», retention misurata con gli attesi del modello e brano per brano.
 - La pausa di partenza degli stati non è più un dato di `voto.stati` (resta solo quella di Non regge).
 
-## 28. Gira pagine automatico (app 5.2.0)
+## 27. Telefono e tablet sincronizzati, backup su Google Drive (app 5.2.0)
 
-(Il § 27 è la sincronizzazione tra telefono e tablet, fatta a parte.)
+Chiesto da Alessandro il 24/12/2026: «vorrei che tablet e telefono si sincronizzassero e backup automatici su drive». Scelta sua: accesso Google dentro l'app (non tramite l'app Google Drive).
+
+**Involucro Android 2.1** (`android/src`, progetto Gradle in `android/progetto`, `android/compila_involucro.sh`). Google non permette di accedere al proprio account da una WebView, quindi l'autorizzazione passa da Google Play Services (Google Identity Services, `AuthorizationClient`) con il solo ambito `drive.file`: l'app vede soltanto i file che crea lei. Il token resta nel codice nativo; JavaScript chiede le richieste HTTP con `AndroidApp.drive(id, metodo, url, intestazioni, corpo)` (solo `https://www.googleapis.com/`) e riceve `window.onDrive(id, stato, testo)`; un 401 fa chiedere un token nuovo senza finestra e riprovare una volta. Altri ponti: `googleDisponibile()`, `googleAccedi(id, interattivo)` → `window.onGoogle(id, ok, errore)`, `googleDimentica()`, `dispositivo()` («tablet» se la larghezza minima è almeno 600 dp, più il modello). L'involucro avvisa `window.onAndroidPausa` e `window.onAndroidRitorno`. Permesso INTERNET aggiunto; minSdk 23. Pacchetto, firma e chiave dei dati non cambiano. Configurazione su Google Cloud (a mano, una volta): Drive API attiva, schermata di consenso esterna in prova con Alessandro tra i tester, client OAuth Android con pacchetto `app.circuiti.studio` e SHA-1 della firma. Finché l'app resta in prova Google chiede di riconfermare l'accesso ogni 7 giorni (pulsante «Ricollega»).
+
+**File su Drive.** Cartella «Summum Studium» con `sincronizzazione (non toccare).json` = `{ formato: 'summum-studium-sync', v: 1, app, dispositivo, nome, salvato, dati }` e i backup `summum-studium-backup-AAAA-MM-GG.json` nel formato del backup a mano (blocco `esportato` compreso, importabili da Impostazioni). Un backup al giorno, creato alla prima sincronizzazione del giorno e riscritto a fine di ogni sessione; quelli di più di 30 giorni prima vanno nel cestino di Drive, tranne il primo di ogni mese.
+
+**Quando.** All'avvio, al ritorno nell'app, andando in secondo piano se c'è qualcosa da inviare, 15 secondi dopo un salvataggio (più salvataggi vicini fanno un solo invio), e a mano («Sincronizza ora»). Ad app chiusa non succede nulla.
+
+**Unione a tre vie** (`12-unione.js`, `unisciDati(base, qui, altro, vince)`). La base è ciò che i due avevano in comune all'ultima sincronizzazione riuscita (salvata in `circuiti_studio_v2_sync_base`). Ciò che ha cambiato uno solo passa; ciò che hanno cambiato entrambi si unisce voce per voce: sessioni per id, voti per passaggio e ora, storia dei frammenti, rinvii, esiti dei nuovi, cestino, unioni rifiutate per identità; oggetti (stati, cicli, impostazioni, bilancio) chiave per chiave. Solo se entrambi hanno cambiato lo stesso valore in modo diverso vince il dispositivo salvato per ultimo (conteggio mostrato nella scheda). Una voce cancellata da una parte e modificata dall'altra resta. La prima volta, senza base, è la somma dei due. Restano del dispositivo e non viaggiano: sessione aperta, bozza, tema, testo, stile, versione vista, ultimo backup a mano.
+
+**Protezioni.** Prima di ogni unione che cambia i dati la copia di prima va in `circuiti_studio_v2_prima_sync` («Annulla l'ultima unione», che ferma la sincronizzazione finché non la si ricollega). Se l'altro dispositivo ha una versione più nuova dell'app non si unisce nulla e si chiede di aggiornare. Senza rete o con Drive in errore i dati restano come sono e la modifica resta da inviare. Con un salvataggio illeggibile (`datiKO`) non si sincronizza. Se il file di sincronizzazione viene cestinato a mano, lo si ricrea con i dati del dispositivo. Durante una sessione o con un foglio aperto i dati arrivati non ridisegnano la schermata (solo un avviso).
+
+**Collegare.** Primo dispositivo: crea cartella, file e backup. Dispositivo vuoto: prende i dati di Drive. Dispositivo con dati suoi: chiede «Unisci i due» (consigliato) o «Tieni solo quelli di Drive». «Scollega» lascia i dati dove sono. In Oggi il promemoria del backup a mano non compare se c'è un backup su Drive degli ultimi 7 giorni.
+
+Prove: `tests/unione.js` (unione, anche su 400 sessioni e 4000 voti) e `tests/v520.js` (telefono e tablet con un Drive finto: collegamento, unione, conflitti, sessione aperta, rete assente, versione più nuova, permesso scaduto, backup e potatura, file cestinato, scollegare).
+
+## 28. Gira pagine automatico (app 5.2.0)
 
 Nuova scheda in basso, **Gira pagine**, tra Storico e Analisi. Una sola schermata: si carica uno spartito (PDF o foto) oppure si sceglie un brano che si sta studiando, e il leggio gira le pagine ascoltando dal microfono. Tutto avviene nel telefono, anche senza rete. Codice: `src/js/62-girapagine-motore.js` (ascolto e inseguimento), `src/js/63-omr.js` (lettura delle note), `src/js/64-girapagine.js` (schermate e archivio).
 
@@ -679,7 +695,7 @@ Nuova scheda in basso, **Gira pagine**, tra Storico e Analisi. Una sola schermat
 
 ### 28.3 Involucro Android
 
-Prima l'APK usava il `classes.dex` della 1.0 senza sorgenti; ora il sorgente è in `android/src` (`android/compila_involucro.sh`). Stessi package, firma, chiave dati e origine `file://`. Aggiunti: permessi microfono (`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `android/aggiungi_permessi.py`), richiesta del permesso dalla WebView, scelta di PDF e foto multiple, tasti del volume e multimediali a `window.onAndroidKey`, schermo intero, e gli asset dell'APK serviti da `https://appassets.androidplatform.net/assets/` (servono a onnxruntime, che non legge `file://`).
+Prima l'APK usava il `classes.dex` della 1.0 senza sorgenti; ora il sorgente è in `android/src`, compilato con Gradle insieme all'accesso a Drive (§ 27, `android/compila_involucro.sh`). Stessi package, firma, chiave dati e origine `file://`. Aggiunti per il gira pagine: permessi microfono (`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`), richiesta del permesso dalla WebView, scelta di PDF e foto multiple, tasti del volume e multimediali a `window.onAndroidKey`, schermo intero, e gli asset dell'APK serviti da `https://appassets.androidplatform.net/assets/` (servono a onnxruntime, che non legge `file://`).
 
 ### 28.4 Lettura delle note dentro l'app
 

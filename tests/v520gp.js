@@ -1,0 +1,135 @@
+/* 5.2.0: gira pagine (64-girapagine.js, 62-girapagine-motore.js, SPEC § 28) nell'app vera, con un microfono finto
+   che suona un pianoforte sintetico (tests/girapagine/genera_audio.py, versione «corto»: 12 battute, 3 pagine).
+   Uso: python3 tests/girapagine/genera_audio.py /tmp/gp_audio && node tests/v520gp.js /tmp/gp_audio [cartella schermate] */
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path'), vm = require('vm'), { execFileSync } = require('child_process');
+const AUD = process.argv[2] || '/tmp/gp_audio', shots = process.argv[3] || null;
+const T = '/tmp/v520gp', ROOT = path.resolve(__dirname, '..');
+let fails = 0;
+const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else console.log('ok  ', msg); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// --- leggio di prova: tre pagine disegnate e le note del brano corto; un PDF da caricare con le stesse pagine ---
+fs.rmSync(T, { recursive: true, force: true }); fs.mkdirSync(T + '/leggio/corto', { recursive: true });
+execFileSync('python3', ['-c', `
+import sys
+from PIL import Image, ImageDraw
+pp = []
+for i in range(3):
+    im = Image.new('L', (1240, 1754), 255); d = ImageDraw.Draw(im)
+    for s in range(6):
+        for l in range(5): d.line((100, 200 + s * 230 + l * 14, 1140, 200 + s * 230 + l * 14), fill=0, width=2)
+    d.text((560, 80), 'Pagina %d' % (i + 1), fill=0)
+    im.save('${T}/leggio/corto/p%03d.webp' % (i + 1), 'WEBP'); pp.append(im.convert('RGB'))
+pp[0].save('${T}/corto.pdf', save_all=True, append_images=pp[1:])
+pp[0].save('${T}/due.pdf', save_all=True, append_images=pp[1:2])
+`]);
+const ctx = {}; vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(ROOT + '/src/js/62-girapagine-motore.js', 'utf8') + ';this.GPM = GPM;', ctx);
+const P = ctx.GPM.leggiMusicXML(fs.readFileSync(AUD + '/corto.musicxml', 'utf8'));
+fs.writeFileSync(T + '/leggio/corto/note.js', `window.LEGGIO_NOTE=window.LEGGIO_NOTE||{};window.LEGGIO_NOTE.corto=${JSON.stringify(ctx.GPM.compatta(P))};`);
+fs.writeFileSync(T + '/leggio/leggio.json', JSON.stringify({ corto: { n: 3, w: 1240, h: 1754, note: true } }));
+execFileSync('python3', [ROOT + '/src/build.py', ROOT + '/data/catalogo.json', T + '/docs', '', T + '/leggio']);
+const U = 'file://' + T + '/docs/index.html';
+
+(async () => {
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${AUD}/corto.wav`, '--autoplay-policy=no-user-gesture-required'] });
+  const errs = [];
+  const nuova = async (vp) => {
+    const p = await (await b.newContext({ viewport: vp || { width: 800, height: 1100 }, hasTouch: true, deviceScaleFactor: shots ? 2 : 1 })).newPage();
+    p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => { errs.push('dialog ' + d.message()); d.dismiss(); });
+    await p.goto(U); await p.waitForTimeout(300);
+    return p;
+  };
+  const p = await nuova();
+  // la sezione è nella barra in basso
+  ok(await p.locator('.tabs button', { hasText: 'Gira pagine' }).count() === 1, 'barra in basso: tasto «Gira pagine»');
+  await p.locator('.tabs button', { hasText: 'Gira pagine' }).click(); await p.waitForTimeout(300);
+  ok((await p.textContent('main')).includes('I brani che stai studiando'), 'sezione: elenco dei brani del catalogo con le pagine');
+  ok(await p.locator('[data-lg="b:corto"]').count() === 1 && (await p.textContent('[data-lg="b:corto"]')).includes('Gira da solo'), 'brano con le note: «Gira da solo dalla prima volta»');
+  if (shots) await p.screenshot({ path: shots + '/v520-sezione.png' });
+
+  // --- ascolto: il microfono finto suona il brano, il leggio deve girare da solo ---
+  await p.click('[data-lg="b:corto"]'); await p.waitForTimeout(400);
+  ok((await p.textContent('#lg-num')).trim() === '1 / 3', 'leggio aperto alla pagina 1 di 3');
+  await p.click('#lg-ascolta');
+  const t0 = Date.now(), storia = []; let meta = false, ultimo = '';
+  while (Date.now() - t0 < 30000) {
+    await sleep(150);
+    const n = (await p.textContent('#lg-num')).trim(), m = await p.locator('.lgmeta').count() > 0;
+    const stato = (await p.textContent('#lg-stato')).trim();
+    if (n !== ultimo || m !== meta) { storia.push({ t: ((Date.now() - t0) / 1000).toFixed(1), n, meta: m, stato }); ultimo = n; meta = m; }
+    if (m && shots && !fs.existsSync(shots + '/v520-meta.png')) await p.screenshot({ path: shots + '/v520-meta.png' });
+  }
+  console.log('     ', JSON.stringify(storia));
+  const pagine = storia.map(x => Number(x.n.split(' ')[0]));
+  ok(pagine[pagine.length - 1] === 3, 'girato da solo fino alla pagina 3');
+  ok(pagine.every((x, i) => i === 0 || x >= pagine[i - 1]), 'mai girato indietro');
+  ok(storia.some(x => x.meta), 'a metà pagina: compare la metà alta della pagina seguente prima del giro');
+  const t2 = storia.find(x => x.n.startsWith('2 '));
+  ok(t2 && Number(t2.t) > 7 && Number(t2.t) < 16, `pagina 2 al momento giusto (vera a 9,7 s dall'inizio dell'audio, girata a ${t2 && t2.t} s dall'avvio)`);
+  ok(/Segue|ascolto/.test(await p.textContent('#lg-stato')), 'stato: segue o in ascolto');
+  ok(await p.locator('#lg-bar.nascosta').count() === 1, 'mentre ascolta la barra si nasconde');
+  await p.mouse.click(400, 500); await p.waitForTimeout(400);   // tocco al centro: torna la barra
+  await p.click('#lg-ascolta'); await p.waitForTimeout(300);
+  ok((await p.textContent('#lg-ascolta')).trim() === 'Ascolta', 'Ferma: l\'ascolto si spegne');
+  // a mano: tasti (pedale Bluetooth) e tasti del volume (ponte Android)
+  await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(100);
+  ok((await p.textContent('#lg-num')).trim() === '2 / 3', 'freccia sinistra (pedale): pagina indietro');
+  await p.evaluate(() => window.onAndroidKey('volgiu')); await p.waitForTimeout(100);
+  ok((await p.textContent('#lg-num')).trim() === '3 / 3', 'tasto volume giù: pagina avanti');
+  await p.click('#lg-opz'); await p.waitForTimeout(300);
+  ok((await p.textContent('#sheet')).includes('Segue le note dello spartito'), 'opzioni: dice che segue le note');
+  await p.click('#lgo-meta'); await p.waitForTimeout(100);
+  ok(await p.evaluate(() => JSON.parse(localStorage.getItem('circuiti_studio_v2')).leggio.pref.meta === false), 'opzione «a metà pagina» salvata');
+  await p.click('#sheet [data-act="closesheet"]'); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => !!JSON.parse(localStorage.getItem('circuiti_studio_v2')).leggio.tempi['b:corto']), 'tempo suonato ricordato per la prossima volta');
+
+  // --- tablet in orizzontale: due pagine affiancate ---
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(300);
+  ok(await p.locator('.lgdue img').count() >= 1 && (await p.textContent('#lg-num')).includes('/ 3'), 'in orizzontale: due pagine affiancate');
+  if (shots) { await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(300); await p.screenshot({ path: shots + '/v520-orizzontale.png' }); }
+  await p.setViewportSize({ width: 800, height: 1100 });
+  await p.click('#lg-esci'); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => location.hash) === '#leggio', 'Esci: torna alla sezione');
+
+  // --- caricare un PDF: pagine salvate nel dispositivo, giro a mano, prova ---
+  await p.setInputFiles('#lg-file', T + '/due.pdf');
+  await p.waitForFunction(() => location.hash.startsWith('#suona/u'), null, { timeout: 20000 }); await p.waitForTimeout(600);
+  ok((await p.textContent('#lg-num')).trim() === '1 / 2', 'PDF di due pagine caricato e aperto');
+  ok(await p.evaluate(() => { const i = document.querySelector('#lg-pag img'); return i && i.naturalWidth > 1000; }), 'pagina del PDF disegnata (1600 px)');
+  await p.keyboard.press('PageDown'); await p.waitForTimeout(100);
+  ok((await p.textContent('#lg-num')).trim() === '2 / 2', 'PageDown: pagina avanti');
+  await p.click('#lg-sx'); await p.waitForTimeout(100);
+  ok((await p.textContent('#lg-num')).trim() === '1 / 2', 'tocco a sinistra: pagina indietro');
+  ok((await p.textContent('#lg-stato')).includes('prova'), 'senza note: invita alla prova');
+  await p.click('#lg-esci'); await p.waitForTimeout(500);
+  ok((await p.textContent('#lg-miei')).includes('Caricati da te') && (await p.textContent('#lg-miei')).includes('due'), 'elenco «Caricati da te» con lo spartito');
+  if (shots) await p.screenshot({ path: shots + '/v520-caricati.png' });
+  // eliminare
+  await p.click('[data-lgdel]'); await p.waitForTimeout(300); await p.click('#ask-ok'); await p.waitForTimeout(600);
+  ok(!(await p.textContent('main')).includes('Caricati da te'), 'spartito eliminato');
+  const resti = await p.evaluate(() => new Promise(r => { const q = indexedDB.open('summum_leggio'); q.onsuccess = () => { const t = q.result.transaction('pagine').objectStore('pagine').count(); t.onsuccess = () => r(t.result); }; }));
+  ok(resti === 0, 'eliminate anche le pagine salvate');
+
+  // --- prova: PDF senza note, giri tu mentre suona, poi «gira da solo (dalla tua prova)» ---
+  const q = await nuova();
+  await q.goto(U + '#leggio'); await q.waitForTimeout(300);
+  await q.setInputFiles('#lg-file', T + '/corto.pdf');
+  await q.waitForFunction(() => location.hash.startsWith('#suona/u'), null, { timeout: 20000 }); await q.waitForTimeout(500);
+  await q.click('#lg-ascolta'); const s0 = Date.now(); await q.waitForTimeout(300);
+  ok((await q.textContent('#lg-stato')).includes('Prova'), 'prova in corso');
+  await sleep(9700); await q.keyboard.press('ArrowRight');
+  await sleep(18500 - (Date.now() - s0)); await q.keyboard.press('ArrowRight');
+  await sleep(26000 - (Date.now() - s0)); await q.mouse.click(400, 500); await q.waitForTimeout(400); await q.click('#lg-ascolta'); await q.waitForTimeout(800);
+  const mieiId = await q.evaluate(() => decodeURIComponent(location.hash.split('/')[1]));
+  const nota = await q.evaluate(id => new Promise(r => { const o = indexedDB.open('summum_leggio'); o.onsuccess = () => { const t = o.result.transaction('note').objectStore('note').get(id); t.onsuccess = () => r(t.result && { tipo: t.result.tipo, giri: t.result.giri.length, n: t.result.dati.length / 24 }); }; }), mieiId);
+  ok(nota && nota.tipo === 'prova' && nota.giri === 3 && nota.n > 300, `prova salvata (${nota && nota.n} fotogrammi, ${nota && nota.giri} giri compreso l'inizio)`);
+  await q.click('#lg-esci'); await q.waitForTimeout(500);
+  ok((await q.textContent('#lg-miei')).includes('dalla tua prova'), 'elenco: «gira da solo (dalla tua prova)»');
+
+  ok(!errs.length, 'nessun errore: ' + errs.join(' | '));
+  await b.close();
+  console.log(fails ? `${fails} prove fallite` : 'tutto ok');
+  process.exitCode = fails ? 1 : 0;
+})();

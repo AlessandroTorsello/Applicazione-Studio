@@ -1,12 +1,14 @@
 #!/bin/sh
-# Ricompila android/base/classes.dex da android/src (involucro WebView di Summum Studium).
-# Su Ubuntu: apt install android-sdk-platform-23 dalvik-exchange
-# javac compila contro android.jar (API 23: serve per requestPermissions); dalvik-exchange (dx) produce il dex.
+# Ricompila l'involucro Android (android/base) da android/src e android/progetto.
+# Dalla 5.2.0 l'involucro usa Google Play Services per l'accesso a Drive: serve Gradle (8.13 o più) e l'Android SDK
+# (piattaforma 35, build-tools 35), con ANDROID_HOME impostata. Gradle scarica le librerie da dl.google.com e Maven Central.
+# Ne esce un APK senza app web: da lì si prendono manifest, dex, risorse e i file META-INF/services, che finiscono in
+# android/base. L'app web, i ritagli, il numero di versione e la firma li aggiunge build_apk.py.
 set -e
 cd "$(dirname "$0")"
-JAR=${ANDROID_JAR:-/usr/lib/android-sdk/platforms/android-23/android.jar}
-OUT=$(mktemp -d)
-javac -source 8 -target 8 -bootclasspath "$JAR" -Xlint:-options -d "$OUT" src/app/circuiti/studio/*.java
-dalvik-exchange --dex --min-sdk-version=21 --output=base/classes.dex "$OUT"
-rm -rf "$OUT"
-echo "base/classes.dex aggiornato"
+GRADLE=${GRADLE:-gradle}
+( cd progetto && $GRADLE --no-daemon -q assembleRelease )
+APK=progetto/build/outputs/apk/release/involucro-release-unsigned.apk
+rm -rf base && mkdir base
+unzip -q -o "$APK" 'AndroidManifest.xml' 'classes*.dex' 'resources.arsc' 'res/*' 'META-INF/services/*' -d base
+echo "android/base aggiornato da $APK"

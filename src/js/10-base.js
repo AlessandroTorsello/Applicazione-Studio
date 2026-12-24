@@ -144,7 +144,7 @@ function save() {
   PIANO = null;
   if (datiKO) return false;   // i dati originali non si sovrascrivono
   if (D.sessione_aperta) D.sessione_aperta.timer.seen = Date.now();
-  try { localStorage.setItem(KEY, JSON.stringify(D)); storageOk = true; return true; }
+  try { localStorage.setItem(KEY, JSON.stringify(D)); storageOk = true; try { dopoSalvataggio(); } catch (e) { } return true; }   // 5.2: sincronizzazione (66-sync.js)
   catch (e) { storageOk = false; toast('Salvataggio non riuscito: esporta subito i dati da Impostazioni'); return false; }
 }
 
