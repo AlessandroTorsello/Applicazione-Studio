@@ -1,0 +1,127 @@
+{
+ "nota": "Esecuzioni MAESTRO v3 dei brani del catalogo. asap = cartella ASAP con le battute annotate (verità a terra indipendente); seg = intervallo [inizio, fine] in secondi del brano dentro il file (null = trovato dall'allineamento).",
+ "esecuzioni": [
+  {
+   "nome": "op111_2014",
+   "brano": "op111",
+   "audio": "2014/MIDI-UNPROCESSED_19-20_R1_2014_MID--AUDIO_19_R1_2014_wav--2.wav",
+   "asap": "Beethoven/Piano_Sonatas/32-1/DupreeF03M",
+   "seg": [
+    0,
+    560
+   ]
+  },
+  {
+   "nome": "op111_2018",
+   "brano": "op111",
+   "audio": "2018/MIDI-Unprocessed_Recital13-15_MID--AUDIO_15_R1_2018_wav--3.wav",
+   "asap": "Beethoven/Piano_Sonatas/32-1/HouY04M",
+   "seg": [
+    0,
+    552
+   ]
+  },
+  {
+   "nome": "op111_2009",
+   "brano": "op111",
+   "audio": "2009/MIDI-Unprocessed_06_R1_2009_01-02_ORIG_MID--AUDIO_06_R1_2009_06_R1_2009_02_WAV.wav",
+   "asap": "Beethoven/Piano_Sonatas/32-1/Jussow06M",
+   "seg": [
+    0,
+    555
+   ]
+  },
+  {
+   "nome": "arietta_2014",
+   "brano": "op111-2",
+   "audio": "2014/MIDI-UNPROCESSED_19-20_R1_2014_MID--AUDIO_19_R1_2014_wav--2.wav",
+   "seg": [
+    560,
+    1600
+   ]
+  },
+  {
+   "nome": "arietta_2018",
+   "brano": "op111-2",
+   "audio": "2018/MIDI-Unprocessed_Recital13-15_MID--AUDIO_15_R1_2018_wav--3.wav",
+   "seg": [
+    552,
+    1600
+   ]
+  },
+  {
+   "nome": "mephisto_2009",
+   "brano": "mephisto",
+   "audio": "2009/MIDI-Unprocessed_17_R1_2009_01-03_ORIG_MID--AUDIO_17_R1_2009_17_R1_2009_03_WAV.wav",
+   "asap": "Liszt/Mephisto_Waltz/Tysman07M"
+  },
+  {
+   "nome": "mephisto_2014",
+   "brano": "mephisto",
+   "audio": "2014/MIDI-UNPROCESSED_04-08-12_R3_2014_MID--AUDIO_04_R3_2014_wav--2.wav",
+   "asap": "Liszt/Mephisto_Waltz/ChenGuang24M"
+  },
+  {
+   "nome": "rach23-6_2008",
+   "brano": "rach23-6",
+   "audio": "2008/MIDI-Unprocessed_12_R3_2008_01-04_ORIG_MID--AUDIO_12_R3_2008_wav--3.wav",
+   "asap": "Rachmaninoff/Preludes_op_23/6/Nikiforov14M"
+  },
+  {
+   "nome": "rach39-6_2008",
+   "brano": "rach39-6",
+   "audio": "2008/MIDI-Unprocessed_09_R1_2008_01-05_ORIG_MID--AUDIO_09_R1_2008_wav--4.wav"
+  },
+  {
+   "nome": "rach39-6_2017",
+   "brano": "rach39-6",
+   "audio": "2017/MIDI-Unprocessed_049_PIANO049_MID--AUDIO-split_07-06-17_Piano-e_2-06_wav--4.wav"
+  },
+  {
+   "nome": "scriabin28_2011",
+   "brano": "scriabin28",
+   "audio": "2011/MIDI-Unprocessed_09_R1_2011_MID--AUDIO_R1-D3_15_Track15_wav.wav"
+  },
+  {
+   "nome": "scriabin28_2014",
+   "brano": "scriabin28",
+   "audio": "2014/MIDI-UNPROCESSED_14-15_R1_2014_MID--AUDIO_15_R1_2014_wav--5.wav"
+  },
+  {
+   "nome": "scriabin9-1_2008",
+   "brano": "scriabin9-1",
+   "audio": "2008/MIDI-Unprocessed_01_R1_2008_01-04_ORIG_MID--AUDIO_01_R1_2008_wav--3.wav",
+   "seg": [
+    0,
+    173
+   ]
+  },
+  {
+   "nome": "scriabin9-2_2008",
+   "brano": "scriabin9-2",
+   "audio": "2008/MIDI-Unprocessed_01_R1_2008_01-04_ORIG_MID--AUDIO_01_R1_2008_wav--3.wav",
+   "seg": [
+    173,
+    480
+   ]
+  },
+  {
+   "nome": "chopin25-7_2004a",
+   "brano": "chopin25-7",
+   "audio": "2004/MIDI-Unprocessed_SMF_05_R1_2004_01_ORIG_MID--AUDIO_05_R1_2004_02_Track02_wav.wav",
+   "seg": [
+    729,
+    1036
+   ]
+  },
+  {
+   "nome": "chopin25-7_2004b",
+   "brano": "chopin25-7",
+   "audio": "2004/MIDI-Unprocessed_SMF_17_R1_2004_04_ORIG_MID--AUDIO_17_R1_2004_09_Track09_wav.wav",
+   "seg": [
+    769,
+    1077
+   ]
+  }
+ ]
+}
