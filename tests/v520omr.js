@@ -40,6 +40,8 @@ execFileSync('python3', [ROOT + '/src/build.py', ROOT + '/data/catalogo.json', T
   const n = await idb('note');
   const nn = n && n.P ? n.P.note.length / 3 : 0;
   ok(nn > 100, 'note ricavate: ' + nn + (n && n.P ? ', misure ' + n.P.misure.length : ''));
+  const geo = n && n.P && n.P.geo ? n.P.geo.filter(Boolean) : [];
+  ok(geo.length === (n && n.P ? n.P.misure.length : -1) && geo.every(g => g[1] < g[2] && g[3] < g[4] && g[4] <= 1), `posizione sulla pagina di ogni battuta, per il cursore (${geo.length})`);
   await p.waitForTimeout(500);
   ok((await p.textContent('#lg-stato')).trim() === '', 'stato pronto per l\'ascolto, senza prova');
   await p.goto('file://' + T + '/docs/index.html#leggio'); await p.waitForTimeout(800);

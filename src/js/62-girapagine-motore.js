@@ -134,6 +134,9 @@ const GPM = (function () {
     const PRIMA = opz.prima != null ? opz.prima : 0.3, LENTO = opz.lento != null ? opz.lento : 0.05,
       LENTO_VIA = opz.lentoVia != null ? opz.lentoVia : 0.3, SOGLIA_LENTO = opz.sogliaLento || 0.8;
     let pos = 0, n = 0, cand = -1, candN = 0, fiducia = 0, saltato = false, r = 1, storia = [];
+    // 5.2.3: salto lontano. Di norma: costo sotto 0,85 di quello del punto seguito per 1,5 s. Se però il punto seguito combacia
+    // ancora bene (fiducia > 0,6), passaggi simili o uguali altrove non bastano: serve sotto 0,75 per 2,5 s.
+    const RAPP = opz.rapporto || 0.85, FG = opz.fiduciaSalto != null ? opz.fiduciaSalto : 0.6, RAPP2 = opz.rapportoBene || 0.75, CONF2 = Math.round((opz.confermaBene || 2.5) * fps);
     function riparti(da) {
       pos = Math.max(0, Math.min(N - 1, Math.round(da || 0)));
       // all'inizio la posizione indicata è favorita, le altre costano in proporzione alla distanza
@@ -170,10 +173,11 @@ const GPM = (function () {
       for (let i = a; i <= b; i++) { const v = D1[i] + KT * Math.abs(i - att) / fps; if (v < best) { best = v; loc = i; } }
       let glo = 0; for (let i = 0; i < N; i++) if (D1[i] < D1[glo]) glo = i;
       saltato = false;
-      if ((glo < a || glo > b) && D1[glo] < 0.85 * D1[loc]) {
+      const bene = FG > 0 && n > 3 * fps && fiducia > FG;
+      if ((glo < a || glo > b) && D1[glo] < (bene ? RAPP2 : RAPP) * D1[loc]) {
         if (cand >= 0 && Math.abs(glo - cand) < 2 * fps) candN++; else candN = 1;
         cand = glo;
-        if (candN >= CONFERMA) { pos = glo; candN = 0; cand = -1; saltato = true; }
+        if (candN >= (bene ? CONF2 : CONFERMA)) { pos = glo; candN = 0; cand = -1; saltato = true; }
         else pos = loc;
       } else { cand = -1; candN = 0; pos = loc; }
       // tempo: rapporto tra fotogrammi di riferimento e dal vivo negli ultimi 4 secondi
@@ -310,24 +314,32 @@ const GPM = (function () {
 
   /* Una partitura da più pagine lette una per una (OMR pagina per pagina): battute in fila, una pagina nuova per pezzo. */
   function unisciPagine(lista) {
-    const out = { note: [], misure: [], numeri: [], pagine: [], tempo: null, fine: 0 };
+    const out = { note: [], misure: [], numeri: [], pagine: [], tempo: null, fine: 0, geo: [] };
     let off = 0;
-    lista.forEach(P => {
+    lista.forEach((P, k) => {
       if (!P || !P.misure.length) { out.pagine.push(out.misure.length); return; }   // pagina senza musica: resta, senza battute
       out.pagine.push(out.misure.length);
-      P.misure.forEach(q => out.misure.push(off + q));
+      P.misure.forEach((q, i) => {
+        out.misure.push(off + q);
+        // 5.2.3: dove sta la battuta sulla pagina (per il cursore): [pagina, alto, basso, x inizio, x fine], in frazioni della pagina
+        const g = P.geo && P.geo.length === P.misure.length ? P.geo[i] : null;
+        out.geo.push(g ? [k, g[1], g[2], g[3], g[4]] : null);
+      });
       P.note.forEach(n => out.note.push([off + n[0], n[1], n[2]]));
       if (out.tempo == null && P.tempo && P.tempo !== 100) out.tempo = P.tempo;
       off += P.fine;
     });
     out.numeri = out.misure.map((_, i) => String(i + 1));
     out.fine = off; out.tempo = out.tempo || 100;
+    if (!out.geo.some(Boolean)) delete out.geo;
     return out;
   }
   /* Forma compatta per note.js e IndexedDB: vettore piatto di note, tre decimali. */
   function compatta(P) {
     const r = x => Math.round(x * 1000) / 1000;
-    return { tempo: P.tempo, fine: r(P.fine), misure: P.misure.map(r), numeri: P.numeri, pagine: P.pagine, note: [].concat(...P.note.map(n => [r(n[0]), r(n[1]), n[2]])) };
+    const C = { tempo: P.tempo, fine: r(P.fine), misure: P.misure.map(r), numeri: P.numeri, pagine: P.pagine, note: [].concat(...P.note.map(n => [r(n[0]), r(n[1]), n[2]])) };
+    if (P.geo) C.geo = P.geo.map(g => g && [g[0], r(g[1]), r(g[2]), r(g[3]), r(g[4])]);
+    return C;
   }
 
   return { unisciPagine, compatta, leggiMusicXML, rifDaNote, fft, estrattore, impacchetta, spacchetta, dist, inseguitore, prova, inizioPagina, paginaDi };

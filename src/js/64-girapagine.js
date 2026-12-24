@@ -180,7 +180,7 @@ function lgChiudi() {
   if (LG.sp && LG.sp.libera) LG.sp.libera();
   LG = null; releaseWake();
 }
-const lgPref = () => Object.assign({ meta: true, anticipo: 1 }, (D.leggio && D.leggio.pref) || {});
+const lgPref = () => Object.assign({ meta: true, anticipo: 1, cursore: 'battuta' }, (D.leggio && D.leggio.pref) || {});
 function lgSalvaPref(p) { D.leggio = Object.assign({ tempi: {} }, D.leggio || {}); D.leggio.pref = p; save(); }
 
 SCREENS.suona = async id => {
@@ -222,14 +222,40 @@ const lgDue = () => innerWidth > innerHeight * 1.15 && LG.sp.n > 1;   // tablet 
 function lgMostra() {
   if (!LG || !$('#lg-pag')) return;
   const sp = LG.sp, n = sp.n, p = LG.p, el = $('#lg-pag'), inv = document.documentElement.dataset.theme === 'scuro' && lgPref().inverti;
-  const img = (q, cls) => q < n ? `<img class="${cls || ''}" src="${esc(sp.url(q))}" alt="Pagina ${q + 1}" draggable="false">` : '<div class="lgvuota"></div>';
+  const img = (q, cls) => q < n ? `<img class="${cls || ''}" data-q="${q}" src="${esc(sp.url(q))}" alt="Pagina ${q + 1}" draggable="false">` : '<div class="lgvuota"></div>';
   el.className = 'lgpag' + (inv ? ' inv' : '');
   if (lgDue()) el.innerHTML = `<div class="lgdue">${img(p)}${img(p + 1)}</div>`;
   // a metà pagina: sopra la metà alta della pagina seguente, sotto la metà bassa di quella che stai suonando
   else if (LG.sopra && p + 1 < n) el.innerHTML = `<div class="lgmeta">${img(p + 1, 'alto')}${img(p, 'basso')}<div class="lgtaglio"></div></div>`;
   else el.innerHTML = `<div class="lguna">${img(p)}</div>`;
   $('#lg-num').textContent = lgDue() && p + 1 < n ? `${p + 1}-${p + 2} / ${n}` : `${p + 1} / ${n}`;
-  lgStato();
+  el.insertAdjacentHTML('beforeend', '<div class="lgcur" id="lg-cur" hidden><div class="vsu"></div><div class="vgiu"></div><div class="riga"></div><div class="batt"></div><div class="linea"></div></div>');
+  $$('img', el).forEach(im => { if (!im.complete) im.addEventListener('load', () => lgCursore(), { once: true }); });
+  lgStato(); lgCursore();
+}
+/* 5.2.3: cursore sulla pagina mentre suoni. Stile «battuta» (riga appena colorata, battuta più forte, linea) o «riga»
+   (il resto della pagina attenuato, linea). Serve la posizione delle battute (geo), che hanno solo gli spartiti con le note. */
+function lgDove(A) {
+  if (!A || !A.mf || !A.geo || !A.ins) return null;
+  const pos = A.ins.pos, mf = A.mf; let i = 0; while (i + 1 < mf.length && mf[i + 1] <= pos) i++;
+  const fine = i + 1 < mf.length ? mf[i + 1] : A.nRif;
+  return { g: A.geo[i], f: Math.max(0, Math.min(1, (pos - mf[i]) / Math.max(1, fine - mf[i]))) };
+}
+function lgCursore() {
+  const c = $('#lg-cur'); if (!c || !LG) return;
+  const A = LG.A, stile = lgPref().cursore, d = LG.ascolto && stile !== 'no' && A && A.ins && A.ins.fiducia > 0.2 && !A.muto ? lgDove(A) : null;
+  const im = d && d.g ? $(`#lg-pag img[data-q="${d.g[0]}"]`) : null;
+  if (!im || !im.naturalWidth) { c.hidden = true; return; }
+  const box = $('#lg-pag').getBoundingClientRect(), r = im.getBoundingClientRect();
+  const s = Math.min(r.width / im.naturalWidth, r.height / im.naturalHeight), cw = im.naturalWidth * s, ch = im.naturalHeight * s;
+  const ox = r.left - box.left + (r.width - cw) / 2, oy = r.top - box.top + (r.height - ch) / 2;
+  const [, y0, y1, xa, xb] = d.g, ym = (y0 + y1) / 2;
+  if ((im.classList.contains('alto') && ym > 0.5) || (im.classList.contains('basso') && ym < 0.5)) { c.hidden = true; return; }   // metà nascosta
+  const X = v => ox + v * cw, Y = v => oy + v * ch, px = (el, l, t, w, h) => { el.style.cssText = `left:${l}px;top:${t}px;width:${Math.max(0, w)}px;height:${Math.max(0, h)}px`; };
+  c.hidden = false; c.className = 'lgcur ' + (stile === 'riga' ? 'riga' : 'battuta');
+  const [su, giu, riga, batt, linea] = c.children, x = X(xa + d.f * (xb - xa));
+  px(su, ox, oy, cw, Y(y0) - oy); px(giu, ox, Y(y1), cw, oy + ch - Y(y1));
+  px(riga, ox, Y(y0), cw, Y(y1) - Y(y0)); px(batt, X(xa), Y(y0), X(xb) - X(xa), Y(y1) - Y(y0)); px(linea, x - 2, Y(y0), 4, Y(y1) - Y(y0));
 }
 function lgBarra(mostra) {
   const b = $('#lg-bar'); if (!b) return;
@@ -292,6 +318,7 @@ async function lgStart() {
     const X = GPM.rifDaNote(R.P, E.fps, { tempo });
     A.frames = X.frames; A.giri = X.giri; A.nRif = X.frames.length; A.P = R.P; A.qpm = tempo;
     const mf = R.P.misure.map(q => X.fDi(q));
+    A.mf = mf; A.geo = R.P.geo && R.P.geo.length === mf.length ? R.P.geo : null;
     A.battuta = R.P.numeri ? k => { let i = 0; while (i + 1 < mf.length && mf[i + 1] <= k) i++; return R.P.numeri[i]; } : null;
   } else if (R && R.tipo === 'prova') {
     A.frames = GPM.spacchetta(R.dati); A.giri = R.giri; A.nRif = A.frames.length;
@@ -307,6 +334,7 @@ async function lgStart() {
       if (A.muto) { A.muto = false; }
       A.muti = 0; A.ins.passo(f); lgAuto(A);
     });
+    if (A.geo && !A.raf) A.raf = requestAnimationFrame(() => { A.raf = 0; lgCursore(); });
     const ora = performance.now(); if (!A.tS || ora - A.tS > 400) { A.tS = ora; lgStato(); }
   };
   src.connect(proc); proc.connect(zero); zero.connect(ctx.destination);
@@ -329,7 +357,7 @@ function lgAuto(A) {
 async function lgStop(silenzioso) {
   const A = LG && LG.A; if (!A) return;
   try { A.proc.disconnect(); A.src.disconnect(); A.zero.disconnect(); A.stream.getTracks().forEach(t => t.stop()); A.ctx.close(); } catch (e) { }
-  LG.A = null; LG.ascolto = false;
+  LG.A = null; LG.ascolto = false; lgCursore();
   const b = $('#lg-ascolta'); if (b) { b.textContent = 'Ascolta'; b.classList.remove('on'); }
   lgStato(); lgBarra(true);
   // tempo medio suonato: la prossima volta il riferimento parte già da lì
@@ -353,6 +381,9 @@ function lgOpzioni() {
   openSheet(`<h2>Opzioni del gira pagine</h2>
     <label class="opt"><input type="checkbox" id="lgo-meta" ${pr.meta ? 'checked' : ''}><span><b>A metà pagina</b><span class="small muted">A metà della pagina compare in alto l'inizio della seguente: un giro un po' in ritardo o in anticipo non ti ferma.</span></span></label>
     <label class="opt"><input type="checkbox" id="lgo-inv" ${pr.inverti ? 'checked' : ''}><span><b>Pagine scure col tema scuro</b><span class="small muted">Altrimenti restano bianche.</span></span></label>
+    <div class="label" style="margin:12px 0 6px">Cursore mentre suoni</div>
+    <div class="seg wide" id="lgo-cur">${[['battuta', 'Riga e battuta'], ['riga', 'Riga in evidenza'], ['no', 'Nessuno']].map(([v, t]) => `<button data-v="${v}" class="${pr.cursore === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+    ${R && R.tipo === 'prova' ? '<p class="small muted">Il cursore c\'è solo con le note dello spartito, non con la prova.</p>' : ''}
     <div class="label" style="margin:12px 0 6px">Anticipo del giro intero</div>
     <div class="seg wide" id="lgo-ant">${[0, 0.5, 1, 2, 3].map(v => `<button data-v="${v}" class="${pr.anticipo === v ? 'on' : ''}">${String(v).replace('.', ',')} s</button>`).join('')}</div>
     <p class="small muted">${R && R.tipo === 'note' ? 'Segue le note dello spartito.' : R && R.tipo === 'prova' ? 'Segue la tua prova registrata.' : 'Senza note: premi Ascolta e gira tu una volta (la prova), poi giro da solo.'}</p>
@@ -360,6 +391,7 @@ function lgOpzioni() {
     <button class="btn" data-act="closesheet">Chiudi</button>`, sh => {
     const salva = () => { lgSalvaPref(Object.assign(lgPref(), { meta: $('#lgo-meta', sh).checked, inverti: $('#lgo-inv', sh).checked })); lgMostra(); };
     $('#lgo-meta', sh).addEventListener('change', salva); $('#lgo-inv', sh).addEventListener('change', salva);
+    $$('#lgo-cur button', sh).forEach(b => b.addEventListener('click', () => { lgSalvaPref(Object.assign(lgPref(), { cursore: b.dataset.v })); $$('#lgo-cur button', sh).forEach(x => x.classList.toggle('on', x === b)); lgCursore(); }));
     $$('#lgo-ant button', sh).forEach(b => b.addEventListener('click', () => { lgSalvaPref(Object.assign(lgPref(), { anticipo: Number(b.dataset.v) })); $$('#lgo-ant button', sh).forEach(x => x.classList.toggle('on', x === b)); }));
     const rf = $('#lgo-rifai', sh); if (rf) rf.addEventListener('click', async () => { await lgDel('note', LG.id); const m = await lgGet('spartiti', LG.id); if (m) { delete m.note; await lgPut('spartiti', LG.id, m); } LG.rif = null; closeSheet(); lgStato(); toast('Premi Ascolta e gira tu: registro la nuova prova.'); });
   });

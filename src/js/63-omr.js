@@ -80,6 +80,19 @@ function omrPagina(img) {
     return { staves: s.map(x => [x[0], x[1]]), sp: s.reduce((t, x) => t + x[2], 0) / s.length, x0, x1 }; });
   if (sistemi.length > 2) { const q = (arr, p) => { const v = arr.slice().sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.floor(p * (v.length - 1)))]; };
     const m0 = q(sistemi.map(o => o.x0), 0.25), m1 = q(sistemi.map(o => o.x1), 0.75); sistemi.forEach(o => { o.x0 = Math.min(o.x0, m0); o.x1 = Math.max(o.x1, m1); }); }
+  // 5.2.3: stanghette di ogni sistema (come barlines() di detect.py), per mettere il cursore sulla battuta giusta
+  sistemi.forEach(o => {
+    const top = Math.round(o.staves[0][0]), bot = Math.round(o.staves[o.staves.length - 1][1]), hh = bot - top + 1, gr = [];
+    if (o.staves.length < 2 || hh < 10) { o.bars = []; return; }
+    for (let x = 0; x < w; x++) {
+      let n = 0;
+      for (let y = top; y <= bot; y++) { const i = y * w + x; if (a[i] || (x > 0 && a[i - 1]) || (x < w - 1 && a[i + 1])) n++; }
+      if (n / hh > 0.93) { if (gr.length && x - gr[gr.length - 1][1] <= 2) gr[gr.length - 1][1] = x; else gr.push([x, x]); }
+    }
+    const m = [];
+    gr.filter(g => g[1] - g[0] <= o.sp * 0.9).forEach(g => { if (m.length && g[0] - m[m.length - 1][1] < o.sp * 1.3) m[m.length - 1][1] = g[1]; else m.push(g.slice()); });
+    o.bars = m.map(g => (g[0] + g[1]) / 2).filter(x => x >= o.x0 - o.sp && x <= o.x1 + o.sp);
+  });
   return { g, w, h, sistemi };
 }
 /* Il sistema come lo vuole TrOMR: 256 × 1280, grigio normalizzato, a sinistra e centrato in altezza. Nei sistemi con più
@@ -154,15 +167,20 @@ function omrNote(simboli, grand, acc) {
 async function omrLeggiPagina(img, fermati) {
   const M = await omrCarica(), P = omrPagina(img);
   if (!P.sistemi.length) return null;
-  const acc = { note: [], misure: [], fine: 0 };
+  const acc = { note: [], misure: [], fine: 0 }, geo = [];
   for (let i = 0; i < P.sistemi.length; i++) {
     while (fermati && fermati()) await new Promise(r => setTimeout(r, 1000));
-    const t = omrTensore(P, i, M.V);
+    const t = omrTensore(P, i, M.V), prima = acc.misure.length;
     omrNote(await omrSistema(M, t.x), t.grand, acc);
+    // le battute di questo sistema sulla pagina: dalle stanghette se sono quante servono, se no in parti uguali
+    const o = P.sistemi[i], k = acc.misure.length - prima, r3 = x => Math.round(x * 1e4) / 1e4;
+    const xs = o.bars.length === k + 1 ? o.bars : Array.from({ length: k + 1 }, (_, j) => o.x0 + (o.x1 - o.x0) * j / Math.max(1, k));
+    const y0 = (o.staves[0][0] - 2 * o.sp) / P.h, y1 = (o.staves[o.staves.length - 1][1] + 2 * o.sp) / P.h;
+    for (let j = 0; j < k; j++) geo.push([0, r3(y0), r3(y1), r3(xs[j] / P.w), r3(xs[j + 1] / P.w)]);
     await new Promise(r => setTimeout(r, 0));
   }
   if (!acc.misure.length) return null;
-  return { note: acc.note, misure: acc.misure, numeri: acc.misure.map((_, k) => String(k + 1)), pagine: [0], tempo: 100, fine: acc.fine };
+  return { note: acc.note, misure: acc.misure, numeri: acc.misure.map((_, k) => String(k + 1)), pagine: [0], tempo: 100, fine: acc.fine, geo };
 }
 
 /* ---------- conversione in sottofondo degli spartiti caricati ---------- */

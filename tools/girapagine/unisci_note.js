@@ -13,7 +13,11 @@ fs.readdirSync(leg).filter(b => fs.statSync(path.join(leg, b)).isDirectory()).so
   if (!pagine.length) return;
   const lista = pagine.map(f => { const x = path.join(lav, b, f.replace('.webp', '.musicxml'));
     if (!fs.existsSync(x)) return null;
-    try { return GPM.leggiMusicXML(fs.readFileSync(x, 'utf8')); } catch (e) { return null; } });
+    let P; try { P = GPM.leggiMusicXML(fs.readFileSync(x, 'utf8')); } catch (e) { return null; }
+    // 5.2.3: posizione delle battute sulla pagina (geometria.py), per il cursore
+    const g = x.replace('.musicxml', '.geo.json');
+    if (fs.existsSync(g)) { const geo = JSON.parse(fs.readFileSync(g, 'utf8')); if (geo.length === P.misure.length) P.geo = geo; }
+    return P; });
   const lette = lista.filter(Boolean).length;
   const dim = require('child_process').execFileSync('python3', ['-c', 'import sys;from PIL import Image;print(*Image.open(sys.argv[1]).size)', path.join(leg, b, pagine[0])]).toString().trim().split(' ').map(Number);
   const info = { n: pagine.length, w: dim[0], h: dim[1], note: false };
@@ -23,7 +27,7 @@ fs.readdirSync(leg).filter(b => fs.statSync(path.join(leg, b)).isDirectory()).so
     const C = GPM.compatta(P);
     fs.writeFileSync(path.join(leg, b, 'note.js'), `window.LEGGIO_NOTE=window.LEGGIO_NOTE||{};window.LEGGIO_NOTE[${JSON.stringify(b)}]=${JSON.stringify(C)};\n`);
     info.note = true;
-    console.log(b, pagine.length, 'pagine,', P.misure.length, 'battute' + (veri[b] ? ` (vere ${veri[b]})` : ''), P.note.length, 'note');
+    console.log(b, pagine.length, 'pagine,', P.misure.length, 'battute' + (veri[b] ? ` (vere ${veri[b]})` : ''), P.note.length, 'note,', P.geo ? P.geo.filter(Boolean).length + ' battute sulla pagina' : 'senza posizioni');
   } else console.log(b, pagine.length, 'pagine, note lette solo per', lette);
   mappa[b] = info;
 });

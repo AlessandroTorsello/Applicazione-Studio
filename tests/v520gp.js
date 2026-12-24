@@ -27,6 +27,9 @@ pp[0].save('${T}/due.pdf', save_all=True, append_images=pp[1:2])
 const ctx = {}; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(ROOT + '/src/js/62-girapagine-motore.js', 'utf8') + ';this.GPM = GPM;', ctx);
 const P = ctx.GPM.leggiMusicXML(fs.readFileSync(AUD + '/corto.musicxml', 'utf8'));
+// 5.2.3: posizione delle battute sulle pagine disegnate (due righi per sistema, due battute per sistema), per il cursore
+P.geo = P.misure.map((_, i) => { let pg = 0; while (pg + 1 < P.pagine.length && P.pagine[pg + 1] <= i) pg++; const j = i - P.pagine[pg], sy = Math.floor(j / 2) % 3;
+  return [pg, (170 + sy * 460) / 1754, (200 + sy * 460 + 286 + 30) / 1754, j % 2 ? 0.46 : 0.08, j % 2 ? 0.92 : 0.46]; });
 fs.writeFileSync(T + '/leggio/corto/note.js', `window.LEGGIO_NOTE=window.LEGGIO_NOTE||{};window.LEGGIO_NOTE.corto=${JSON.stringify(ctx.GPM.compatta(P))};`);
 fs.writeFileSync(T + '/leggio/leggio.json', JSON.stringify({ corto: { n: 3, w: 1240, h: 1754, note: true } }));
 execFileSync('python3', [ROOT + '/src/build.py', ROOT + '/data/catalogo.json', T + '/docs', '', T + '/leggio']);
@@ -53,12 +56,14 @@ const U = 'file://' + T + '/docs/index.html';
   await p.click('[data-lg="b:corto"]'); await p.waitForTimeout(400);
   ok((await p.textContent('#lg-num')).trim() === '1 / 3', 'leggio aperto alla pagina 1 di 3');
   await p.click('#lg-ascolta');
-  const t0 = Date.now(), storia = []; let meta = false, ultimo = '';
+  const t0 = Date.now(), storia = [], cursori = []; let meta = false, ultimo = '';
   while (Date.now() - t0 < 30000) {
     await sleep(150);
     const n = (await p.textContent('#lg-num')).trim(), m = await p.locator('.lgmeta').count() > 0;
     const stato = (await p.textContent('#lg-stato')).trim();
     if (n !== ultimo || m !== meta) { storia.push({ t: ((Date.now() - t0) / 1000).toFixed(1), n, meta: m, stato }); ultimo = n; meta = m; }
+    const cur = await p.evaluate(() => { const c = document.getElementById('lg-cur'); return c && !c.hidden ? c.querySelector('.linea').getBoundingClientRect().left : null; });
+    if (cur != null) cursori.push(cur);
     if (m && shots && !fs.existsSync(shots + '/v520-meta.png')) await p.screenshot({ path: shots + '/v520-meta.png' });
   }
   console.log('     ', JSON.stringify(storia));
@@ -66,6 +71,7 @@ const U = 'file://' + T + '/docs/index.html';
   ok(pagine[pagine.length - 1] === 3, 'girato da solo fino alla pagina 3');
   ok(pagine.every((x, i) => i === 0 || x >= pagine[i - 1]), 'mai girato indietro');
   ok(storia.some(x => x.meta), 'a metà pagina: compare la metà alta della pagina seguente prima del giro');
+  ok(cursori.length > 20 && new Set(cursori.map(Math.round)).size > 10, `cursore visibile mentre suoni e si muove (${cursori.length} letture, ${new Set(cursori.map(Math.round)).size} posizioni)`);
   const t2 = storia.find(x => x.n.startsWith('2 '));
   ok(t2 && Number(t2.t) > 7 && Number(t2.t) < 16, `pagina 2 al momento giusto (vera a 9,7 s dall'inizio dell'audio, girata a ${t2 && t2.t} s dall'avvio)`);
   ok(/Segue|ascolto/.test(await p.textContent('#lg-stato')), 'stato: segue o in ascolto');

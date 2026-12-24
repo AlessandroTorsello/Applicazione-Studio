@@ -611,6 +611,17 @@ details.reg{margin:0 0 8px}
 .lgload{display:flex;flex-direction:column;align-items:center;gap:2px}
 .lgload small{display:block;font-size:var(--t-xs);font-weight:500;opacity:.8}
 
+/* 5.2.3: cursore del gira pagine */
+.lgcur{position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none}
+.lgcur>div{position:absolute}
+.lgcur .linea{background:#c96442;border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.5);transition:left .12s linear}
+.lgcur.battuta .riga{background:rgba(201,100,66,.09)}
+.lgcur.battuta .batt{background:rgba(201,100,66,.16);transition:left .15s,width .15s}
+.lgcur.battuta .vsu,.lgcur.battuta .vgiu{display:none}
+.lgcur.riga .vsu,.lgcur.riga .vgiu{background:rgba(255,255,255,.66)}
+.lgpag.inv .lgcur.riga .vsu,.lgpag.inv .lgcur.riga .vgiu{background:rgba(0,0,0,.62)}
+.lgcur.riga .riga,.lgcur.riga .batt{display:none}
+
 /* ===================== versione 2.1: dimensioni e stili ===================== */
 /* Dimensioni: testo di base più piccolo e titoli meno ingombranti; in più la misura «piccolo». */
 html{font-size:16px}
@@ -808,7 +819,7 @@ const OMR_DATI = null;
 <script>
 'use strict';
 /* Summum Studium (fino alla 3.0 «Circuiti di studio») — versione 3. Catalogo in CATALOGO (sola lettura, testi mostrati così come sono). */
-const APP_VERSION = '5.2.2';
+const APP_VERSION = '5.2.3';
 /* 3.6: slot e andate oltre i pulsanti (2-5) si scrivono a mano entro questi limiti; le andate partono da 2. */
 const LIM = { slot: [2, 20], andate: [2, 12] };
 const LEZIONE = 'lezione-pratica';   // «brano» delle lezioni pratiche: solo tempo
@@ -5120,6 +5131,9 @@ const GPM = (function () {
     const PRIMA = opz.prima != null ? opz.prima : 0.3, LENTO = opz.lento != null ? opz.lento : 0.05,
       LENTO_VIA = opz.lentoVia != null ? opz.lentoVia : 0.3, SOGLIA_LENTO = opz.sogliaLento || 0.8;
     let pos = 0, n = 0, cand = -1, candN = 0, fiducia = 0, saltato = false, r = 1, storia = [];
+    // 5.2.3: salto lontano. Di norma: costo sotto 0,85 di quello del punto seguito per 1,5 s. Se però il punto seguito combacia
+    // ancora bene (fiducia > 0,6), passaggi simili o uguali altrove non bastano: serve sotto 0,75 per 2,5 s.
+    const RAPP = opz.rapporto || 0.85, FG = opz.fiduciaSalto != null ? opz.fiduciaSalto : 0.6, RAPP2 = opz.rapportoBene || 0.75, CONF2 = Math.round((opz.confermaBene || 2.5) * fps);
     function riparti(da) {
       pos = Math.max(0, Math.min(N - 1, Math.round(da || 0)));
       // all'inizio la posizione indicata è favorita, le altre costano in proporzione alla distanza
@@ -5156,10 +5170,11 @@ const GPM = (function () {
       for (let i = a; i <= b; i++) { const v = D1[i] + KT * Math.abs(i - att) / fps; if (v < best) { best = v; loc = i; } }
       let glo = 0; for (let i = 0; i < N; i++) if (D1[i] < D1[glo]) glo = i;
       saltato = false;
-      if ((glo < a || glo > b) && D1[glo] < 0.85 * D1[loc]) {
+      const bene = FG > 0 && n > 3 * fps && fiducia > FG;
+      if ((glo < a || glo > b) && D1[glo] < (bene ? RAPP2 : RAPP) * D1[loc]) {
         if (cand >= 0 && Math.abs(glo - cand) < 2 * fps) candN++; else candN = 1;
         cand = glo;
-        if (candN >= CONFERMA) { pos = glo; candN = 0; cand = -1; saltato = true; }
+        if (candN >= (bene ? CONF2 : CONFERMA)) { pos = glo; candN = 0; cand = -1; saltato = true; }
         else pos = loc;
       } else { cand = -1; candN = 0; pos = loc; }
       // tempo: rapporto tra fotogrammi di riferimento e dal vivo negli ultimi 4 secondi
@@ -5296,24 +5311,32 @@ const GPM = (function () {
 
   /* Una partitura da più pagine lette una per una (OMR pagina per pagina): battute in fila, una pagina nuova per pezzo. */
   function unisciPagine(lista) {
-    const out = { note: [], misure: [], numeri: [], pagine: [], tempo: null, fine: 0 };
+    const out = { note: [], misure: [], numeri: [], pagine: [], tempo: null, fine: 0, geo: [] };
     let off = 0;
-    lista.forEach(P => {
+    lista.forEach((P, k) => {
       if (!P || !P.misure.length) { out.pagine.push(out.misure.length); return; }   // pagina senza musica: resta, senza battute
       out.pagine.push(out.misure.length);
-      P.misure.forEach(q => out.misure.push(off + q));
+      P.misure.forEach((q, i) => {
+        out.misure.push(off + q);
+        // 5.2.3: dove sta la battuta sulla pagina (per il cursore): [pagina, alto, basso, x inizio, x fine], in frazioni della pagina
+        const g = P.geo && P.geo.length === P.misure.length ? P.geo[i] : null;
+        out.geo.push(g ? [k, g[1], g[2], g[3], g[4]] : null);
+      });
       P.note.forEach(n => out.note.push([off + n[0], n[1], n[2]]));
       if (out.tempo == null && P.tempo && P.tempo !== 100) out.tempo = P.tempo;
       off += P.fine;
     });
     out.numeri = out.misure.map((_, i) => String(i + 1));
     out.fine = off; out.tempo = out.tempo || 100;
+    if (!out.geo.some(Boolean)) delete out.geo;
     return out;
   }
   /* Forma compatta per note.js e IndexedDB: vettore piatto di note, tre decimali. */
   function compatta(P) {
     const r = x => Math.round(x * 1000) / 1000;
-    return { tempo: P.tempo, fine: r(P.fine), misure: P.misure.map(r), numeri: P.numeri, pagine: P.pagine, note: [].concat(...P.note.map(n => [r(n[0]), r(n[1]), n[2]])) };
+    const C = { tempo: P.tempo, fine: r(P.fine), misure: P.misure.map(r), numeri: P.numeri, pagine: P.pagine, note: [].concat(...P.note.map(n => [r(n[0]), r(n[1]), n[2]])) };
+    if (P.geo) C.geo = P.geo.map(g => g && [g[0], r(g[1]), r(g[2]), r(g[3]), r(g[4])]);
+    return C;
   }
 
   return { unisciPagine, compatta, leggiMusicXML, rifDaNote, fft, estrattore, impacchetta, spacchetta, dist, inseguitore, prova, inizioPagina, paginaDi };
@@ -5400,6 +5423,19 @@ function omrPagina(img) {
     return { staves: s.map(x => [x[0], x[1]]), sp: s.reduce((t, x) => t + x[2], 0) / s.length, x0, x1 }; });
   if (sistemi.length > 2) { const q = (arr, p) => { const v = arr.slice().sort((x, y) => x - y); return v[Math.min(v.length - 1, Math.floor(p * (v.length - 1)))]; };
     const m0 = q(sistemi.map(o => o.x0), 0.25), m1 = q(sistemi.map(o => o.x1), 0.75); sistemi.forEach(o => { o.x0 = Math.min(o.x0, m0); o.x1 = Math.max(o.x1, m1); }); }
+  // 5.2.3: stanghette di ogni sistema (come barlines() di detect.py), per mettere il cursore sulla battuta giusta
+  sistemi.forEach(o => {
+    const top = Math.round(o.staves[0][0]), bot = Math.round(o.staves[o.staves.length - 1][1]), hh = bot - top + 1, gr = [];
+    if (o.staves.length < 2 || hh < 10) { o.bars = []; return; }
+    for (let x = 0; x < w; x++) {
+      let n = 0;
+      for (let y = top; y <= bot; y++) { const i = y * w + x; if (a[i] || (x > 0 && a[i - 1]) || (x < w - 1 && a[i + 1])) n++; }
+      if (n / hh > 0.93) { if (gr.length && x - gr[gr.length - 1][1] <= 2) gr[gr.length - 1][1] = x; else gr.push([x, x]); }
+    }
+    const m = [];
+    gr.filter(g => g[1] - g[0] <= o.sp * 0.9).forEach(g => { if (m.length && g[0] - m[m.length - 1][1] < o.sp * 1.3) m[m.length - 1][1] = g[1]; else m.push(g.slice()); });
+    o.bars = m.map(g => (g[0] + g[1]) / 2).filter(x => x >= o.x0 - o.sp && x <= o.x1 + o.sp);
+  });
   return { g, w, h, sistemi };
 }
 /* Il sistema come lo vuole TrOMR: 256 × 1280, grigio normalizzato, a sinistra e centrato in altezza. Nei sistemi con più
@@ -5474,15 +5510,20 @@ function omrNote(simboli, grand, acc) {
 async function omrLeggiPagina(img, fermati) {
   const M = await omrCarica(), P = omrPagina(img);
   if (!P.sistemi.length) return null;
-  const acc = { note: [], misure: [], fine: 0 };
+  const acc = { note: [], misure: [], fine: 0 }, geo = [];
   for (let i = 0; i < P.sistemi.length; i++) {
     while (fermati && fermati()) await new Promise(r => setTimeout(r, 1000));
-    const t = omrTensore(P, i, M.V);
+    const t = omrTensore(P, i, M.V), prima = acc.misure.length;
     omrNote(await omrSistema(M, t.x), t.grand, acc);
+    // le battute di questo sistema sulla pagina: dalle stanghette se sono quante servono, se no in parti uguali
+    const o = P.sistemi[i], k = acc.misure.length - prima, r3 = x => Math.round(x * 1e4) / 1e4;
+    const xs = o.bars.length === k + 1 ? o.bars : Array.from({ length: k + 1 }, (_, j) => o.x0 + (o.x1 - o.x0) * j / Math.max(1, k));
+    const y0 = (o.staves[0][0] - 2 * o.sp) / P.h, y1 = (o.staves[o.staves.length - 1][1] + 2 * o.sp) / P.h;
+    for (let j = 0; j < k; j++) geo.push([0, r3(y0), r3(y1), r3(xs[j] / P.w), r3(xs[j + 1] / P.w)]);
     await new Promise(r => setTimeout(r, 0));
   }
   if (!acc.misure.length) return null;
-  return { note: acc.note, misure: acc.misure, numeri: acc.misure.map((_, k) => String(k + 1)), pagine: [0], tempo: 100, fine: acc.fine };
+  return { note: acc.note, misure: acc.misure, numeri: acc.misure.map((_, k) => String(k + 1)), pagine: [0], tempo: 100, fine: acc.fine, geo };
 }
 
 /* ---------- conversione in sottofondo degli spartiti caricati ---------- */
@@ -5713,7 +5754,7 @@ function lgChiudi() {
   if (LG.sp && LG.sp.libera) LG.sp.libera();
   LG = null; releaseWake();
 }
-const lgPref = () => Object.assign({ meta: true, anticipo: 1 }, (D.leggio && D.leggio.pref) || {});
+const lgPref = () => Object.assign({ meta: true, anticipo: 1, cursore: 'battuta' }, (D.leggio && D.leggio.pref) || {});
 function lgSalvaPref(p) { D.leggio = Object.assign({ tempi: {} }, D.leggio || {}); D.leggio.pref = p; save(); }
 
 SCREENS.suona = async id => {
@@ -5755,14 +5796,40 @@ const lgDue = () => innerWidth > innerHeight * 1.15 && LG.sp.n > 1;   // tablet 
 function lgMostra() {
   if (!LG || !$('#lg-pag')) return;
   const sp = LG.sp, n = sp.n, p = LG.p, el = $('#lg-pag'), inv = document.documentElement.dataset.theme === 'scuro' && lgPref().inverti;
-  const img = (q, cls) => q < n ? `<img class="${cls || ''}" src="${esc(sp.url(q))}" alt="Pagina ${q + 1}" draggable="false">` : '<div class="lgvuota"></div>';
+  const img = (q, cls) => q < n ? `<img class="${cls || ''}" data-q="${q}" src="${esc(sp.url(q))}" alt="Pagina ${q + 1}" draggable="false">` : '<div class="lgvuota"></div>';
   el.className = 'lgpag' + (inv ? ' inv' : '');
   if (lgDue()) el.innerHTML = `<div class="lgdue">${img(p)}${img(p + 1)}</div>`;
   // a metà pagina: sopra la metà alta della pagina seguente, sotto la metà bassa di quella che stai suonando
   else if (LG.sopra && p + 1 < n) el.innerHTML = `<div class="lgmeta">${img(p + 1, 'alto')}${img(p, 'basso')}<div class="lgtaglio"></div></div>`;
   else el.innerHTML = `<div class="lguna">${img(p)}</div>`;
   $('#lg-num').textContent = lgDue() && p + 1 < n ? `${p + 1}-${p + 2} / ${n}` : `${p + 1} / ${n}`;
-  lgStato();
+  el.insertAdjacentHTML('beforeend', '<div class="lgcur" id="lg-cur" hidden><div class="vsu"></div><div class="vgiu"></div><div class="riga"></div><div class="batt"></div><div class="linea"></div></div>');
+  $$('img', el).forEach(im => { if (!im.complete) im.addEventListener('load', () => lgCursore(), { once: true }); });
+  lgStato(); lgCursore();
+}
+/* 5.2.3: cursore sulla pagina mentre suoni. Stile «battuta» (riga appena colorata, battuta più forte, linea) o «riga»
+   (il resto della pagina attenuato, linea). Serve la posizione delle battute (geo), che hanno solo gli spartiti con le note. */
+function lgDove(A) {
+  if (!A || !A.mf || !A.geo || !A.ins) return null;
+  const pos = A.ins.pos, mf = A.mf; let i = 0; while (i + 1 < mf.length && mf[i + 1] <= pos) i++;
+  const fine = i + 1 < mf.length ? mf[i + 1] : A.nRif;
+  return { g: A.geo[i], f: Math.max(0, Math.min(1, (pos - mf[i]) / Math.max(1, fine - mf[i]))) };
+}
+function lgCursore() {
+  const c = $('#lg-cur'); if (!c || !LG) return;
+  const A = LG.A, stile = lgPref().cursore, d = LG.ascolto && stile !== 'no' && A && A.ins && A.ins.fiducia > 0.2 && !A.muto ? lgDove(A) : null;
+  const im = d && d.g ? $(`#lg-pag img[data-q="${d.g[0]}"]`) : null;
+  if (!im || !im.naturalWidth) { c.hidden = true; return; }
+  const box = $('#lg-pag').getBoundingClientRect(), r = im.getBoundingClientRect();
+  const s = Math.min(r.width / im.naturalWidth, r.height / im.naturalHeight), cw = im.naturalWidth * s, ch = im.naturalHeight * s;
+  const ox = r.left - box.left + (r.width - cw) / 2, oy = r.top - box.top + (r.height - ch) / 2;
+  const [, y0, y1, xa, xb] = d.g, ym = (y0 + y1) / 2;
+  if ((im.classList.contains('alto') && ym > 0.5) || (im.classList.contains('basso') && ym < 0.5)) { c.hidden = true; return; }   // metà nascosta
+  const X = v => ox + v * cw, Y = v => oy + v * ch, px = (el, l, t, w, h) => { el.style.cssText = `left:${l}px;top:${t}px;width:${Math.max(0, w)}px;height:${Math.max(0, h)}px`; };
+  c.hidden = false; c.className = 'lgcur ' + (stile === 'riga' ? 'riga' : 'battuta');
+  const [su, giu, riga, batt, linea] = c.children, x = X(xa + d.f * (xb - xa));
+  px(su, ox, oy, cw, Y(y0) - oy); px(giu, ox, Y(y1), cw, oy + ch - Y(y1));
+  px(riga, ox, Y(y0), cw, Y(y1) - Y(y0)); px(batt, X(xa), Y(y0), X(xb) - X(xa), Y(y1) - Y(y0)); px(linea, x - 2, Y(y0), 4, Y(y1) - Y(y0));
 }
 function lgBarra(mostra) {
   const b = $('#lg-bar'); if (!b) return;
@@ -5825,6 +5892,7 @@ async function lgStart() {
     const X = GPM.rifDaNote(R.P, E.fps, { tempo });
     A.frames = X.frames; A.giri = X.giri; A.nRif = X.frames.length; A.P = R.P; A.qpm = tempo;
     const mf = R.P.misure.map(q => X.fDi(q));
+    A.mf = mf; A.geo = R.P.geo && R.P.geo.length === mf.length ? R.P.geo : null;
     A.battuta = R.P.numeri ? k => { let i = 0; while (i + 1 < mf.length && mf[i + 1] <= k) i++; return R.P.numeri[i]; } : null;
   } else if (R && R.tipo === 'prova') {
     A.frames = GPM.spacchetta(R.dati); A.giri = R.giri; A.nRif = A.frames.length;
@@ -5840,6 +5908,7 @@ async function lgStart() {
       if (A.muto) { A.muto = false; }
       A.muti = 0; A.ins.passo(f); lgAuto(A);
     });
+    if (A.geo && !A.raf) A.raf = requestAnimationFrame(() => { A.raf = 0; lgCursore(); });
     const ora = performance.now(); if (!A.tS || ora - A.tS > 400) { A.tS = ora; lgStato(); }
   };
   src.connect(proc); proc.connect(zero); zero.connect(ctx.destination);
@@ -5862,7 +5931,7 @@ function lgAuto(A) {
 async function lgStop(silenzioso) {
   const A = LG && LG.A; if (!A) return;
   try { A.proc.disconnect(); A.src.disconnect(); A.zero.disconnect(); A.stream.getTracks().forEach(t => t.stop()); A.ctx.close(); } catch (e) { }
-  LG.A = null; LG.ascolto = false;
+  LG.A = null; LG.ascolto = false; lgCursore();
   const b = $('#lg-ascolta'); if (b) { b.textContent = 'Ascolta'; b.classList.remove('on'); }
   lgStato(); lgBarra(true);
   // tempo medio suonato: la prossima volta il riferimento parte già da lì
@@ -5886,6 +5955,9 @@ function lgOpzioni() {
   openSheet(`<h2>Opzioni del gira pagine</h2>
     <label class="opt"><input type="checkbox" id="lgo-meta" ${pr.meta ? 'checked' : ''}><span><b>A metà pagina</b><span class="small muted">A metà della pagina compare in alto l'inizio della seguente: un giro un po' in ritardo o in anticipo non ti ferma.</span></span></label>
     <label class="opt"><input type="checkbox" id="lgo-inv" ${pr.inverti ? 'checked' : ''}><span><b>Pagine scure col tema scuro</b><span class="small muted">Altrimenti restano bianche.</span></span></label>
+    <div class="label" style="margin:12px 0 6px">Cursore mentre suoni</div>
+    <div class="seg wide" id="lgo-cur">${[['battuta', 'Riga e battuta'], ['riga', 'Riga in evidenza'], ['no', 'Nessuno']].map(([v, t]) => `<button data-v="${v}" class="${pr.cursore === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+    ${R && R.tipo === 'prova' ? '<p class="small muted">Il cursore c\'è solo con le note dello spartito, non con la prova.</p>' : ''}
     <div class="label" style="margin:12px 0 6px">Anticipo del giro intero</div>
     <div class="seg wide" id="lgo-ant">${[0, 0.5, 1, 2, 3].map(v => `<button data-v="${v}" class="${pr.anticipo === v ? 'on' : ''}">${String(v).replace('.', ',')} s</button>`).join('')}</div>
     <p class="small muted">${R && R.tipo === 'note' ? 'Segue le note dello spartito.' : R && R.tipo === 'prova' ? 'Segue la tua prova registrata.' : 'Senza note: premi Ascolta e gira tu una volta (la prova), poi giro da solo.'}</p>
@@ -5893,6 +5965,7 @@ function lgOpzioni() {
     <button class="btn" data-act="closesheet">Chiudi</button>`, sh => {
     const salva = () => { lgSalvaPref(Object.assign(lgPref(), { meta: $('#lgo-meta', sh).checked, inverti: $('#lgo-inv', sh).checked })); lgMostra(); };
     $('#lgo-meta', sh).addEventListener('change', salva); $('#lgo-inv', sh).addEventListener('change', salva);
+    $$('#lgo-cur button', sh).forEach(b => b.addEventListener('click', () => { lgSalvaPref(Object.assign(lgPref(), { cursore: b.dataset.v })); $$('#lgo-cur button', sh).forEach(x => x.classList.toggle('on', x === b)); lgCursore(); }));
     $$('#lgo-ant button', sh).forEach(b => b.addEventListener('click', () => { lgSalvaPref(Object.assign(lgPref(), { anticipo: Number(b.dataset.v) })); $$('#lgo-ant button', sh).forEach(x => x.classList.toggle('on', x === b)); }));
     const rf = $('#lgo-rifai', sh); if (rf) rf.addEventListener('click', async () => { await lgDel('note', LG.id); const m = await lgGet('spartiti', LG.id); if (m) { delete m.note; await lgPut('spartiti', LG.id, m); } LG.rif = null; closeSheet(); lgStato(); toast('Premi Ascolta e gira tu: registro la nuova prova.'); });
   });
