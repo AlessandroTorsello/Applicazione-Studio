@@ -1,0 +1,82 @@
+/* Banco di prova completo: esecuzione intera, attacchi alla cieca, studio (spezzoni ripetuti). Per qualsiasi motore con la
+   stessa API (5.2.3 o prototipi). Uso:
+   node prova.js --motore <file.js> --casi a,b|tutti|taratura|verifica --scenari intero,cieco,giusta,pratica [--audio pulito|stanza|...]
+        [--opz '{"beta":0.6}'] [--pref '{"nuovo":true}'] [--tempo 100] [--rif app|vero|notevere] [--n 8] [--cache] [--uscita f.json]
+   cieco = attacco da una battuta a caso con aperta la PRIMA pagina; giusta = idem con aperta la pagina giusta.
+   pratica = 5 episodi: 4-14 s di musica ripetuti 2-4 volte (a volte interrotti a metà) con pause di 1,5-5 s, poi si passa altrove. */
+const fs = require('fs'), path = require('path'), B = require('./banco.js');
+const a = process.argv.slice(2), o = {}; for (let i = 0; i < a.length; i++) if (a[i].startsWith('--')) { const k = a[i].slice(2); o[k] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true; }
+const DATI = o.dati || '/tmp/gp', corpus = JSON.parse(fs.readFileSync(path.join(__dirname, 'corpus.json'), 'utf8'));
+const TARATURA = ['arietta_2014', 'mephisto_2009', 'scriabin28_2011', 'rach39-6_2008', 'chopin25-7_2004a'];
+const casi = !o.casi || o.casi === 'tutti' ? corpus.esecuzioni.map(e => e.nome) : o.casi === 'taratura' ? TARATURA : o.casi === 'verifica' ? corpus.esecuzioni.map(e => e.nome).filter(n => !TARATURA.includes(n)) : o.casi.split(',');
+const MOT = path.resolve(o.motore || path.join(__dirname, '../../../src/js/62-girapagine-motore.js')), GPM = B.caricaMotore(MOT);
+const scen = (o.scenari || 'intero,cieco,pratica').split(','), OPZ = o.opz ? JSON.parse(o.opz) : {}, PREF = o.pref ? JSON.parse(o.pref) : {}, cond = o.audio || 'pulito';
+let seme = 1; const rnd = () => (seme = (seme * 16807) % 2147483647) / 2147483647, tra = (x, y) => x + rnd() * (y - x);
+
+function pratica(V, audio, s) {   // spezzoni di audio vero -> esecuzione di studio, con la sua verità
+  seme = 1000 + 77 * s; for (let i = 0; i < 5; i++) rnd();
+  const { sr, x } = audio, F = V.fps, bar = [];
+  for (let k = 1; k < V.battuta.length; k++) if (V.battuta[k] >= 0 && V.battuta[k] === V.battuta[k - 1] + 1) bar.push(k / F);
+  const pezzi = [], T = { fps: F, pos_q: [], battuta: [], pagina: [] }, attacchi = []; let t = 0, i0 = Math.floor(tra(0.05, 0.6) * bar.length);
+  const muto = d => { const n = Math.round(d * F) / F, y = new Float32Array(Math.round(n * sr)); for (let i = 0; i < y.length; i++) y[i] = (rnd() - 0.5) * 6e-4; pezzi.push(y); for (let k = 0; k < Math.round(n * F); k++) { T.pos_q.push(-1); T.battuta.push(-1); T.pagina.push(-1); } t += n; };
+  muto(1.5);
+  for (let e = 0; e < 5; e++) {
+    const ta = bar[i0], dur = tra(4, 14); let i1 = i0 + 1; while (i1 < bar.length - 1 && bar[i1] < ta + dur) i1++;
+    const rip = 2 + Math.floor(rnd() * 3);
+    for (let r = 0; r < rip; r++) {
+      const tb = rnd() < 0.35 ? ta + (bar[i1] - ta) * tra(0.4, 0.9) : bar[i1], k0 = Math.round((ta - 0.1) * F), k1 = Math.round(tb * F), y = x.slice(Math.round(k0 / F * sr), Math.round(k1 / F * sr)), nf = Math.round(0.03 * sr);
+      for (let i = 0; i < nf; i++) { y[i] *= i / nf; y[y.length - 1 - i] *= i / nf; }
+      attacchi.push({ t, tipo: e === 0 && r === 0 ? 'inizio' : r === 0 ? 'altrove' : 'ripete', dur: (k1 - k0) / F }); pezzi.push(y); t += (k1 - k0) / F;
+      for (let k = k0; k < k1; k++) { T.pos_q.push(V.pos_q[k]); T.battuta.push(V.battuta[k]); T.pagina.push(V.pagina[k]); }
+      muto(tra(1.5, 5));
+    }
+    i0 = rnd() < 0.5 ? Math.min(bar.length - 12, i1) : Math.floor(tra(0.02, 0.9) * bar.length); i0 = Math.max(0, i0);
+  }
+  const n = pezzi.reduce((s, p) => s + p.length, 0), y = new Float32Array(n); let q = 0; for (const p of pezzi) { y.set(p, q); q += p.length; }
+  T.t_inizio = 0; T.t_fine = t; return { audio: { sr, x: y }, V: T, attacchi, pagina0: T.pagina.find(p => p >= 0) };
+}
+/* fotogrammi dell'estrattore in memoria su disco (solo motori con y/a), per tarare in fretta l'inseguitore */
+const RETE = process.env.GP_RETE_FILE || path.join(path.dirname(MOT), 'rete.js'), haRete = !!GPM.spettrografo, tag = haRete && o.cache ? require('crypto').createHash('md5').update(fs.readFileSync(RETE)).digest('hex').slice(0, 8) : '';
+function estrai(chiave, audio, t0) {
+  if (!haRete || !o.cache) return null;
+  const f = `${DATI}/cache/${tag}_${chiave}.f32`, L = 179; let D;
+  if (!fs.existsSync(f)) {
+    fs.mkdirSync(DATI + '/cache', { recursive: true }); const E = GPM.estrattore(audio.sr), v = []; let primo = -1, c = 0;
+    for (let i = 0; i < audio.x.length; i += 1024) { c++; for (const q of E.push(audio.x.subarray(i, i + 1024))) { if (primo < 0) primo = c; const w = new Float32Array(L); w[0] = q.db; w[1] = q.muto ? 1 : 0; w[2] = c; if (!q.muto) { w.set(q.y, 3); w.set(q.a, 91); } v.push(w); } }
+    D = new Float32Array(v.length * L); v.forEach((w, i) => D.set(w, i * L)); fs.writeFileSync(f + process.pid, Buffer.from(D.buffer)); fs.renameSync(f + process.pid, f);
+  } else { const b = fs.readFileSync(f); D = new Float32Array(b.buffer, b.byteOffset, b.length / 4); }
+  const { N, H, fps } = GPM.estrattore(audio.sr); let q = Math.round(t0 * audio.sr / H), resto = 0; const q0 = q;
+  return { N, H, fps, push(x) { resto += x.length; const out = []; while (resto >= H) { resto -= H; const i = (q++ - 4) * L; const g = i >= 0 && i < D.length ? { db: D[i], muto: D[i + 1] > 0 || q - q0 < 5, n: q, y: D.subarray(i + 3, i + 91), a: D.subarray(i + 91, i + 179) } : { muto: true, n: q }; out.push(g); } return out; } };
+}
+const ris = [], M = v => v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN, pc = v => (100 * v).toFixed(0).padStart(3);
+for (const nome of casi) {
+  const e = corpus.esecuzioni.find(x => x.nome === nome), propria = fs.existsSync(`${DATI}/verita/${nome}_${cond}.json`), V = JSON.parse(fs.readFileSync(`${DATI}/verita/${nome}${propria ? '_' + cond : ''}.json`, 'utf8')), P0 = B.caricaNote(DATI + '/leggio', e.brano), P = !o.norisana && GPM.risana ? GPM.risana(P0) : P0;
+  const base = path.basename(e.audio).replace('.wav', ''), suf = cond === 'pulito' ? '' : '_' + cond;
+  const audio = B.leggiWav(propria ? `${DATI}/audio_degradato/${nome}${suf}.wav` : `${DATI}/audio${suf ? '_degradato' : ''}/${base}_24k${suf}.wav`), fps = GPM.estrattore(audio.sr).fps;
+  const R = B.costruisciRif(GPM, o.rif || 'app', P, V, fps, { tempo: o.tempo, midiFile: `${DATI}/midi/${base}.midi` });
+  const r = { caso: nome, audio: cond }; let riga = nome.padEnd(17);
+  const sim = (au, VV, t0, t1, pag, ch) => { const S = B.simula(GPM, R, P, VV, au, { t0, t1, motore: OPZ, pref: PREF, paginaAperta: pag, E: estrai(ch, au, t0) }); return [S, B.metriche(S, P, VV, { t0, t1 })]; };
+  for (const sc of scen) {
+    if (sc === 'intero') {
+      const [S, m] = sim(audio, V, Math.max(0, V.t_inizio - 2), V.t_fine + 2, 0, `${propria ? nome : base}${suf}`);
+      r.intero = { pagina: m.pagina, b2: m.entro2, giusti: m.giriBuoni, giri: m.giri, mancati: m.mancati, sbagliati: m.sbagliati, ms: m.msPasso, fid: m.fidMed, nRif: m.nRif };
+      riga += ` | intero pag ${pc(m.pagina)} ±2b ${pc(m.entro2)} giri ${m.giriBuoni}/${m.giri} sbagl ${m.sbagliati} ${m.msPasso.toFixed(1)}ms`;
+      // calibrazione della fiducia: posizione giusta quando fiducia > 0.5 e quando <= 0.5
+    } else if (sc === 'cieco' || sc === 'giusta') {
+      const T = B.attacchi(V, P, Number(o.n || 8), Number(o.seme || 1)), L = [];
+      for (const ta of T) { const k = Math.round(ta * V.fps), [S, m] = sim(audio, V, ta, Math.min(V.t_fine, ta + 60), sc === 'cieco' ? 0 : V.pagina[k], `${propria ? nome : base}${suf}`); L.push({ ta, b: V.battuta[k] + 1, r: B.ritrovo(S, P, V, ta), b2: m.entro2, pag: m.pagina, sb: m.sbagliati }); }
+      r[sc] = L; riga += ` | ${sc} ${L.map(x => x.r == null ? 'mai' : x.r.toFixed(0)).join(' ')} pag ${pc(M(L.map(x => x.pag)))} ±2b ${pc(M(L.map(x => x.b2)))}`;
+    } else if (sc === 'pratica') {
+      const L = [];
+      for (let s = 1; s <= Number(o.np || 2); s++) {
+        const Q = pratica(V, audio, s), [S, m] = sim(Q.audio, Q.V, 0, Q.V.t_fine, Q.pagina0, `${nome}${suf}_prat${s}`);
+        const at = Q.attacchi.map(x => { let ini = null; const F = Q.V.fps; for (const [t, p, so, bm, fi, mu] of S.traccia) { if (t < x.t || t > x.t + x.dur || mu) continue; const tb = Q.V.battuta[Math.round(t * F)]; if (tb == null || tb < 0) continue; if (Math.abs(bm - tb) <= 2) { if (ini == null) ini = t; if (t - ini >= 1.5) return { tipo: x.tipo, r: ini - x.t }; } else ini = null; } return { tipo: x.tipo, r: ini != null && x.t + x.dur - ini < 1.5 ? ini - x.t : null, corto: x.dur < 5 }; });
+        L.push({ pagina: m.pagina, vis: m.visibile, b2: m.entro2, sb: m.sbagliati, at });
+      }
+      r.pratica = L; const at = [].concat(...L.map(x => x.at)); riga += ` | pratica pag ${pc(M(L.map(x => x.pagina)))} ±2b ${pc(M(L.map(x => x.b2)))} persi ${at.filter(x => x.r == null).length}/${at.length}`;
+    }
+  }
+  ris.push(r); if (!o.zitto) console.log(riga);
+}
+if (o.uscita) fs.writeFileSync(o.uscita, JSON.stringify(ris));
+else console.log(require('./riassunto.js').riassunto(ris));

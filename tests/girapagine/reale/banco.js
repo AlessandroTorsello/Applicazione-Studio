@@ -20,9 +20,13 @@ function argomenti() {
 }
 function caricaMotore(file) {
   let src = fs.readFileSync(file, 'utf8');
+  if (/\bGP_RETE\b/.test(src) && !/const GP_RETE/.test(src)) {   // prototipi con la rete: rete.js accanto al motore (o --rete)
+    const r = process.env.GP_RETE_FILE || path.join(path.dirname(file), 'rete.js');
+    src = (fs.existsSync(r) ? fs.readFileSync(r, 'utf8') : 'const GP_RETE = null;') + '\n' + src;
+  }
   // solo per misurare: espone i costi accumulati D1 (non cambia il comportamento)
   src = src.replace('get pos() { return pos; }', 'get D() { return D1; }, get pos() { return pos; }');
-  const ctx = { console, Math, Float32Array, Int8Array, Int32Array, Uint8Array, Array, Object, Number, String, Infinity, JSON };
+  const ctx = { console, Math, Float32Array, Int8Array, Int32Array, Uint8Array, Float64Array, Uint16Array, Int16Array, Map, Set, Array, Object, Number, String, Infinity, JSON };
   vm.createContext(ctx);
   vm.runInContext(src + ';this.GPM = GPM;', ctx);
   return ctx.GPM;
@@ -140,18 +144,28 @@ function battutaDi(mis, q) { let lo = 0, hi = mis.length - 1; if (q < mis[0]) re
 function paginaDiBattuta(pag, b) { let k = 0; while (k + 1 < pag.length && pag[k + 1] <= b) k++; return k; }
 
 function simula(GPM, R, P, V, audio, opz) {
-  const { sr, x } = audio, E = GPM.estrattore(sr), fps = E.fps;
+  const { sr, x } = audio, E = opz.E || GPM.estrattore(sr), fps = E.fps;
   const nPag = P.pagine.length;
   const t0 = opz.t0, t1 = opz.t1;
   const p0 = opz.paginaAperta != null ? opz.paginaAperta : 0;
   const insOpz = Object.assign({ fps, da: GPM.inizioPagina(R.giri, p0, nPag, R.nRif) }, opz.motore || {});
   const ins = GPM.inseguitore(R.frames, insOpz);
-  const pr = Object.assign({ meta: true, anticipo: 1 }, opz.pref || {});
+  const pr = Object.assign({ meta: true, anticipo: 1, sicura: 0.5, attesa: 0.6 }, opz.pref || {});
   const LG = { p: p0, sopra: false, ultimoGiro: null };
   const A = { muti: 0, muto: false };
   const inizio = p => GPM.inizioPagina(R.giri, p, nPag, R.nRif);
   const vai = (p, sopra) => { p = Math.max(0, Math.min(nPag - 1, p)); if (p === LG.p && !!sopra === !!LG.sopra) return; LG.p = p; LG.sopra = !!sopra; };
+  let qPrec = p0, qDa = 0;
+  function lgAutoNuovo(ora) {   // regola proposta (DIAGNOSI § B): la pagina segue la posizione, avanti e indietro, solo quando il motore è sicuro
+    const pos = ins.pos, p = LG.p, sic = ins.fiducia > pr.sicura;
+    const ini = inizio(p), next = p < nPag - 1 ? inizio(p + 1) : Infinity, marg = Math.round(0.5 * fps * Math.max(0.3, ins.tempo));
+    const q = pos >= ini - marg && pos < next ? p : GPM.paginaDi(R.giri, pos, nPag, R.nRif, 0);
+    if (q !== qPrec) { qPrec = q; qDa = ora; }
+    if (q !== p) { if (sic && ora - qDa >= (ins.saltato || q !== p + 1 ? pr.attesa * 1000 : 0)) { vai(q, false); LG.ultimoGiro = ora; } return; }
+    if (pr.meta && !LG.sopra && p < nPag - 1 && pos >= ini + 0.55 * (next - ini) && sic) LG.sopra = true;
+  }
   function lgAuto(ora) {
+    if (pr.nuovo) return lgAutoNuovo(ora);
     const pos = ins.pos;
     if (ins.saltato) { const q = GPM.paginaDi(R.giri, pos, nPag, R.nRif, 0); if (q !== LG.p) vai(q, false); return; }
     if (LG.ultimoGiro != null && ora - LG.ultimoGiro < 2500) return;
