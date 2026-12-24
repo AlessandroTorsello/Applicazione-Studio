@@ -41,7 +41,7 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
 
   /* ---------- 1. la pausa di ogni passaggio ---------- */
   let p = await nuova();
-  ok(await p.evaluate(() => APP_VERSION) === '5.3.0', 'versione 5.3.0');
+  ok(await p.evaluate(() => APP_VERSION) === '5.3.1', 'versione 5.3.1');
   let r = await p.evaluate(() => {
     pulisci(); const [a, q, c, d, e, f, g, h] = L;
     V(a, 14, 'quasi'); V(a, 0, 'quasi');                       // conferma dopo 14 giorni
@@ -290,7 +290,7 @@ const uguali = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), msg + 
   p = await nuova(); const q = await (async () => { const c = await b.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true }); const x = await c.newPage(); x.on('pageerror', e => errs.push(String(e))); await x.clock.install({ time: new Date('2026-12-22T09:00:00') }); await x.addInitScript(r => { if (!localStorage.getItem('circuiti_studio_v2')) localStorage.setItem('circuiti_studio_v2', r); }, JSON.stringify(vecchi)); await x.goto(U); await x.clock.runFor(900); await x.waitForTimeout(100); return x; })();
   ok((await q.locator('.sheet.on h2').innerText()).includes('versione 5') && (await q.locator('.sheet.on .news').innerText()).length < 1500, 'chi arriva dalla 4.9.4 vede poche righe di novità'); if (shots) await q.screenshot({ path: path.join(shots, 'v500-novita.png') });
   r = await q.evaluate(() => { const L0 = [...inOrdine('op111')][0].id, B = D.bilancio, x = B.voci[L0]; return { ses: D.sessioni.length, n: D.sessioni.reduce((a, s) => a + s.log.length, 0), m: D.sessioni.map(s => s.memoria || null), arr: [Array.isArray(D.cestino), D.rimasti, Array.isArray(D.unioni_no)], promessa: !x || x.fino !== dayAdd(todayStr(), 16), v: D.impostazioni.visto_versione }; });
-  uguali(r, { ses: 6, n: 42, m: ['auto', null, null, null, null, null], arr: [true, null, true], promessa: true, v: '5.3.0' }, 'dati della 4.9.4 intatti; date promesse ricalcolate; la sessione da 5 secondi a voto è riconosciuta');
+  uguali(r, { ses: 6, n: 42, m: ['auto', null, null, null, null, null], arr: [true, null, true], promessa: true, v: '5.3.1' }, 'dati della 4.9.4 intatti; date promesse ricalcolate; la sessione da 5 secondi a voto è riconosciuta');
   r = await q.evaluate(() => { D.cestino = [{ il: 'x', data: todayStr(), tipo: 'eliminata', ses: { id: 'zz', log: [] } }]; D.unioni_no = [{ a: 'x', b: 'y', il: todayStr() }]; D.rimasti = { sid: 's', data: todayStr(), ora: 'x', circuiti: [{ andate: 3, slot: ['op111-6-10'] }] }; const x = JSON.parse(JSON.stringify(datiBackup())), y = normalize(JSON.parse(JSON.stringify(x))); return { e: Object.keys(x.esportato), l: x.esportato.memoria && Object.keys(x.esportato.memoria), y: [y.cestino.length, y.unioni_no.length, y.rimasti.circuiti.length, 'esportato' in y] }; });
   ok(r.e.includes('memoria') && r.y.join() === '1,1,1,false', 'nel backup ci sono cestino, rimasti, unioni e le pause di oggi (' + (r.l || []).join(', ') + ')');
   ok(await q.evaluate(() => { const x = normalize({ cestino: [null, { ses: null }, { ses: { id: 'a', log: [] } }], rimasti: 'x', unioni_no: [null, { a: 1 }] }); return x.cestino.length === 1 && x.rimasti === null && x.unioni_no.length === 0; }), 'voci rovinate scartate senza bloccare l\'avvio');

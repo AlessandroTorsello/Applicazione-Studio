@@ -31,22 +31,23 @@ function segui(nome, cieca) {
   const { sr, x } = wav(nome), E = GPM.estrattore(sr), V = info.versioni[nome], bt = V.battute;
   const vera = t => { let k = 0; while (k + 1 < bt.length && bt[k + 1][1] <= t) k++; return t < bt[0][1] ? null : bt[k][0]; };
   const p0 = cieca ? 0 : paginaDiBattuta(bt[0][0]);
-  const I = GPM.inseguitore(R.frames, { fps: E.fps, da: GPM.inizioPagina(R.giri, p0, NPAG, R.frames.length) });
-  let pagina = p0, cand = -1, da = 0, nT = 0, okP = 0, okB = 0, lontano = 0; const giri = [], salti_motore = [];
+  const ini = p => GPM.inizioPagina(R.giri, p, NPAG, R.frames.length), fine = p => p + 1 < NPAG ? ini(p + 1) : R.frames.length;
+  const I = GPM.inseguitore(R.frames, { fps: E.fps, da: ini(p0), a: fine(p0) });
+  let pagina = p0, js = 1, prima = null, nT = 0, okP = 0, okB = 0, lontano = 0; const giri = [], salti_motore = [];
   const salti = bt.map((v, k) => k === 0 || v[0] !== bt[k - 1][0] + 1 ? v[1] : null).filter(v => v != null);   // attacco e salti
   const ritrovo = salti.map(() => null);
   const blocco = 1024;
   for (let i = 0; i < x.length; i += blocco) {
     const t = i / sr;
+    // 5.3.1: chi salta altrove apre la pagina e preme il tasto
+    if (js < salti.length && t >= salti[js]) { js++; pagina = paginaDiBattuta(vera(t)); I.cerca(ini(pagina), fine(pagina)); prima = null; }
     E.push(x.subarray(i, i + blocco)).forEach(f => {
       const b = vera(t);
-      if (!f.muto) {
-        I.passo(f);
-        const p = GPM.paginaDi(R.giri, I.pos, NPAG, R.frames.length, 0);
-        if (I.saltato) salti_motore.push(t);
-        if (p !== cand) { cand = p; da = t; }   // come lgAuto: solo se è sicuro; la pagina seguente subito, le altre dopo 1 s
-        if (p !== pagina && I.fiducia > (p === pagina + 1 ? 0.5 : 0.7) && (p === pagina + 1 || t - da >= 1)) { pagina = p; giri.push([t, p]); }
-      }
+      if (f.muto) I.silenzio(); else I.passo(f);
+      if (I.modo === 'segue') {
+        if (prima != null && Math.abs(I.punto - prima) > 1.5 * E.fps) salti_motore.push(t); prima = I.punto;   // scatto: più di 1,5 s di musica in un fotogramma
+        const p = GPM.paginaDi(R.giri, I.pos, NPAG, R.frames.length, 0); if (p !== pagina) { pagina = p; giri.push([t, p]); }
+      } else prima = null;
       if (b == null) return;
       nT++;
       const giusta = pagina === paginaDiBattuta(b), vicina = Math.abs(battutaDi(I.pos) - b) <= 1;
@@ -56,8 +57,7 @@ function segui(nome, cieca) {
   }
   // giro sbagliato: verso una pagina che non è quella che stai suonando in nessun momento entro 3 secondi
   const sbagliati = giri.filter(([t, p]) => { for (let u = t - 3; u <= t + 3; u += 0.1) { const b = vera(u); if (b != null && paginaDiBattuta(b) === p) return false; } return true; }).length;
-  // salto falso: il motore salta lontano quando non hai né attaccato né saltato (entro 4 s)
-  const falsi = salti_motore.filter(t => !salti.some(s => Math.abs(t - s) < 4)).length;
+  const falsi = salti_motore.length;   // 5.3.1: agganciato non salta mai
   return { pagina: okP / nT, battuta: okB / nT, lontano: lontano / nT, ritrovo, sbagliati, falsi };
 }
 const CASI = [['x035', false, '0,35× il tempo scritto'], ['x05', false, 'metà tempo'], ['lento', false, '0,6× con pause'], ['rubato', false, 'rubato'],
@@ -76,11 +76,10 @@ if (process.argv[3] === 'solo') process.exit(0);
 const tempi = ['x035', 'x05', 'lento', 'rubato', 'x16', 'x20', 'accel'];
 ok(tempi.every(v => res[v].pagina >= 0.93), 'a ogni tempo, da 0,35× a 2×: pagina giusta almeno il 93% del tempo');
 ok(tempi.every(v => res[v].battuta >= 0.9), 'a ogni tempo: entro una battuta almeno il 90% del tempo');
-ok(['da_b13', 'da_b13_cieca', 'da_b50_cieca'].every(k => res[k].ritrovo[0] != null && res[k].ritrovo[0] <= 4), 'attacco a metà pagina, anche con un\'altra pagina aperta: si ritrova entro 4 secondi');
-// b. 37 è nella ripresa letterale (= b. 5): finché la musica è identica non si può sapere quale delle due è; si ritrova alla sezione dopo
-ok(['da_b37', 'da_b37_cieca'].every(k => res[k].ritrovo[0] != null && res[k].ritrovo[0] <= 10), 'attacco dentro una ripresa identica: si ritrova quando la musica diverge (entro 10 s)');
-// 5.2.3: un salto vero si accetta solo quando il punto seguito smette di combaciare: si ritrova più tardi (prima 3,5-4,4 s), ma i salti falsi calano
-ok(['salto', 'salto_av'].every(k => res[k].ritrovo.every(x => x != null && x <= 10)), 'salti avanti e indietro: si ritrova entro 10 secondi');
-ok(tutti.reduce((a, r) => a + r.falsi, 0) <= 8, 'salti falsi (crede che tu abbia cambiato punto) al massimo 8 in tutte le esecuzioni (erano 15 prima della 5.2.3)');
+ok(['da_b13', 'da_b13_cieca', 'da_b50_cieca'].every(k => res[k].ritrovo[0] != null && res[k].ritrovo[0] <= (k.endsWith('cieca') ? 10 : 4)), 'attacco a metà pagina: si ritrova entro 4 secondi (10 se è aperta un\'altra pagina)');
+// b. 37 è nella ripresa letterale (= b. 5): vince la pagina aperta (5.3.1), quindi con pag. 1 aperta segue da b. 5, com'è giusto
+ok(['da_b37'].every(k => res[k].ritrovo[0] != null && res[k].ritrovo[0] <= 10), 'attacco dentro una ripresa identica: si ritrova entro 10 s');
+ok(['salto', 'salto_av'].every(k => res[k].ritrovo.every(x => x != null && x <= 10)), 'saltato altrove e premuto il tasto: si ritrova entro 10 secondi');
+ok(tutti.reduce((a, r) => a + r.falsi, 0) === 0, 'agganciato non fa mai scatti');
 ok(Object.values(res).every(r => r.sbagliati <= 3), 'al massimo tre giri sbagliati per esecuzione');
 process.exitCode = fails ? 1 : 0;

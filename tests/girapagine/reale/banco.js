@@ -158,7 +158,7 @@ function simula(GPM, R, P, V, audio, opz) {
   const nPag = P.pagine.length;
   const t0 = opz.t0, t1 = opz.t1;
   const p0 = opz.paginaAperta != null ? opz.paginaAperta : 0;
-  const insOpz = Object.assign({ fps, da: GPM.inizioPagina(R.giri, p0, nPag, R.nRif) }, opz.motore || {});
+  const insOpz = Object.assign({ fps, da: GPM.inizioPagina(R.giri, p0, nPag, R.nRif), a: p0 + 1 < nPag ? GPM.inizioPagina(R.giri, p0 + 1, nPag, R.nRif) : R.nRif }, opz.motore || {});
   const ins = GPM.inseguitore(R.frames, insOpz);
   const pr = Object.assign({ meta: true, anticipo: 1, sicura: 0.7, sicura1: 0.5, attesa: 1 }, opz.pref || {});
   const LG = { p: p0, sopra: false, ultimoGiro: null };
@@ -174,7 +174,14 @@ function simula(GPM, R, P, V, audio, opz) {
     if (q !== p) { if (f > (q === p + 1 ? pr.sicura1 : pr.sicura) && ora - qDa >= (ins.saltato || q !== p + 1 ? pr.attesa * 1000 : 0)) { vai(q, false); LG.ultimoGiro = ora; } return; }
     if (pr.meta && !LG.sopra && p < nPag - 1 && pos >= ini + 0.55 * (next - ini) && f > pr.sicura1) LG.sopra = true;
   }
+  /* 5.3.1: agganciato, la pagina segue il cursore (solo avanti); appena si aggancia va alla pagina del punto trovato */
+  function lgAderente() {
+    if (ins.modo !== 'segue') return;
+    const q = GPM.paginaDi(R.giri, ins.pos, nPag, R.nRif, 0);
+    if (q !== LG.p) vai(q, false); else if (pr.meta && LG.p < nPag - 1) LG.sopra = ins.pos >= inizio(LG.p) + 0.3 * (inizio(LG.p + 1) - inizio(LG.p));
+  }
   function lgAuto(ora) {
+    if (ins.silenzio) return lgAderente();
     if (pr.nuovo) return lgAutoNuovo(ora);
     const pos = ins.pos;
     if (ins.saltato) { const q = GPM.paginaDi(R.giri, pos, nPag, R.nRif, 0); if (q !== LG.p) vai(q, false); return; }
@@ -195,7 +202,9 @@ function simula(GPM, R, P, V, audio, opz) {
     for (const f of fs_) {
       const t = t0 + (nf * E.H + E.N) / sr; nf++;
       let salto = false;
-      if (f.muto) { A.muti++; if (A.muti === 8) A.muto = true; }
+      // tasto «Trova» con la pagina giusta aperta, a certi istanti (studio: a ogni attacco)
+      if (opz.preme && opz.preme.length && t >= opz.preme[0].t) { const q = opz.preme.shift().p; LG.p = q; LG.sopra = false; ins.cerca(inizio(q), q + 1 < nPag ? inizio(q + 1) : R.nRif); }
+      if (f.muto) { A.muti++; if (A.muti === 8) A.muto = true; if (ins.silenzio) ins.silenzio(); }
       else {
         A.muto = false; A.muti = 0;
         const h = process.hrtime.bigint(); ins.passo(f); tPasso += Number(process.hrtime.bigint() - h); nPassi++;
@@ -217,7 +226,7 @@ function simula(GPM, R, P, V, audio, opz) {
         }
       }
       const bm = battutaDi(P.misure, Math.max(0, R.qCat(ins.pos)));
-      traccia.push([t, LG.p, LG.sopra ? 1 : 0, bm, ins.fiducia, A.muto ? 1 : 0, salto ? 1 : 0, ins.pos]);
+      traccia.push([t, LG.p, LG.sopra ? 1 : 0, bm, ins.fiducia, A.muto ? 1 : 0, salto ? 1 : 0, ins.pos, ins.modo === 'cerca' ? 1 : 0, ins.punto]);
     }
   }
   return { traccia, msPasso: nPassi ? tPasso / nPassi / 1e6 : 0, nRif: R.nRif, discr, fps, tempoFinale: ins.tempo, nPassi: ins.n };

@@ -16,14 +16,15 @@ BRANI = {
     'chopin25-7': [('Chopin op. 25 n. 7.pdf', 1, 4)],
     'rach23-6': [('Rachmaninov op. 23 n. 6.pdf', 1, 4)],
     'rach39-6': [('Rachmaninov op. 39 n. 6.pdf', 1, 6)],
+    # gli Scriabin si completano con note_scriabin.py (note dai MIDI; op. 9 senza il ritaglio del PDF, che taglia il quinto sistema)
     'scriabin9-1': [('Scriabin op. 9.pdf', 4, 5)],
     'scriabin9-2': [('Scriabin op. 9.pdf', 6, 9)],
     'op111': [('Beethoven op. 111 I.pdf', 1, 8)],
     'op111-2': [('Beethoven op. 111 II.pdf', 1, 14)],
     'nabucco': [('Verdi Nabucco - Sinfonia (pp. 7-14).pdf', 1, 8), ('Verdi Nabucco - concertato (pp. 146-157).pdf', 1, 12)],
     # la foto della pagina mancante comincia dalla battuta 131: va tra la pagina che comincia da 121 e quella da 150
-    'scriabin28': [('Scriabin Fantasia op. 28.pdf', 1, 10), ('Scriabin Fantasia op. 28 - pagina mancante.jpg', None, None),
-                   ('Scriabin Fantasia op. 28.pdf', 11, 13)],
+    'scriabin28': [('Scriabin Fantasia op. 28.pdf', 1, 9), ('Scriabin Fantasia op. 28 - pagina mancante.jpg', None, None),
+                   ('Scriabin Fantasia op. 28.pdf', 10, 13)],
     'mephisto': [('Liszt Mephisto Valzer n. 1 (Henle).pdf', 17, 42)],   # da 43 in poi: appendice (versione semplificata) e note critiche
 }
 out, lavoro = sys.argv[1], sys.argv[2]

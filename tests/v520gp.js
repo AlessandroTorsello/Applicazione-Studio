@@ -56,6 +56,7 @@ const U = 'file://' + T + '/docs/index.html';
   await p.click('[data-lg="b:corto"]'); await p.waitForTimeout(400);
   ok((await p.textContent('#lg-num')).trim() === '1 / 3', 'leggio aperto alla pagina 1 di 3');
   await p.click('#lg-ascolta');
+  await p.evaluate(() => { window.__v = []; const f = () => { const A = LG && LG.A; if (A && A.vis != null) __v.push([performance.now(), A.vis / A.E.fps]); requestAnimationFrame(f); }; f(); });
   const t0 = Date.now(), storia = [], cursori = [], tagli = []; let meta = false, ultimo = '';
   while (Date.now() - t0 < 30000) {
     await sleep(150);
@@ -68,6 +69,7 @@ const U = 'file://' + T + '/docs/index.html';
     if (cur != null) cursori.push(cur);
     if (m && shots && !fs.existsSync(shots + '/v520-meta.png')) await p.screenshot({ path: shots + '/v520-meta.png' });
   }
+  const scorre = await p.evaluate(() => { let indietro = 0, maxPasso = 0; for (let i = 1; i < __v.length; i++) { const d = __v[i][1] - __v[i - 1][1]; if (d < -1e-6) indietro++; if (__v[i][0] - __v[i - 1][0] < 60) maxPasso = Math.max(maxPasso, d); } return { n: __v.length, indietro, maxPasso }; });
   console.log('     ', JSON.stringify(storia));
   const pagine = storia.map(x => Number(x.n.split(' ')[0]));
   ok(pagine[pagine.length - 1] === 3, 'girato da solo fino alla pagina 3');
@@ -82,26 +84,38 @@ const U = 'file://' + T + '/docs/index.html';
     const A = LG.A, vecchio = A.ins, prima = { p: LG.p, sopra: LG.sopra, taglio: LG.taglio, muto: A.muto }, cur = () => { lgCursore(); const c = document.getElementById('lg-cur'), q = c.children; const r = e => e.getBoundingClientRect(); return { hidden: c.hidden, mez: r(q[1]).height, riga: r(q[3]), linea: getComputedStyle(q[5]).display, box: document.getElementById('lg-pag').getBoundingClientRect() }; };
     const mostra = async st => { Object.assign(LG, st); lgMostra(); await Promise.all([...document.querySelectorAll('#lg-pag img')].map(i => i.decode())); };
     // punto finto e fermo: l'ascolto continua ma non sposta niente (alimenta non fa nulla)
-    A.muto = false; A.ins = new Proxy({ pos: 0, fiducia: 1 }, { get: (o, k) => k in o ? o[k] : () => {} });
+    A.muto = false; A.ins = new Proxy({ punto: 0, v: 0, tempo: 1, n: 1, modo: 'segue', fiducia: 1, get pos() { return this.punto; } }, { get: (o, k) => k in o ? o[k] : () => {} }); const vai = x => { A.ins = Object.assign(A.ins, { punto: x }); A.vis = x; };
     await mostra({ p: 0, sopra: false, taglio: null });
     const mf = A.mf, at = i => (mf[i] + (i + 1 < mf.length ? mf[i + 1] : A.nRif)) / 2;
-    lgSalvaPref(Object.assign(lgPref(), { cursore: 'battuta', linea: true })); LG.A.ins.pos = at(0); const b0 = cur();
-    lgSalvaPref(Object.assign(lgPref(), { cursore: 'riga' })); LG.A.ins.pos = at(0); const r0 = cur(); LG.A.ins.pos = at(1); const r1 = cur();
+    lgSalvaPref(Object.assign(lgPref(), { cursore: 'battuta', linea: true })); vai(at(0)); const b0 = cur();
+    lgSalvaPref(Object.assign(lgPref(), { cursore: 'riga' })); vai(at(0)); const r0 = cur(); vai(at(1)); const r1 = cur();
     lgSalvaPref(Object.assign(lgPref(), { linea: false })); const r2 = cur();
-    lgSalvaPref(Object.assign(lgPref(), { cursore: 'battuta', linea: true })); A.ins = vecchio; A.muto = prima.muto; await mostra({ p: prima.p, sopra: prima.sopra, taglio: prima.taglio });
+    lgSalvaPref(Object.assign(lgPref(), { cursore: 'battuta', linea: true })); A.ins = vecchio; A.vis = null; A.muto = prima.muto; await mostra({ p: prima.p, sopra: prima.sopra, taglio: prima.taglio });
     return { b0, r0, r1, r2 };
   });
   const w = fermo.b0.box.width;
   ok(!fermo.b0.hidden && fermo.b0.riga.width < 0.95 * w && fermo.b0.riga.left > fermo.b0.box.left + 0.03 * w, `«Riga e battuta»: il colore resta dentro il rigo (largo ${Math.round(fermo.b0.riga.width)} su ${Math.round(w)} px)`);
   ok(fermo.r0.mez === 0 && fermo.r1.mez > 10, '«Riga in evidenza»: sull\'ultima battuta del rigo si vede già il rigo seguente');
   ok(fermo.r1.linea !== 'none' && fermo.r2.linea === 'none' && !fermo.r2.hidden, 'linea che avanza: si toglie e si rimette, il modo resta');
+  // 5.3.1 aderenza: agganciato, il cursore va solo avanti e senza scatti (posizioni lette a ogni fotogramma dello schermo)
+  ok(scorre.n > 200 && scorre.indietro === 0, `cursore: mai indietro (${scorre.n} fotogrammi)`);
+  ok(scorre.maxPasso < 0.2, `cursore continuo: al massimo ${(1000 * scorre.maxPasso).toFixed(0)} ms di musica fra due fotogrammi`);
+  ok(await p.locator('#lg-trova').isVisible() || await p.locator('#lg-bar.nascosta').count() === 1, 'mentre ascolta c\'è il tasto «Trova»');
   const t2 = storia.find(x => x.n.startsWith('2 '));
   ok(t2 && Number(t2.t) > 7 && Number(t2.t) < 16, `pagina 2 al momento giusto (vera a 9,7 s dall'inizio dell'audio, girata a ${t2 && t2.t} s dall'avvio)`);
   ok(storia.filter(x => /Segue/.test(x.stato)).length >= 2, 'stato: «Segue» con la battuta mentre suoni (a fine audio il microfono finto ricomincia da capo)');
   ok(await p.locator('#lg-bar.nascosta').count() === 1, 'mentre ascolta la barra si nasconde');
   await p.mouse.click(400, 500); await p.waitForTimeout(400);   // tocco al centro: torna la barra
+  await p.click('#lg-trova'); ok(await p.evaluate(() => LG.A.ins.modo === 'cerca' && LG.ascolto), '«Trova»: cerca di nuovo dove sei');
   await p.click('#lg-ascolta'); await p.waitForTimeout(300);
-  ok((await p.textContent('#lg-ascolta')).trim() === 'Ascolta', 'Ferma: l\'ascolto si spegne');
+  ok((await p.textContent('#lg-ascolta')).trim() === 'Ascolta' && !(await p.locator('#lg-trova').isVisible()), 'Ferma: l\'ascolto si spegne');
+  // 5.3.1: girare a mano spegne l'ascolto e resta la lettura normale; «Ascolta» si aggancia di nuovo
+  await p.click('#lg-ascolta'); await p.waitForFunction(() => LG.A && LG.A.ins.modo === 'segue', null, { timeout: 25000 });
+  ok(true, '«Ascolta»: trova il punto e si aggancia');
+  const pg = await p.evaluate(() => LG.p); await p.keyboard.press(pg ? 'ArrowLeft' : 'ArrowRight'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => !LG.ascolto && !LG.A) && await p.locator('#lg-cur').isHidden() && (await p.textContent('#lg-ascolta')).trim() === 'Ascolta', 'girato a mano: ascolto spento, lettura normale');
+  const pg2 = await p.evaluate(() => LG.p); await p.waitForTimeout(3000); ok(await p.evaluate(() => LG.p) === pg2, 'dopo il giro a mano la pagina resta dov\'è');
+  await p.evaluate(() => lgVai(2, false));
   // a mano: tasti (pedale Bluetooth) e tasti del volume (ponte Android)
   await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(100);
   ok((await p.textContent('#lg-num')).trim() === '2 / 3', 'freccia sinistra (pedale): pagina indietro');

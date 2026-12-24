@@ -49,6 +49,17 @@ function estrai(chiave, audio, t0) {
   const { N, H, fps } = GPM.estrattore(audio.sr); let q = Math.round(t0 * audio.sr / H), resto = 0; const q0 = q;
   return { N, H, fps, push(x) { resto += x.length; const out = []; while (resto >= H) { resto -= H; const i = (q++ - 4) * L; const g = i >= 0 && i < D.length ? { db: D[i], muto: D[i + 1] > 0 || q - q0 < 5, n: q, y: D.subarray(i + 3, i + 91), a: D.subarray(i + 91, i + 179) } : { muto: true, n: q }; out.push(g); } return out; } };
 }
+/* quando perde il filo: più di 2 battute di errore per almeno 5 s. [secondo, battuta vera, battuta dell'app, durata] */
+function perse(S, V) {
+  const L = []; let da = null; const chiudi = t => { if (da && t - da[0] >= 5) L.push([Math.round(da[0]), da[1] + 1, da[2] + 1, Math.round(t - da[0])]); da = null; };
+  for (const [t, , , bm, , mu] of S.traccia) { const tb = V.battuta[Math.round(t * V.fps)]; if (mu || tb == null || tb < 0) continue; if (Math.abs(bm - tb) > 2) { if (!da) da = [t, tb, bm]; } else chiudi(t); if (da) da.u = t; }
+  if (da) chiudi(da.u); return L;
+}
+/* dove l'esecutore torna indietro o salta (ritornelli): lì chi suona gira a mano e preme il tasto */
+function salti(V) {
+  const L = []; let u = -1; V.pos_q.forEach((q, k) => { if (q < 0) return; if (u >= 0 && (q < u - 6 || q > u + 12)) L.push({ t: k / V.fps, p: V.pagina[k] }); u = q; });
+  return L;
+}
 const ris = [], M = v => v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN, pc = v => (100 * v).toFixed(0).padStart(3);
 for (const nome of casi) {
   const e = corpus.esecuzioni.find(x => x.nome === nome), propria = fs.existsSync(`${DATI}/verita/${nome}_${cond}.json`), V = JSON.parse(fs.readFileSync(`${DATI}/verita/${nome}${propria ? '_' + cond : ''}.json`, 'utf8')), P0 = B.caricaNote(DATI + '/leggio', e.brano), P = !o.norisana && GPM.risana ? GPM.risana(P0) : P0;
@@ -60,12 +71,12 @@ for (const nome of casi) {
   if (rif === 'altra') { const z = corpus.esecuzioni.find(x => x.brano === e.brano && x.nome !== nome); if (!z) continue; rif = 'note_di:' + z.nome; altro = { V: JSON.parse(fs.readFileSync(`${DATI}/verita/${z.nome}.json`, 'utf8')), midi: `${DATI}/midi/${path.basename(z.audio).replace('.wav', '')}.midi` }; }
   const R = B.costruisciRif(GPM, rif, P, V, fps, { tempo: o.tempo, midiFile: `${DATI}/midi/${base}.midi`, altro });
   const r = { caso: nome, audio: cond }; let riga = nome.padEnd(17);
-  const sim = (au, VV, t0, t1, pag, ch) => { const S = B.simula(GPM, R, P, VV, au, { t0, t1, motore: OPZ, pref: PREF, paginaAperta: pag, E: estrai(ch, au, t0) }); return [S, B.metriche(S, P, VV, { t0, t1 })]; };
+  const sim = (au, VV, t0, t1, pag, ch, preme) => { const S = B.simula(GPM, R, P, VV, au, { t0, t1, motore: OPZ, pref: PREF, paginaAperta: pag, preme, E: estrai(ch, au, t0) }); return [S, B.metriche(S, P, VV, { t0, t1 })]; };
   for (const sc of scen) {
     if (sc === 'intero') {
-      const [S, m] = sim(audio, V, Math.max(0, V.t_inizio - 2), V.t_fine + 2, 0, `${propria ? nome : base}${suf}`);
-      r.intero = { pagina: m.pagina, b2: m.entro2, giusti: m.giriBuoni, giri: m.giri, mancati: m.mancati, sbagliati: m.sbagliati, ms: m.msPasso, fid: m.fidMed, nRif: m.nRif };
-      riga += ` | intero pag ${pc(m.pagina)} ±2b ${pc(m.entro2)} giri ${m.giriBuoni}/${m.giri} sbagl ${m.sbagliati} ${m.msPasso.toFixed(1)}ms`;
+      const [S, m] = sim(audio, V, Math.max(0, V.t_inizio - 2), V.t_fine + 2, propria ? Math.max(0, V.pagina.find(p => p >= 0)) : 0, `${propria ? nome : base}${suf}`, o.preme ? salti(V) : null);
+      r.intero = { pagina: m.pagina, b2: m.entro2, giusti: m.giriBuoni, giri: m.giri, mancati: m.mancati, sbagliati: m.sbagliati, persa: perse(S, V), ms: m.msPasso, fid: m.fidMed, nRif: m.nRif };
+      riga += ` | intero pag ${pc(m.pagina)} ±2b ${pc(m.entro2)} giri ${m.giriBuoni}/${m.giri} sbagl ${m.sbagliati} ${m.msPasso.toFixed(1)}ms` + (o.perse ? '  perso a ' + r.intero.persa.map(x => `${x[0]}s(b${x[1]}→${x[2]})`).join(' ') : '');
       // calibrazione della fiducia: posizione giusta quando fiducia > 0.5 e quando <= 0.5
     } else if (sc === 'cieco' || sc === 'giusta') {
       const T = B.attacchi(V, P, Number(o.n || 8), Number(o.seme || 1)), L = [];
@@ -77,7 +88,9 @@ for (const nome of casi) {
       const L = [];
       for (let s = 1; s <= Number(o.np || 2); s++) {
         const fp = `${DATI}/audio_degradato/${nome}_prat${s}${suf}.wav`, pronto = suf && !propria && fs.existsSync(fp);
-        const Q = pronto ? Object.assign({ audio: B.leggiWav(fp) }, JSON.parse(fs.readFileSync(`${DATI}/verita/${nome}_prat${s}.json`, 'utf8'))) : pratica(V, audio, s), [S, m] = sim(Q.audio, Q.V, 0, Q.V.t_fine, Q.pagina0, `${nome}${suf}_prat${s}_${Math.round(Q.V.t_fine * 10)}`);
+        const Q = pronto ? Object.assign({ audio: B.leggiWav(fp) }, JSON.parse(fs.readFileSync(`${DATI}/verita/${nome}_prat${s}.json`, 'utf8'))) : pratica(V, audio, s), [S, m] = sim(Q.audio, Q.V, 0, Q.V.t_fine, Q.pagina0, `${nome}${suf}_prat${s}_${Math.round(Q.V.t_fine * 10)}`,
+          // 5.3.1: chi studia apre la pagina e preme il tasto quando ricomincia da un altro punto (non se riprende subito dopo una pausa brevissima)
+          o.preme ? Q.attacchi.slice(1).map(x => ({ t: x.t - 0.05, p: Q.V.pagina[Math.round((x.t + 0.2) * Q.V.fps)] })).filter(x => x.p >= 0) : null);
         const at = Q.attacchi.map(x => { let ini = null; const F = Q.V.fps; for (const [t, p, so, bm, fi, mu] of S.traccia) { if (t < x.t || t > x.t + x.dur || mu) continue; const tb = Q.V.battuta[Math.round(t * F)]; if (tb == null || tb < 0) continue; if (Math.abs(bm - tb) <= 2) { if (ini == null) ini = t; if (t - ini >= 1.5) return { tipo: x.tipo, r: ini - x.t }; } else ini = null; } return { tipo: x.tipo, r: ini != null && x.t + x.dur - ini < 1.5 ? ini - x.t : null, corto: x.dur < 5 }; });
         L.push({ pagina: m.pagina, vis: m.visibile, b2: m.entro2, sb: m.sbagliati, at });
       }

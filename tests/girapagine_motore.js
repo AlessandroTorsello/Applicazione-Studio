@@ -30,27 +30,29 @@ function costruisciRif(nome) {
   return Object.assign(P.fine(), { fps: E.fps });
 }
 
+let tornati = 0;   // fotogrammi in cui il cursore è andato indietro mentre seguiva
 function segui(R, nome, opz) {
   opz = opz || {};
   const { sr, x } = wav(nome), E = GPM.estrattore(sr), rif = R.frames || GPM.spacchetta(R.dati);
   const pag = info.versioni[nome].pagine;
   const p0 = pag[0].pagina;
-  const I = GPM.inseguitore(rif, { fps: E.fps, da: GPM.inizioPagina(R.giri, p0, NPAG, rif.length) });
-  let pagina = p0, cand = -1, da = 0; const giri = [];
-  const ant = Math.round((opz.anticipo || 0) * E.fps);
-  const blocco = 1024;
+  // 5.3.1: come lgAuto. Agganciato, la pagina segue il cursore; quando chi suona salta altrove apre la pagina e preme il tasto
+  const ini = p => GPM.inizioPagina(R.giri, p, NPAG, rif.length), fine = p => p + 1 < NPAG ? ini(p + 1) : rif.length;
+  const I = GPM.inseguitore(rif, { fps: E.fps, da: ini(p0), a: fine(p0) });
+  let pagina = p0, k = 1, prima = 0, indietro = 0; const giri = [];
+  const ant = Math.round((opz.anticipo || 0) * E.fps), blocco = 1024;
   for (let i = 0; i < x.length; i += blocco) {
     const t = i / sr;
+    if (k < pag.length && t >= pag[k].t) { if (pag[k].pagina !== pag[k - 1].pagina + 1) { giri.push({ p: pag[k].pagina, t }); pagina = pag[k].pagina; I.cerca(ini(pagina), fine(pagina)); prima = 0; } k++; }
     E.push(x.subarray(i, i + blocco)).forEach(f => {
-      if (f.muto) return;
-      I.passo(f);
-      // come lgAuto (64-girapagine.js): solo se è sicuro; la pagina seguente subito, le altre dopo 1 s nello stesso punto
+      if (f.muto) I.silenzio(); else I.passo(f);
+      if (I.modo !== 'segue') { prima = 0; return; }
+      if (prima && I.punto < prima - 1e-6) indietro++; prima = I.punto;
       const p = GPM.paginaDi(R.giri, I.pos, NPAG, rif.length, ant);
-      if (p !== cand) { cand = p; da = t; }
-      if (p === pagina || I.fiducia <= (p === pagina + 1 ? 0.5 : 0.7) || (p !== pagina + 1 && t - da < 1)) return;
-      giri.push({ p, t, salto: p !== pagina + 1 }); pagina = p;
+      if (p !== pagina) { giri.push({ p, t }); pagina = p; }
     });
   }
+  tornati += indietro;
   // confronto: per ogni inizio pagina vero (dopo il primo) il giro corrispondente
   const err = [];
   pag.slice(1).forEach((v, idx) => {
@@ -83,8 +85,8 @@ const B = prova('riferimento dalle note (MusicXML esatto)', Rn);
 const C = prova('riferimento dalle note con errori da OMR (12% note perse e 12% sbagliate)', daNote('partitura_omr.musicxml'));
 ok(A.tot[0] >= A.tot[1] - 8, 'prova registrata: al massimo 8 giri fuori tempo (ripiego senza note)');
 ok(B.tot[0] >= B.tot[1] - 3, 'note esatte: al massimo 3 giri fuori tempo');
-// 5.3: 5 fuori tempo come il motore 5.2.5, ma 12 giri in più (erano 0): metà del brano è una ripresa identica e gli errori, diversi
-// nelle due copie, lo fanno passare dall'una all'altra, soprattutto dopo le pause. Limite noto, tests/girapagine/reale/DIAGNOSI.md
-ok(C.tot[0] >= C.tot[1] - 5, 'note da OMR: al massimo 5 giri fuori tempo');
+// 5.3.1: niente salti, quindi le riprese identiche con gli errori dell'OMR non confondono più (nella 5.3.0: 12 giri in più)
+ok(C.tot[0] >= C.tot[1] - 5 && C.tot[2] <= 3, 'note da OMR: al massimo 5 giri fuori tempo e 3 in più');
+ok(tornati === 0, 'mentre segue il cursore non torna mai indietro');
 ok(B.tutti.rubato.buoni === B.tutti.rubato.tot && B.tutti.da_meta.buoni === B.tutti.da_meta.tot, 'note esatte: rubato e partenza da metà senza errori');
 process.exitCode = fails ? 1 : 0;

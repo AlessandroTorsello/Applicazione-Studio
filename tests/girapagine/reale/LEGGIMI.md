@@ -20,3 +20,4 @@ node qualita_omr.js                       # quante note suonate ci sono nel cata
 - `--cache` tiene i fotogrammi dell'estrattore su disco, con la rete e il codice dell'estrattore nella chiave.
 - `addestra/`: come è stata addestrata la rete (`scarica.py`, `spettri.js`, `addestra.py`); brani diversi da quelli del corpus.
 - `RISULTATI.md`: registro delle misure.
+- 5.3.1: aggiungere `--preme --perse` (tasto premuto alle ripartenze). Per Scriabin serve il leggio con le note dai MIDI e la verità rifatta con `prepara.py`.

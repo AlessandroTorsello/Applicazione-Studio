@@ -581,6 +581,7 @@ details.reg{margin:0 0 8px}
 .lgses b{font-variant-numeric:tabular-nums;margin-left:4px}
 .lgb.big{background:#f3f4f6;color:#111;font-size:var(--t-sm);font-weight:700;padding:8px 16px}
 .lgb.big.on{background:#c96442;color:#fff}
+.lgb.big[hidden]{display:none}
 .lgnum{font-variant-numeric:tabular-nums;opacity:.85;white-space:nowrap}
 .lgstato{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:16px;position:relative}
 .lgstato::before{content:"";position:absolute;left:2px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:transparent}
@@ -594,7 +595,7 @@ details.reg{margin:0 0 8px}
 /* 5.2.3: cursore del gira pagine */
 .lgcur{position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none}
 .lgcur>div{position:absolute}
-.lgcur .linea{background:#c96442;border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.5);transition:left .12s linear}
+.lgcur .linea{background:#c96442;border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.5);will-change:left}
 .lgcur.battuta .riga{background:rgba(201,100,66,.09)}
 .lgcur.battuta .batt{background:rgba(201,100,66,.16);transition:left .15s,width .15s}
 .lgcur.battuta .vsu,.lgcur.battuta .vgiu{display:none}

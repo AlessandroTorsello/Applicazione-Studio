@@ -58,3 +58,11 @@ lì il prototipo ha ragione e risulta in errore.
 
 ## 5. Versione definitiva 5.3.0 (`H_*`), prima e dopo
 Tabella in `DIAGNOSI.md`. Pagina seguente con fiducia > 0,5, le altre > 0,7 per 1 s. Baseline 5.2.3 = 5.2.5: `base_pulito`, `base_stanza`, `fr_vecchio`, `base_lento`, `base_destra`.
+
+## 6. Aderenza 5.3.1 (24/12/2026)
+Motore 5.3.0 salvato in `prototipi/62-motore-5.3.0.js`. `--preme`: chi suona apre la pagina e preme il tasto a ogni ripartenza da un altro punto e ai ritornelli; `--perse`: quando perde il filo.
+Dati di Scriabin rifatti con le note dai MIDI (`prepara.py`: allineamento senza salti sulla Fantasia, 197 battute). Tutte e 16 le esecuzioni usate per tarare.
+- Primo passo (niente salti, finestra 7 s): brano intero pagina 78%, perso per sempre appena resta indietro. Finestra 15 s: 89%.
+- Con la stima lontana creduta solo se avanza con regolarità: 96%, giri sbagliati 6. Meno peso agli attacchi mentre segue (beta 0,3) e tempo di fondo lento: 98%, giri sbagliati 2.
+- Mano destra sola: 41% → 73% ignorando la stima ferma mentre arrivano attacchi e con il tempo di riferimento giusto per brano.
+- Tolleranza del cambio di tempo 0,1-0,3 al secondo: nessuna differenza.

@@ -38,7 +38,7 @@ let seme = 5; const caso = () => (seme = seme * 48271 % 2147483647) / 2147483647
 
   /* ---------- 1. il modello ---------- */
   let p = await nuova();
-  ok(await p.evaluate(() => APP_VERSION) === '5.3.0', 'versione 5.3.0');
+  ok(await p.evaluate(() => APP_VERSION) === '5.3.1', 'versione 5.3.1');
   let r = await p.evaluate(() => {
     pulisci(); const [a, q, c, d, e, f, g] = L;
     V(a, 0, 'quasi');                                          // good
@@ -143,7 +143,7 @@ let seme = 5; const caso = () => (seme = seme * 48271 % 2147483647) / 2147483647
   const q = await nuova(dati);
   r = await q.evaluate(() => ({ T: D.memoria && [D.memoria.d, D.memoria.n > 100, D.memoria.prima.length], salvata: !!JSON.parse(localStorage.getItem('circuiti_studio_v2')).memoria }));
   uguali(r, { T: ['2026-12-22', true, 0], salvata: true }, 'chi arriva dalla 5.0: pause tarate al primo avvio');
-  const a = await nuova({ ...dati, impostazioni: { ...dati.impostazioni, visto_versione: '5.3.0' }, memoria: { v: 1, d: '2026-12-01', n: 60, s: 13, cala: 0.7, tiene: 1, pronto: 1.5, brani: {}, prima: [] } });
+  const a = await nuova({ ...dati, impostazioni: { ...dati.impostazioni, visto_versione: '5.3.1' }, memoria: { v: 1, d: '2026-12-01', n: 60, s: 13, cala: 0.7, tiene: 1, pronto: 1.5, brani: {}, prima: [] } });
   await a.w(700); ok((await a.txt('#toast')).startsWith('Pause ricalibrate su ') && await a.evaluate(() => D.memoria.d === '2026-12-22' && D.memoria.prima[0].s === 13), 'quando si ricalibra da sola lo dice');
   r = await a.evaluate(() => { const x = JSON.parse(JSON.stringify(datiBackup())), e = x.esportato.memoria, id = Object.keys(e.passaggi)[0], y = normalize(JSON.parse(JSON.stringify(x)));
     return { k: Object.keys(e), pass: Object.keys(e.passaggi[id]), stesso: JSON.stringify(y.memoria) === JSON.stringify(D.memoria), st: x.esportato.stati_voto.find(s => s.id === 'quasi').pausa === pausaPartenza(STATO.get('quasi')) }; });

@@ -182,85 +182,128 @@ const GPM = (function () {
 
   /* ---------- inseguitore ----------
      Stati: posizione j × tempo k. Ogni fotogramma: cambio di tempo, avanzamento (arrotondato a caso in media esatta), salti,
-     poi verosimiglianza degli attacchi. Tutto in probabilità normalizzate (somma 1). */
+     poi verosimiglianza degli attacchi. Tutto in probabilità normalizzate (somma 1).
+     Due modi (5.3.1, «aderenza»):
+     - cerca: può essere ovunque, più probabile nella pagina aperta. Solo su richiesta (tasto in basso). Appena un punto è
+       nettamente il più probabile si aggancia e passa a «segue»;
+     - segue: nessun salto. Le probabilità restano in una finestra attorno al punto e il cursore va solo avanti: ha una sua velocità,
+       quella con cui stai suonando, e rallenta o accelera per riallinearsi a quello che sente. Se non riconosce le note
+       prosegue al tuo tempo. */
   function inseguitore(rif, opz) {
     opz = opz || {};
     const N = rif.length, fps = opz.fps || FPS_RIF, o = Object.assign({}, INS, opz);
     const K = o.nTempi, vel = new Float32Array(K); for (let k = 0; k < K; k++) vel[k] = o.velMin * Math.pow(o.velPasso, k);
     let A = new Float32Array(N * K), B = new Float32Array(N * K);
-    const marg = new Float32Array(N), LL = new Float32Array(N), cum = new Float64Array(N + 1), mk = new Float32Array(K), prT = new Float32Array(K);
+    const marg = new Float32Array(N), LL = new Float32Array(N), cum = new Float64Array(N + 1), mk = new Float32Array(K), prT = new Float32Array(K), pf = new Float32Array(K), vic = new Float32Array(N), mix = new Float32Array(N);
     { let s = 0; for (let k = 0; k < K; k++) { prT[k] = Math.exp(-0.5 * Math.pow(Math.log(vel[k] / o.velMedia) / o.velSigma, 2)); s += prT[k]; } for (let k = 0; k < K; k++) prT[k] /= s; }
-    // dove si può ricominciare: metà del peso su tutti i fotogrammi, metà sugli inizi di battuta
+    // dove si può cominciare: metà del peso su tutti i fotogrammi, metà sugli inizi di battuta
     const rho = new Float32Array(N).fill((rif.battute && rif.battute.length ? 1 - o.pesoBattute : 1) / N), bt = rif.battute || [];
     for (let i = 0; i < bt.length; i++) rho[Math.min(N - 1, bt[i])] += o.pesoBattute / bt.length;
-    const gA = new Float32Array(LIV * NP), gT = new Float32Array(LIV * NP);
-    const W = Math.round(o.finestra * fps), INDIETRO = Math.round(2 * fps), AVANTI = Math.round(4 * fps);
-    let pos = 0, n = 0, fiducia = 0, saltato = false, r = 1, cand = 0, candP = 0, ultN = -1, posF = 0, nPausa = 0, inerzia = 0;
-    function semina(da, quota) {   // probabilità di partenza: «quota» attorno a da (la pagina aperta), il resto ovunque
-      for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * (1 - quota) * rho[j];
-      const L = Math.round(o.pagina * fps); let s = 0; const g = j => Math.exp(-Math.max(0, j - da) / L) * (j < da - fps ? 0 : 1);
-      for (let j = Math.max(0, Math.round(da - fps)); j < N && j < da + 6 * L; j++) s += g(j) * rho[j];
-      if (s > 0) for (let j = Math.max(0, Math.round(da - fps)); j < N && j < da + 6 * L; j++) { const v = quota * g(j) * rho[j] / s; for (let k = 0; k < K; k++) A[k * N + j] += prT[k] * v; }
+    const gA = new Float32Array(LIV * NP), gT = new Float32Array(LIV * NP), W = Math.round(o.finestra * fps);
+    let modo = 'cerca', pos = 0, n = 0, fiducia = 0, r = 1, lo = 0, hi = N, agg = 0, stima = 0, pa = 0, pz = N;
+    let c = 0, v = 0, lr = 0, insiste = 0, cred = 0, qPrec = 0, nMuti = 0, stallo = 0, ultAtt = 0, attivo = true; const storia = new Float32Array(Math.round(2 * fps));   // cursore: punto, velocità (fotogrammi del riferimento per fotogramma suonato), logaritmo del tempo di fondo
+    /* cerca da capo: «da»-«a» è la pagina aperta (quotaPagina del peso, uniforme), il resto ovunque */
+    function cerca(da, a) {
+      da = Math.max(0, Math.min(N - 1, Math.round(da || 0))); a = Math.max(da + 1, Math.min(N, Math.round(a != null ? a : da + o.pagina * fps)));
+      let s = 0; for (let j = da; j < a; j++) s += rho[j];
+      for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * rho[j] * (1 - o.quotaPagina + (j >= da && j < a ? (o.quotaPagina - o.quotaInizio) / s : 0) + (j === da ? o.quotaInizio / rho[j] : 0));
+      pa = da; pz = a; modo = 'cerca'; pos = da; n = 0; fiducia = 0; agg = 0; lo = 0; hi = N; r = 1;
     }
-    function riparti(da) { pos = posF = Math.max(0, Math.min(N - 1, Math.round(da || 0))); semina(pos, o.quotaPagina); n = 0; fiducia = 0; cand = 0; saltato = false; ultN = -1; nPausa = 0; inerzia = 0; }
-    riparti(opz.da || 0);
+    /* segue da un punto noto, senza cercare */
+    function segui(da) { cerca(da); let s = 0; for (let j = 0; j < N; j++) { const d = (j - da) / (0.3 * fps); marg[j] = Math.abs(d) < 5 ? Math.exp(-0.5 * d * d) : 0; s += marg[j]; } for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * marg[j] / s; aggancia(pos); }
+    function aggancia(j) { modo = 'segue'; pos = j; c = j; lr = Math.log(r); v = r; stallo = 0; for (let i = 0; i < storia.length; i++) storia[i] = j - (storia.length - i) * r; lo = 0; hi = N; banda(j); }
+    /* la finestra in cui può essere mentre segue: si sposta solo in avanti */
+    function banda(q) {
+      const a = Math.max(lo, Math.min(N - 1, Math.floor((stallo > 2 * o.stallo * fps ? c : Math.min(c, q)) - o.indietro * fps))), b = Math.min(N, Math.max(hi < N ? hi : 0, a + 1, Math.ceil(Math.max(c, q) + o.avanti * fps)));
+      let s = 0;
+      for (let k = 0; k < K; k++) { const i = k * N; for (let j = lo; j < a; j++) A[i + j] = 0; for (let j = b; j < hi; j++) A[i + j] = 0; for (let j = a; j < b; j++) s += A[i + j]; }
+      lo = a; hi = b;
+      if (!(s > 0)) for (let k = 0; k < K; k++) A[k * N + Math.max(lo, Math.min(hi - 1, Math.round(c)))] = prT[k];
+    }
+    cerca(opz.da || 0, opz.a);
+    /* il cursore verso il punto stimato (o avanti da solo se la stima è debole). dt in fotogrammi */
+    function muovi(q, peso) {
+      const base = Math.exp(lr), err = q - c, lont = Math.abs(err) / fps;
+      // la stima è ferma mentre continui a suonare: non sta riconoscendo le note. Per un attimo rallenta, poi va avanti al tuo tempo
+      const M = storia.length, prima = storia[n % M]; storia[n % M] = q;
+      const ferma = q - prima < o.stalloMin * base * M; stallo = ferma && attivo ? stallo + 1 : ferma ? stallo : 0;
+      if (stallo > o.stallo * fps && err < 0) peso = 0;
+      // una stima lontana conta solo se da un po' avanza con regolarità: un salto di un attimo verso un passaggio simile non muove niente
+      cred = Math.abs(q - qPrec - base) < o.regolare * fps ? cred + 1 : 0; qPrec = q;
+      if (lont > o.vicino && cred < (o.credMin + o.credSec * lont) * fps) peso = 0;
+      let u = base + peso * err / (o.riallinea * fps);
+      // resta indietro da più di 1 s con una stima sicura: può correre di più, sempre accelerando
+      insiste = peso > 0.5 && err > fps ? insiste + 1 : 0;
+      u = Math.max(o.uMin * base, Math.min(insiste > fps ? Math.max(o.uMax * base, err / (o.recupera * fps)) : o.uMax * base, u));
+      v += (u - v) / (o.dolce * fps);
+      c = Math.min(N - 1, c + Math.max(0, v)); pos = Math.round(c);
+    }
+    /* silenzio: va avanti ancora un momento (può essere una pausa scritta), poi si ferma con dolcezza e aspetta */
+    function silenzio() { if (modo === 'segue' && n) { if (++nMuti > o.attesa * fps) v *= Math.exp(-1 / (o.frena * fps)); c = Math.min(N - 1, c + v); pos = Math.round(c); } }
     function passo(f) {
-      if (n === 0 && !f.y.some(v => v > 0)) return pos;   // prima del primo attacco non succede niente
+      if (n === 0 && !f.y.some(x => x > 0)) return pos;   // prima del primo attacco non succede niente
+      const cercando = modo === 'cerca';
       // 1. guadagni per tasto e livello
-      const T = o.tetto, b0 = o.fondo, bA = 0.05;
+      const T = o.tetto, b0 = o.fondo, bA = 0.05, be = cercando ? o.beta : o.betaSegue, bt_ = cercando ? o.betaT : o.betaTSegue;
       for (let p = 0; p < NP; p++) {
         const R = Math.max(1 / T, Math.min(T, Math.exp(f.y[p] - o.prior))), q = Math.log(1 + b0 * (R - 1));
         const Ra = Math.max(0.1, Math.min(8, Math.exp(f.a[p] - o.priorA))), qa = Math.log(1 + bA * (Ra - 1));
-        for (let l = 1; l < LIV; l++) { const e = l / (LIV - 1); gA[l * NP + p] = o.beta * (Math.log(1 + o.eMax * e * (R - 1)) - q); gT[l * NP + p] = o.betaT * (Math.log(1 + 0.7 * e * (Ra - 1)) - qa); }
+        for (let l = 1; l < LIV; l++) { const e = l / (LIV - 1); gA[l * NP + p] = be * (Math.log(1 + o.eMax * e * (R - 1)) - q); gT[l * NP + p] = bt_ * (Math.log(1 + 0.7 * e * (Ra - 1)) - qa); }
       }
       let mx = -1e9; const { i: ia, v: va } = rif.att, { i: it, v: vt } = rif.ten, conT = o.betaT > 0;
-      for (let j = 0; j < N; j++) { let s = 0; for (let i = ia[j], e = ia[j + 1]; i < e; i++) s += gA[va[i]]; if (conT) for (let i = it[j], e = it[j + 1]; i < e; i++) s += gT[vt[i]]; LL[j] = s; if (s > mx) mx = s; }
-      for (let j = 0; j < N; j++) LL[j] = Math.exp(Math.max(-25, LL[j] - mx));   // -25: niente numeri denormali (lentissimi) e nessun punto escluso per sempre
-      // 2. probabilità di salto: di norma piccola; dopo una pausa (silenzio di oltre 0,8 s) molto più alta
-      const pausa = ultN >= 0 && f.n != null ? f.n - ultN - 1 : 0; ultN = f.n != null ? f.n : ultN + 1; if (pausa > 0.8 * fps) nPausa = n;
-      const ferma = pausa > 0.8 * fps, JG = ferma ? o.saltoPausa : o.salto, JL = ferma ? o.saltoPausa : o.saltoVicino;
-      // salti vicini: inizi di battuta da 24 battute prima a 8 dopo
-      let b1 = 0; while (b1 + 1 < bt.length && bt[b1 + 1] <= pos) b1++; const v0 = Math.max(0, b1 - 24), v1 = Math.min(bt.length - 1, b1 + 8), nv = bt.length ? v1 - v0 + 1 : 0;
-      for (let k = 0; k < K; k++) { let s = 0; for (let j = k * N, e = j + N; j < e; j++) s += A[j]; mk[k] = s; }
-      let tot = 0; const c = o.cambioTempo, h = o.fermo; marg.fill(0);
+      for (let j = lo; j < hi; j++) { let s = 0; for (let i = ia[j], e = ia[j + 1]; i < e; i++) s += gA[va[i]]; if (conT) for (let i = it[j], e = it[j + 1]; i < e; i++) s += gT[vt[i]]; LL[j] = s; if (s > mx) mx = s; }
+      for (let j = lo; j < hi; j++) LL[j] = Math.exp(Math.max(-25, LL[j] - mx));   // -25: niente numeri denormali (lentissimi) e nessun punto escluso per sempre
+      // 2. avanzamento. Mentre cerca c'è un filo di probabilità di essere altrove; mentre segue solo di essersi spostato di poco, dentro la finestra
+      const JG = cercando ? o.salto : 0, JL = cercando ? 0 : stallo > o.stallo * fps ? o.saltoStallo : o.saltoLocale, TB = cercando ? 0 : o.tempoFondo;
+      if (JL) { let q = 0; for (let j = lo; j < hi; j++) q += vic[j] = Math.exp(-Math.abs(j - c) / (o.raggio * fps)); for (let j = lo; j < hi; j++) vic[j] /= q; }
+      // mentre segue, il tempo tende a quello con cui stai suonando da un po'
+      if (TB) { let q = 0; for (let k = 0; k < K; k++) q += pf[k] = Math.exp(-0.5 * Math.pow((Math.log(vel[k]) - lr) / o.tempoSigma, 2)); for (let k = 0; k < K; k++) { pf[k] /= q; } mix.fill(0, lo, hi); for (let k = 0; k < K; k++) for (let j = lo, i = k * N + lo; j < hi; j++, i++) mix[j] += A[i]; }
+      for (let k = 0; k < K; k++) { let s = 0; for (let j = k * N + lo, e = k * N + hi; j < e; j++) s += A[j]; mk[k] = s; }
+      let tot = 0; const ct = cercando ? o.cambioTempo : o.cambioTempoSegue, h = o.fermo; marg.fill(0, lo, hi);
       for (let k = 0; k < K; k++) {
-        const v = vel[k], f0 = Math.floor(v), w1 = (v - f0) * (1 - h), w0 = (1 - v + f0) * (1 - h), o0 = k * N, su = k + 1 < K ? N : 0, giu = k > 0 ? -N : 0, cc = 1 - 2 * c, vivo = 1 - JG - (nv ? JL : 0);
-        const jk = JG * (0.5 * mk[k] + 0.5 * prT[k]);
-        // B = tempo mescolato
-        for (let j = 0, i = o0; j < N; j++, i++) B[i] = vivo * (cc * A[i] + c * (A[i + su] + A[i + giu]));
-        const jl = nv ? JL * (0.5 * mk[k] + 0.5 * prT[k]) / nv : 0;
-        for (let i = v0; nv && i <= v1; i++) B[o0 + bt[i]] += jl;
-        if (f0 === 0) { let prec = 0; for (let j = 0, i = o0; j < N; j++, i++) { const x = ((w0 + h) * B[i] + w1 * prec + jk * rho[j]) * LL[j]; prec = B[i]; A[i] = x; tot += x; marg[j] += x; } }
-        else for (let j = 0, i = o0; j < N; j++, i++) { let x = h * B[i] + jk * rho[j]; if (j >= f0) x += w0 * B[i - f0]; if (j > f0) x += w1 * B[i - f0 - 1]; x *= LL[j]; A[i] = x; tot += x; marg[j] += x; }
+        const vk = vel[k], f0 = Math.floor(vk), w1 = (vk - f0) * (1 - h), w0 = (1 - vk + f0) * (1 - h), o0 = k * N, su = k + 1 < K ? N : 0, giu = k > 0 ? -N : 0, cc = 1 - 2 * ct, vivo = 1 - JG - JL;
+        const jk = JG * (0.5 * mk[k] + 0.5 * prT[k]), jl = JL * mk[k];
+        for (let i = o0 + lo, e = o0 + hi; i < e; i++) B[i] = vivo * (cc * A[i] + ct * (A[i + su] + A[i + giu]));
+        if (!cercando) { const tb = TB * pf[k]; for (let j = lo, i = o0 + lo; j < hi; j++, i++) B[i] = (1 - TB) * B[i] + tb * mix[j] + jl * vic[j]; }
+        for (let j = lo; j < hi; j++) { const i = o0 + j; let x = h * B[i] + jk * rho[j]; if (j >= lo + f0) x += w0 * B[i - f0]; if (j > lo + f0) x += w1 * B[i - f0 - 1]; x *= LL[j]; A[i] = x; tot += x; marg[j] += x; }
       }
-      const g = 1 / tot; for (let i = 0; i < A.length; i++) A[i] *= g;
-      let s = 0; for (let j = 0; j < N; j++) { marg[j] *= g; s += marg[j]; cum[j + 1] = s; }
-      n++;
-      // 3. posizione mostrata: il gruppo di probabilità vicino, finché uno lontano non è nettamente più probabile
-      const massa = j => cum[Math.min(N, j + W + 1)] - cum[Math.max(0, j - W)];
-      const a = Math.max(0, pos - INDIETRO), b = Math.min(N - 1, pos + AVANTI); let loc = pos, ml = -1, glo = 0, mg = -1;
-      for (let j = 0; j < N; j++) { const v = massa(j); if (v > mg) { mg = v; glo = j; } if (j >= a && j <= b && v > ml) { ml = v; loc = j; } }
-      saltato = false; let centro = loc;
-      // un punto lontano deve restare il più probabile per un po': poco dopo una pausa o un attacco, di più se stavi suonando di fila
-      const fresco = n - nPausa < o.fresco * fps, vicinoG = nv && glo >= bt[v0] - W && glo <= bt[v1] + W;
-      const conf = Math.round((fresco ? o.confFresco : vicinoG ? o.confVicino : o.confLontano) * fps);
-      if ((glo < a || glo > b) && mg > o.sogliaSalto && mg > 3 * ml) {
-        if (cand > 0 && glo >= candP - 1.5 * fps && glo <= candP + 1.5 * fps + 3 * r) cand++; else cand = 1;
-        candP = glo; if (cand >= conf) { centro = glo; saltato = true; cand = 0; ml = mg; }
-      } else cand = 0;
-      if (ml > 0.02) { let sp = 0, sm = 0; for (let j = Math.max(0, centro - W), e = Math.min(N - 1, centro + W); j <= e; j++) { sp += j * marg[j]; sm += marg[j]; } posF = sp / sm; inerzia = 0; }
-      else if (inerzia++ < o.inerzia * fps) posF = Math.min(N - 1, posF + r);   // perso il filo: per qualche secondo va avanti al tuo tempo
-      pos = Math.round(posF); fiducia = ml;
-      if (ml > 0.1) { let sv = 0, st = 0; for (let k = 0; k < K; k++) { let q = 0; for (let j = k * N + Math.max(0, pos - W), e = k * N + Math.min(N - 1, pos + W); j <= e; j++) q += A[j]; sv += q * Math.log(vel[k]); st += q; } if (st > 1e-9) r = Math.exp(sv / st); }
+      const g = 1 / tot; for (let k = 0; k < K; k++) for (let i = k * N + lo, e = k * N + hi; i < e; i++) A[i] *= g;
+      let s = 0; for (let j = lo; j < hi; j++) { marg[j] *= g; cum[j] = s; s += marg[j]; } cum[hi] = s;
+      n++; nMuti = 0; for (let p = 0; p < NP; p++) if (f.y[p] > 0) { ultAtt = n; break; }
+      attivo = n - ultAtt < o.attivo * fps;
+      // 3. il gruppo di probabilità più pesante (largo due finestre), il suo centro e il suo tempo
+      let glo = lo, mg = -1; for (let j = lo; j < hi; j++) { const m = cum[Math.min(hi, j + W + 1)] - cum[Math.max(lo, j - W)]; if (m > mg) { mg = m; glo = j; } }
+      const g0 = Math.max(lo, glo - W), g1 = Math.min(hi - 1, glo + W);
+      let sp = 0, sm = 0; for (let j = g0; j <= g1; j++) { sp += j * marg[j]; sm += marg[j]; }
+      stima = sp / sm; fiducia = mg;
+      let sv = 0, st = 0; for (let k = 0; k < K; k++) { let q = 0; for (let j = k * N + g0, e = k * N + g1; j <= e; j++) q += A[j]; sv += q * Math.log(vel[k]); st += q; }
+      const lv = st > 0 ? sv / st : Math.log(r);
+      if (cercando) {
+        r = Math.exp(lv); pos = Math.round(stima);
+        // si aggancia quando il punto è nettamente il più probabile; dopo un po' (passaggi uguali nella stessa pagina) basta che lo sia
+        const fuori = stima < pa || stima >= pz, sg = fuori ? o.sogliaFuori : o.sogliaAggancio;
+        // un punto fermo mentre suoni è una nota tenuta che assomiglia, non il tuo posto: deve avanzare
+        const M = storia.length, da2 = n > M ? storia[n % M] : -1; storia[n % M] = stima;
+        const avanza = da2 >= 0 && stima - da2 > o.avanzaMin * M;
+        agg = (avanza || n > 20 * fps) && mg > (n > o.pazienza * fps ? sg - o.stanca : sg) ? agg + 1 : 0;
+        if (n > o.minimo * fps && agg >= (fuori ? o.confFuori : o.confAggancio) * fps) aggancia(pos);
+      } else {
+        if (!(stallo > 0 && attivo)) lr += Math.max(-o.maxTempo, Math.min(o.maxTempo, mg * (lv - lr) / o.memoriaTempo)) / fps; r = Math.exp(lr);
+        muovi(stima, Math.max(0, (mg - o.pesoDa) / (1 - o.pesoDa))); banda(stima);
+      }
       return pos;
     }
     return {
-      passo, riparti, get marg() { return marg; },
-      get pos() { return pos; }, get tempo() { return r; }, get fiducia() { return fiducia; }, get saltato() { return saltato; }, get n() { return n; }
+      passo, silenzio, cerca, segui, get modo() { return modo; }, get v() { return v; }, get punto() { return modo === 'segue' ? c : pos; },
+      get pos() { return pos; }, get tempo() { return r; }, get fiducia() { return fiducia; }, get stima() { return stima; }, get n() { return n; }
     };
   }
-  const INS = { nTempi: 14, velMin: 0.17, velPasso: 1.25, velMedia: 0.8, velSigma: 0.7, pesoBattute: 0.5, finestra: 1.0, pagina: 20, quotaPagina: 0.5,
-    tetto: 60, fondo: 0.02, eMax: 0.55, prior: -5, priorA: -2.5, beta: 0.5, betaT: 0.15, salto: 1e-7, saltoVicino: 1e-6, saltoPausa: 0.1, cambioTempo: 0.03, fermo: 0.03, sogliaSalto: 0.8, fresco: 8, confFresco: 0.5, confVicino: 0.5, confLontano: 3, inerzia: 6 };
+  const INS = { nTempi: 13, velMin: 0.24, velPasso: 1.25, velMedia: 0.8, velSigma: 0.7, pesoBattute: 0.5, finestra: 1.0, pagina: 20,
+    tetto: 60, fondo: 0.02, eMax: 0.55, prior: -5, priorA: -2.5, beta: 0.5, betaT: 0.15, cambioTempo: 0.03, fermo: 0.03,
+    // cerca
+    quotaPagina: 0.99, quotaInizio: 0.1, salto: 1e-7, sogliaAggancio: 0.95, confAggancio: 0.5, sogliaFuori: 0.95, confFuori: 4, minimo: 1.5, avanzaMin: 0.1, pazienza: 6, stanca: 0.35,
+    // segue: finestra (s), spostamenti piccoli, tempo di fondo, e quanto è dolce il cursore
+    indietro: 4, avanti: 15, saltoLocale: 1e-6, cambioTempoSegue: 0.01, betaSegue: 0.3, betaTSegue: 0.15, maxTempo: 0.15, memoriaTempo: 2.5, riallinea: 1.2, dolce: 0.3, uMin: 0.15, uMax: 2.5, regolare: 0.5, vicino: 2, credMin: 1, credSec: 0.3, recupera: 1.5, raggio: 3, tempoFondo: 0.05, tempoSigma: 0.2, pesoDa: 0.2, stallo: 0.7, stalloMin: 0.3, saltoStallo: 1e-3, attivo: 1, attesa: 1, frena: 0.5 };
 
   /* Durante la prova: raccoglie i fotogrammi non muti e il fotogramma di ogni cambio pagina. */
   function prova() {
