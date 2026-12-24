@@ -179,7 +179,10 @@ function lgChiudi() {
   if (LG.sp && LG.sp.libera) LG.sp.libera();
   LG = null; releaseWake();
 }
-const lgPref = () => Object.assign({ meta: true, anticipo: 1, cursore: 'battuta' }, (D.leggio && D.leggio.pref) || {});
+/* 5.3.2, scelta di Alessandro: ascolto 'tasto' (cerca solo quando premi Ascolta o Trova) o 'sempre' (si accende da solo quando apri lo
+   spartito, resta acceso se giri a mano e cerca da solo dopo un giro a mano o una pausa) */
+const LG_PAUSA = 1.2;   // s di silenzio dopo cui, con «sempre», cerca da dove riprendi (misurato: 1,2, 2 e 3 s)
+const lgPref = () => Object.assign({ meta: true, anticipo: 1, cursore: 'battuta', ascolto: 'tasto' }, (D.leggio && D.leggio.pref) || {});
 function lgSalvaPref(p) { D.leggio = Object.assign({ tempi: {} }, D.leggio || {}); D.leggio.pref = p; save(); }
 
 SCREENS.suona = async id => {
@@ -217,8 +220,10 @@ SCREENS.suona = async id => {
   $('#lg-trova').addEventListener('click', () => lgTrova());
   $('#lg-opz').addEventListener('click', () => lgOpzioni());
   requestWake();
-  lgMostra(); lgBarra(true);
+  lgMostra(); lgBarra(true); lgSempre();
 };
+/* «Ascolta sempre»: si accende da solo, ma solo se c'è già qualcosa da seguire (la prova si comincia sempre col tasto) */
+function lgSempre() { if (LG && LG.rif && !LG.ascolto && !LG.avvio && lgPref().ascolto === 'sempre') lgStart(); }
 const lgDue = () => innerWidth > innerHeight * 1.15 && LG.sp.n > 1;   // tablet in orizzontale: due pagine affiancate
 function lgMostra() {
   if (!LG || !$('#lg-pag')) return;
@@ -323,20 +328,23 @@ function lgVai(p, sopra) {
   LG.p = p; LG.sopra = !!sopra; if (!sopra) LG.taglio = null; lgMostra();
 }
 /* A mano (tocco, pedale, volume): se giri tu, vuol dire che l'app ha sbagliato o che stai solo leggendo: l'ascolto si spegne e resta
-   la lettura normale (5.3.1). Ascolta lo riaccende e cerca dove sei, a partire dalla pagina aperta. Con la prova in corso registra il giro. */
+   la lettura normale (5.3.1). Ascolta lo riaccende e cerca dove sei, a partire dalla pagina aperta. Con «Ascolta sempre» (5.3.2)
+   resta acceso e cerca da solo nella pagina aperta. Con la prova in corso registra il giro. */
 function lgGiraMano(d) {
   if (!LG) return;
   const n = LG.sp.n, A = LG.A;
   if (d > 0 && LG.sopra) { LG.sopra = false; LG.taglio = null; LG.p = Math.min(n - 1, LG.p + 1); lgMostra(); }
   else lgVai(LG.p + d, false);
   if (A && A.prova) A.prova.gira(LG.p);
+  else if (A && lgPref().ascolto === 'sempre') lgCerca(A);
   else if (A) lgStop();
 }
-/* Tasto «Trova»: cerca di nuovo il punto, a partire dalla pagina (o dalle due pagine) aperta. Solo qui l'app può spostarsi lontano. */
+/* Tasto «Trova»: cerca di nuovo il punto, a partire dalla pagina (o dalle due pagine) aperta. L'app può spostarsi lontano solo quando cerca. */
 function lgTrova() {
   const A = LG && LG.A; if (!A || !A.ins) return;
-  A.ins.cerca(lgInizio(LG.p), lgFineAperta()); A.vis = null; lgCursore(); lgStato(); lgBarra(true);
+  lgCerca(A); lgBarra(true);
 }
+function lgCerca(A, qui) { A.ins.cerca(lgInizio(LG.p), lgFineAperta(), qui); A.vis = null; LG.modo = 'cerca'; lgCursore(); lgStato(); }
 function lgFineAperta() { const A = LG.A, q = LG.p + (lgDue() ? 2 : 1); return q < LG.sp.n ? lgInizio(q) : A.nRif; }
 function lgInizio(p) {
   const A = LG.A; if (!A || !A.giri) return 0;
@@ -364,11 +372,17 @@ async function lgToggle() {
   await lgStart();
 }
 async function lgStart() {
+  const L = LG; if (!L || L.avvio) return;
+  L.avvio = true;   // il permesso del microfono può farsi attendere: un solo avvio alla volta
+  try { await lgAccendi(); } finally { L.avvio = false; }
+}
+async function lgAccendi() {
+  const L = LG;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Questo dispositivo non dà il microfono all\'app. Serve l\'aggiornamento dell\'app (versione 5.2).', 5000); return; }
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
   catch (e) { toast('Senza il permesso del microfono giri solo a mano.', 4000); return; }
-  if (!LG) { stream.getTracks().forEach(t => t.stop()); return; }
+  if (LG !== L) { stream.getTracks().forEach(t => t.stop()); return; }   // intanto è uscito o ha aperto un altro spartito
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), zero = ctx.createGain(); zero.gain.value = 0;
   const E = GPM.estrattore(ctx.sampleRate), A = { ctx, stream, src, proc, zero, E, muti: 0 };
@@ -394,6 +408,7 @@ async function lgStart() {
     fs.forEach(f => {
       if (f.muto) { A.ins.silenzio(); A.muti++; if (A.muti === 8) { A.muto = true; lgStato(); } return; }
       if (A.muto) { A.muto = false; }
+      if (A.muti > LG_PAUSA * E.fps && A.ins.modo === 'segue' && lgPref().ascolto === 'sempre') lgCerca(A, A.ins.punto);
       A.muti = 0; A.ins.passo(f);
     });
     const ora = performance.now(); A.tA = ora; if (LG.A === A) lgAuto(A); if (!A.tS || ora - A.tS > 400) { A.tS = ora; lgStato(); }
@@ -451,11 +466,15 @@ async function lgStop(silenzioso) {
     LG.rif = await lgNote(LG.sp); toast('Prova salvata: da adesso giro da solo.', 3000); lgStato();
   }
 }
+const LG_ASCOLTO = { tasto: 'Cerca dove sei quando premi Ascolta o Trova. Se giri a mano si spegne.', sempre: 'Si accende quando apri lo spartito. Se giri a mano o ti fermi un momento, cerca da solo dove riprendi.' };
 function lgOpzioni() {
   const pr = lgPref(), R = LG.rif;
   openSheet(`<h2>Opzioni del gira pagine</h2>
     <label class="opt"><input type="checkbox" id="lgo-meta" ${pr.meta ? 'checked' : ''}><span><b>Pagina che scorre</b><span class="small muted">Finito il primo rigo, sopra il rigo che stai suonando compare già l'inizio della pagina seguente; il tuo rigo resta dov'è. Un giro un po' in ritardo o in anticipo non ti ferma.</span></span></label>
     <label class="opt"><input type="checkbox" id="lgo-inv" ${pr.inverti ? 'checked' : ''}><span><b>Pagine scure col tema scuro</b><span class="small muted">Altrimenti restano bianche.</span></span></label>
+    <div class="label" style="margin:12px 0 6px">Ascolto</div>
+    <div class="seg wide" id="lgo-asc">${[['tasto', 'Solo col tasto'], ['sempre', 'Sempre']].map(([v, t]) => `<button data-v="${v}" class="${pr.ascolto === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <p class="small muted" id="lgo-asct" style="margin-top:6px">${LG_ASCOLTO[pr.ascolto]}</p>
     <div class="label" style="margin:12px 0 6px">Cursore mentre suoni</div>
     <div class="seg wide" id="lgo-cur">${[['battuta', 'Riga e battuta'], ['riga', 'Riga in evidenza'], ['no', 'Nessuno']].map(([v, t]) => `<button data-v="${v}" class="${pr.cursore === v ? 'on' : ''}">${t}</button>`).join('')}</div>
     <label class="opt" style="margin-top:8px"><input type="checkbox" id="lgo-linea" ${pr.linea !== false ? 'checked' : ''}><span><b>Linea che avanza</b><span class="small muted">La lineetta sulla battuta che stai suonando, in entrambi i modi.</span></span></label>
@@ -467,6 +486,10 @@ function lgOpzioni() {
     <button class="btn" data-act="closesheet">Chiudi</button>`, sh => {
     const salva = () => { lgSalvaPref(Object.assign(lgPref(), { meta: $('#lgo-meta', sh).checked, inverti: $('#lgo-inv', sh).checked })); lgMostra(); };
     $('#lgo-linea', sh).addEventListener('change', e => { lgSalvaPref(Object.assign(lgPref(), { linea: e.target.checked })); lgCursore(); });
+    $$('#lgo-asc button', sh).forEach(b => b.addEventListener('click', () => {
+      const v = b.dataset.v; lgSalvaPref(Object.assign(lgPref(), { ascolto: v }));
+      $$('#lgo-asc button', sh).forEach(x => x.classList.toggle('on', x === b)); $('#lgo-asct', sh).textContent = LG_ASCOLTO[v]; lgSempre();
+    }));
     $('#lgo-meta', sh).addEventListener('change', salva); $('#lgo-inv', sh).addEventListener('change', salva);
     $$('#lgo-cur button', sh).forEach(b => b.addEventListener('click', () => { lgSalvaPref(Object.assign(lgPref(), { cursore: b.dataset.v })); $$('#lgo-cur button', sh).forEach(x => x.classList.toggle('on', x === b)); lgCursore(); }));
     $$('#lgo-ant button', sh).forEach(b => b.addEventListener('click', () => { lgSalvaPref(Object.assign(lgPref(), { anticipo: Number(b.dataset.v) })); $$('#lgo-ant button', sh).forEach(x => x.classList.toggle('on', x === b)); }));

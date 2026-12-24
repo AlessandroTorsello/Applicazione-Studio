@@ -66,3 +66,13 @@ Dati di Scriabin rifatti con le note dai MIDI (`prepara.py`: allineamento senza 
 - Con la stima lontana creduta solo se avanza con regolarità: 96%, giri sbagliati 6. Meno peso agli attacchi mentre segue (beta 0,3) e tempo di fondo lento: 98%, giri sbagliati 2.
 - Mano destra sola: 41% → 73% ignorando la stima ferma mentre arrivano attacchi e con il tempo di riferimento giusto per brano.
 - Tolleranza del cambio di tempo 0,1-0,3 al secondo: nessuna differenza.
+
+## 7. Ascolto «Sempre» (5.3.2)
+`--pref '{"sempre":1.2}' --preme`: nessun tasto, giro a mano solo se la pagina aperta non è quella della ripartenza, ricerca automatica dopo una pausa. Tutte e 16 le esecuzioni.
+| pausa | studio pagina / ±2b | brano intero ±2b | giri sbagliati nel brano intero |
+|---|---|---|---|
+| 1,2 s (adottata) | 91% / 78% | 95% | 7 |
+| 2 s | 91% / 76% | 95% | 6 |
+| 3 s | 91% / 71% | 95% | 6 |
+| mai | 89% / 59% | non misurato | non misurato |
+Microfono rumoroso (12 esecuzioni, pausa 2 s): studio 92% / 72%.

@@ -222,7 +222,7 @@ async function omrGira() {
 /* aggiorna la schermata aperta: elenco o leggio dello stesso spartito */
 function omrAvvisa(id, m) {
   if (location.hash === '#leggio') { const el = document.querySelector(`[data-lg="${CSS.escape(id)}"] .fmeta`); if (el) el.textContent = `${m.n} ${m.n === 1 ? 'pagina' : 'pagine'} · ${lgStatoNote(m)}`; }
-  if (LG && LG.id === id && !LG.ascolto) lgNote(LG.sp).then(r => { if (LG && LG.id === id) { LG.rif = r; LG.conv = m.conv; lgStato(); } });
+  if (LG && LG.id === id && !LG.ascolto) lgNote(LG.sp).then(r => { if (LG && LG.id === id) { LG.rif = r; LG.conv = m.conv; lgStato(); if (!lgConv()) lgSempre(); } });
 }
 /* all'apertura della sezione: riprende le conversioni lasciate a metà (app chiusa) */
 async function omrRiprendi() {

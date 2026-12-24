@@ -202,8 +202,10 @@ function simula(GPM, R, P, V, audio, opz) {
     for (const f of fs_) {
       const t = t0 + (nf * E.H + E.N) / sr; nf++;
       let salto = false;
+      // pref.sempre = secondi (5.3.2, «Ascolta sempre»): chi suona non preme, gira solo se la pagina aperta non è quella; dopo una pausa così lunga l'app cerca da sola
       // tasto «Trova» con la pagina giusta aperta, a certi istanti (studio: a ogni attacco)
-      if (opz.preme && opz.preme.length && t >= opz.preme[0].t) { const q = opz.preme.shift().p; LG.p = q; LG.sopra = false; ins.cerca(inizio(q), q + 1 < nPag ? inizio(q + 1) : R.nRif); }
+      if (opz.preme && opz.preme.length && t >= opz.preme[0].t) { const q = opz.preme.shift().p; if (!pr.sempre || LG.p !== q) { LG.p = q; LG.sopra = false; ins.cerca(inizio(q), q + 1 < nPag ? inizio(q + 1) : R.nRif); } }
+      if (pr.sempre && !f.muto && A.muti >= pr.sempre * fps && ins.modo === 'segue') { const q = LG.p; ins.cerca(inizio(q), q + 1 < nPag ? inizio(q + 1) : R.nRif, ins.punto); }
       if (f.muto) { A.muti++; if (A.muti === 8) A.muto = true; if (ins.silenzio) ins.silenzio(); }
       else {
         A.muto = false; A.muti = 0;

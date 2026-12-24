@@ -202,12 +202,14 @@ const GPM = (function () {
     const gA = new Float32Array(LIV * NP), gT = new Float32Array(LIV * NP), W = Math.round(o.finestra * fps);
     let modo = 'cerca', pos = 0, n = 0, fiducia = 0, r = 1, lo = 0, hi = N, agg = 0, stima = 0, pa = 0, pz = N;
     let c = 0, v = 0, lr = 0, insiste = 0, cred = 0, qPrec = 0, nMuti = 0, stallo = 0, ultAtt = 0, attivo = true; const storia = new Float32Array(Math.round(2 * fps));   // cursore: punto, velocità (fotogrammi del riferimento per fotogramma suonato), logaritmo del tempo di fondo
-    /* cerca da capo: «da»-«a» è la pagina aperta (quotaPagina del peso, uniforme), il resto ovunque */
-    function cerca(da, a) {
+    /* cerca da capo: «da»-«a» è la pagina aperta (quotaPagina del peso, uniforme), il resto ovunque. «qui»: il punto più probabile
+       (se manca, l'inizio della pagina) */
+    function cerca(da, a, qui) {
       da = Math.max(0, Math.min(N - 1, Math.round(da || 0))); a = Math.max(da + 1, Math.min(N, Math.round(a != null ? a : da + o.pagina * fps)));
+      const q = qui != null && qui >= da && qui < a ? Math.round(qui) : da;
       let s = 0; for (let j = da; j < a; j++) s += rho[j];
-      for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * rho[j] * (1 - o.quotaPagina + (j >= da && j < a ? (o.quotaPagina - o.quotaInizio) / s : 0) + (j === da ? o.quotaInizio / rho[j] : 0));
-      pa = da; pz = a; modo = 'cerca'; pos = da; n = 0; fiducia = 0; agg = 0; lo = 0; hi = N; r = 1;
+      for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * rho[j] * (1 - o.quotaPagina + (j >= da && j < a ? (o.quotaPagina - o.quotaInizio) / s : 0) + (j === q ? o.quotaInizio / rho[j] : 0));
+      pa = da; pz = a; modo = 'cerca'; pos = q; n = 0; fiducia = 0; agg = 0; lo = 0; hi = N; r = 1;
     }
     /* segue da un punto noto, senza cercare */
     function segui(da) { cerca(da); let s = 0; for (let j = 0; j < N; j++) { const d = (j - da) / (0.3 * fps); marg[j] = Math.abs(d) < 5 ? Math.exp(-0.5 * d * d) : 0; s += marg[j]; } for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * marg[j] / s; aggancia(pos); }

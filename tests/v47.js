@@ -12,7 +12,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const w = (ms = 450) => p.waitForTimeout(ms);
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => { errs.push('finestra di sistema: ' + d.message()); d.dismiss(); });
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '5.3.1', 'versione 5.3.1');
+  ok(await p.evaluate(() => APP_VERSION) === '5.3.2', 'versione 5.3.2');
   /* op111: tutti consolidati; i primi 3 votati, il 4° nuovo, i 5° e 6° senza voto, il resto votato */
   const ids = await p.evaluate(() => {
     D.impostazioni.visto_versione = APP_VERSION;

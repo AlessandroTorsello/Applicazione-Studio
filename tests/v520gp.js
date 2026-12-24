@@ -171,6 +171,27 @@ const U = 'file://' + T + '/docs/index.html';
   await q.click('#lg-esci'); await q.waitForTimeout(500);
   ok((await q.textContent('#lg-miei')).includes('dalla tua prova'), 'elenco: «gira da solo (dalla tua prova)»');
 
+  // --- 5.3.2: «Ascolto: Sempre». Si accende aprendo lo spartito, resta acceso dopo un giro a mano e cerca da solo dopo una pausa ---
+  const z = await nuova();
+  await z.goto(U + '#leggio'); await z.waitForTimeout(300); await z.click('[data-lg="b:corto"]'); await z.waitForTimeout(700);
+  ok(await z.evaluate(() => !LG.ascolto), 'di partenza «Solo col tasto»: aprendo lo spartito non ascolta');
+  await z.click('#lg-opz'); await z.waitForTimeout(300);
+  ok((await z.textContent('#lgo-asc button.on')).trim() === 'Solo col tasto', 'opzioni: «Ascolto», ora «Solo col tasto»');
+  await z.click('#lgo-asc [data-v="sempre"]'); await z.waitForFunction(() => LG.ascolto, null, { timeout: 5000 });
+  ok((await z.textContent('#lgo-asct')).includes('Si accende quando apri'), 'scelto «Sempre»: comincia subito ad ascoltare e lo spiega');
+  if (shots) await z.screenshot({ path: shots + '/v532-opzioni.png' });
+  await z.click('#sheet [data-act="closesheet"]'); await z.waitForTimeout(400); await z.evaluate(() => goBack('#leggio')); await z.waitForTimeout(400);
+  ok(await z.evaluate(() => !LG), 'uscito: l\'ascolto si spegne');
+  await z.click('[data-lg="b:corto"]'); await z.waitForFunction(() => LG && LG.ascolto, null, { timeout: 5000 });
+  ok(true, 'riaperto: ascolta senza premere niente');
+  await z.waitForFunction(() => LG.A.ins.modo === 'segue', null, { timeout: 25000 });
+  const zp = await z.evaluate(() => LG.p); await z.keyboard.press(zp ? 'ArrowLeft' : 'ArrowRight');
+  ok(await z.evaluate(() => LG.ascolto && LG.A.ins.modo === 'cerca'), 'girato a mano: resta acceso e cerca nella pagina aperta');
+  await z.waitForFunction(() => LG.A.ins.modo === 'segue', null, { timeout: 40000 });
+  ok(await z.evaluate(() => new Promise(r => { const I = LG.A.ins, v = I.cerca; let n = 0; I.cerca = (...x) => { n++; v(...x); }; LG.A.muti = 1000; const t = Date.now(); const f = () => n ? r(n === 1 && LG.ascolto) : Date.now() - t > 5000 ? r(false) : setTimeout(f, 50); f(); })), 'dopo una pausa cerca da solo da dove riprendi, una volta');
+  await z.evaluate(() => lgToggle()); await z.waitForTimeout(300);
+  ok(await z.evaluate(() => !LG.ascolto), '«Ferma» lo spegne anche con «Sempre»');
+
   // --- 5.2.1: dalla sessione aperta al gira pagine e ritorno; la sessione continua, il leggio riprende dalla stessa pagina ---
   const r = await nuova();
   await r.evaluate(() => startFree([CATALOGO.brani[0].id])); await r.waitForTimeout(400);
