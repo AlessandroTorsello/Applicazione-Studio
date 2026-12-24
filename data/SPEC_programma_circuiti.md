@@ -705,7 +705,7 @@ Appena carichi uno spartito, l'app ne legge le note in sottofondo, pagina per pa
 - **Passi:** riconoscimento dei sistemi (come `tools/partiture/detect.py`), per ogni sistema gli ultimi due pentagrammi, decodifica dei simboli, note con altezza e durata, una pagina dopo l'altra.
 - **Tempi misurati su server, non su telefono:** una pagina di Chopin op. 25 n. 7 in circa 60 s con un thread. Su un telefono può essere da due a cinque volte più lento (stima).
 - **Errori:** il modello sbaglia una parte delle note. L'inseguimento lo tollera (§ 28.6). Se la lettura fallisce resta la prova.
-- **Brani del catalogo:** le note sono già lette prima, con homr completo, e arrivano con le pagine (`leggio/<brano>/note.js`).
+- **Brani del catalogo:** le note sono già lette prima, con homr completo, e arrivano con le pagine (`leggio/<brano>/note.js`). Battute trovate contro quelle vere: Chopin 69/68, op. 111 I 160/158, Arietta 191/177, Rach. op. 23/6 43/43, op. 39/6 119/121, Mephisto 918/909 (solo le 26 pagine del brano, senza l'appendice), Scriabin op. 9 n. 1 27/34 e n. 2 47/60; Fantasia op. 28 197 e Nabucco 408 senza un conto vero. Il numero di battuta si mostra solo dove i conti tornano (per ora op. 23/6). Nella Fantasia la foto della pagina mancante (da b. 131) sta dopo la pagina che comincia a b. 121.
 
 ### 28.5 Dati
 
