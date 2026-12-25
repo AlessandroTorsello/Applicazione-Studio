@@ -2,9 +2,9 @@
    che suona un pianoforte sintetico (tests/girapagine/genera_audio.py, versione «corto»: 12 battute, 3 pagine).
    Uso: python3 tests/girapagine/genera_audio.py /tmp/gp_audio && node tests/v520gp.js /tmp/gp_audio [cartella schermate] */
 const { chromium } = require('playwright');
-const fs = require('fs'), path = require('path'), vm = require('vm'), { execFileSync } = require('child_process');
-const AUD = process.argv[2] || '/tmp/gp_audio', shots = process.argv[3] || null;
-const T = '/tmp/v520gp', ROOT = path.resolve(__dirname, '..');
+const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), { execFileSync } = require('child_process'), { pathToFileURL } = require('url');
+const AUD = path.resolve(process.argv[2] || '/tmp/gp_audio'), shots = process.argv[3] || null;
+const T = fs.mkdtempSync(path.join(os.tmpdir(), 'v520gp-')).replace(/\\/g, '/'), ROOT = path.resolve(process.env.APP || path.join(__dirname, '..'));   // APP: prova un'altra versione dell'app
 let fails = 0;
 const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else console.log('ok  ', msg); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -33,7 +33,7 @@ P.geo = P.misure.map((_, i) => { let pg = 0; while (pg + 1 < P.pagine.length && 
 fs.writeFileSync(T + '/leggio/corto/note.js', `window.LEGGIO_NOTE=window.LEGGIO_NOTE||{};window.LEGGIO_NOTE.corto=${JSON.stringify(ctx.GPM.compatta(P))};`);
 fs.writeFileSync(T + '/leggio/leggio.json', JSON.stringify({ corto: { n: 3, w: 1240, h: 1754, note: true } }));
 execFileSync('python3', [ROOT + '/src/build.py', ROOT + '/data/catalogo.json', T + '/docs', '', T + '/leggio']);
-const U = 'file://' + T + '/docs/index.html';
+const U = pathToFileURL(T + '/docs/index.html').href;
 
 (async () => {
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${AUD}/corto.wav`, '--autoplay-policy=no-user-gesture-required'] });
