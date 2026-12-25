@@ -57,6 +57,8 @@ node tests/v520omr.js <cartella modelli omr>             # 5.2: lettura delle no
 
 `v42`, `v421`, `v43` e altri provano anche la freccetta della partitura: vanno lanciati su una compilazione con i ritagli (terzo argomento di `build.py`), altrimenti `v421` e `v43` falliscono.
 
+Su Windows: `android/base/res` contiene `Lr.xml` e `lR.xml`, quindi la cartella va resa sensibile alle maiuscole prima del checkout (`fsutil file setCaseSensitiveInfo <cartella> enable`, a cartella vuota), e `core.autocrlf` va messo a `input`.
+
 ## APK Android
 
 ```

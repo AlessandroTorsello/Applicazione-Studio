@@ -46,9 +46,9 @@ if omr and os.path.isfile(f'{omr}/vocab.json'):   # 5.2: note dai PDF dentro l'a
 shutil.rmtree(f'{out}/vendor', ignore_errors=True)
 shutil.copytree(f'{src}/vendor', f'{out}/vendor')
 t = rd(f'{src}/template.html').replace('/*FONTS*/', fonts).replace('/*CSS*/', rd(f'{src}/app.css') + rd(f'{src}/stili.css')).replace('/*CATALOGO*/', cj).replace('/*JS*/', js).replace('/*PARTITURE*/', pj).replace('/*LEGGIO*/', lj).replace('/*OMR*/', oj)
-open(f'{out}/index.html', 'w', encoding='utf-8').write(t)
+open(f'{out}/index.html', 'w', encoding='utf-8', newline='\n').write(t)
 ver = hashlib.sha1(t.encode()).hexdigest()[:10]
-open(f'{out}/sw.js', 'w', encoding='utf-8').write(rd(f'{src}/sw.js').replace('__VER__', ver))
+open(f'{out}/sw.js', 'w', encoding='utf-8', newline='\n').write(rd(f'{src}/sw.js').replace('__VER__', ver))
 shutil.copy(f'{src}/manifest.webmanifest', out)
 for f in os.listdir(f'{src}/icons'):
     shutil.copy(f'{src}/icons/{f}', out)

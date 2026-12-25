@@ -13,10 +13,15 @@ Uso:
 La password del keystore si passa con la variabile d'ambiente KS_PASS. L'APK va firmato SEMPRE con
 la stessa chiave: con una chiave diversa Android rifiuta l'aggiornamento e l'unica via è disinstallare
 l'app, perdendo i dati. Servono `zipalign` e `apksigner` (pacchetti Ubuntu omonimi)."""
-import argparse, os, struct, subprocess, sys, tempfile, zipfile
+import argparse, os, shutil, struct, subprocess, sys, tempfile, zipfile
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'base')
 RES_VERSION_CODE, RES_VERSION_NAME = 0x0101021b, 0x0101021c
+
+
+def strumento(nome):
+    """Percorso completo: su Windows apksigner è un .bat e subprocess non lo trova dal solo nome."""
+    return shutil.which(nome) or sys.exit(f'{nome} non trovato: aggiungi al PATH la cartella build-tools dell\'Android SDK')
 
 
 def patch_manifest(data, code, name):
@@ -121,10 +126,10 @@ def main():
                 if arc in ('AndroidManifest.xml', 'resources.arsc'): continue
                 add(arc, open(p, 'rb').read())
         add('resources.arsc', patch_label(open(os.path.join(BASE, 'resources.arsc'), 'rb').read(), 'Circuiti', a.label))
-    subprocess.check_call(['zipalign', '-f', '-p', '4', unaligned, aligned])
-    subprocess.check_call(['apksigner', 'sign', '--ks', a.keystore, '--ks-key-alias', a.alias, '--ks-pass', 'env:KS_PASS', '--key-pass', 'env:KS_PASS',
+    subprocess.check_call([strumento('zipalign'), '-f', '-p', '4', unaligned, aligned])
+    subprocess.check_call([strumento('apksigner'), 'sign', '--ks', a.keystore, '--ks-key-alias', a.alias, '--ks-pass', 'env:KS_PASS', '--key-pass', 'env:KS_PASS',
                            '--min-sdk-version', '23', '--v1-signing-enabled', 'true', '--v2-signing-enabled', 'true', '--v3-signing-enabled', 'true', '--out', a.out, aligned])
-    subprocess.check_call(['apksigner', 'verify', '--min-sdk-version', '23', a.out])
+    subprocess.check_call([strumento('apksigner'), 'verify', '--min-sdk-version', '23', a.out])
     print('APK pronto:', a.out, os.path.getsize(a.out), 'byte')
 
 
