@@ -168,7 +168,8 @@ function lgStatoNote(s) {
 let LG = null;   // stato del leggio aperto
 const lgUltima = {};   // 5.2.1: pagina a cui eri, per tornarci dopo essere passato alla sessione
 let lgGiro = 0;        // apertura in corso: quella vecchia si ferma se intanto se n'è chiesta un'altra
-function leggioEsci(schermata) { if (schermata === 'suona' || schermata === 'spartito') return; lgGiro++; if (LG) lgChiudi(); }
+let lgAsc = null;      // 5.4, nello slot: ascolto acceso ('su') o spento da te ('fermo'); vale anche cambiando brano, finché non esci
+function leggioEsci(schermata) { if (schermata === 'suona' || schermata === 'spartito') return; lgGiro++; lgAsc = null; if (LG) lgChiudi(); }
 function lgChiudi() {
   if (!LG) return;
   if (!LG.slot) lgUltima[LG.id] = LG.p;
@@ -178,7 +179,7 @@ function lgChiudi() {
   window.onAndroidKey = null;
   try { AND && AND.captureKeys && AND.captureKeys(false); AND && AND.fullscreen && AND.fullscreen(false); } catch (e) { }
   if (LG.sp && LG.sp.libera) LG.sp.libera();
-  LG = null; releaseWake();
+  LG = null;   // lo schermo lo rilascia render(): qui spegnerebbe quello che #run ha appena chiesto
 }
 /* 5.3.2, scelta di Alessandro: ascolto 'tasto' (cerca solo quando premi Ascolta o Trova) o 'sempre' (si accende da solo quando apri lo
    spartito, resta acceso se giri a mano e cerca da solo dopo un giro a mano o una pausa) */
@@ -189,8 +190,8 @@ function lgSalvaPref(p) { D.leggio = Object.assign({ tempi: {} }, D.leggio || {}
 SCREENS.suona = id => lgApri(id, null);
 /* P = slot della sessione aperta (5.4, 65-spartito.js) oppure null: allora è il gira pagine di sempre. */
 async function lgApri(id, P) {
-  const io = ++lgGiro; let riaccendi = false;
-  if (LG && (LG.id !== id || !!LG.slot !== !!P)) { riaccendi = !!(P && LG.slot && LG.ascolto && LG.A && LG.A.ins); lgChiudi(); }
+  const io = ++lgGiro; if (!P) lgAsc = null;
+  if (LG && (LG.id !== id || !!LG.slot !== !!P)) lgChiudi();
   app.innerHTML = `<div class="lg ${P ? 'conslot' : ''}" id="lg">${P ? lgStriscia(P) : ''}<div class="lgpag" id="lg-pag"></div>
     <button class="lgzona sx" id="lg-sx" aria-label="Pagina precedente"></button><button class="lgzona dx" id="lg-dx" aria-label="Pagina seguente"></button>
     <div class="lgbar" id="lg-bar">
@@ -204,7 +205,7 @@ async function lgApri(id, P) {
   const gia = LG && LG.sp && LG.rif !== undefined, sp = gia ? LG.sp : await lgSpartito(id);
   if (io !== lgGiro) { if (!gia && sp && sp.libera) sp.libera(); return; }
   if (!sp) { app.innerHTML = header('Gira pagine', '', '#leggio') + '<main class="wrap"><div class="empty"><b>Spartito non trovato</b><span>Forse è stato eliminato da questo dispositivo.</span></div></main>'; return; }
-  if (!LG) LG = { id, p: lgUltima[id] || 0, sopra: false, ascolto: false, riaccendi };
+  if (!LG) LG = { id, p: lgUltima[id] || 0, sopra: false, ascolto: false };
   LG.sp = sp;
   if (!gia) { const L = LG, r = await lgNote(sp).catch(() => null); L.rif = r; if (io !== lgGiro || LG !== L) return; }
   if (LG.keys) { document.removeEventListener('keydown', LG.keys); window.removeEventListener('resize', LG.resize); }   // schermata ridisegnata con lo stesso spartito
@@ -230,7 +231,7 @@ async function lgApri(id, P) {
   requestWake();
   if (P) lgSlot(P);
   lgTasti(); lgMostra(); lgBarra(true);
-  if (LG.riaccendi) { LG.riaccendi = false; lgStart(); } else lgSempre();
+  if (P && lgAsc) { if (lgAsc === 'su' && LG.rif && !LG.ascolto) lgStart(); } else lgSempre();
 }
 function lgTasti() {
   const b = $('#lg-ascolta'); if (!b || !LG) return;
@@ -396,7 +397,7 @@ async function lgAccendi() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Questo dispositivo non dà il microfono all\'app. Serve l\'aggiornamento dell\'app (versione 5.2).', 5000); return; }
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
-  catch (e) { toast('Senza il permesso del microfono giri solo a mano.', 4000); return; }
+  catch (e) { lgAsc = 'fermo'; toast('Senza il permesso del microfono giri solo a mano.', 4000); return; }
   if (LG !== L) { stream.getTracks().forEach(t => t.stop()); return; }   // intanto è uscito o ha aperto un altro spartito
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), zero = ctx.createGain(); zero.gain.value = 0;
@@ -430,7 +431,7 @@ async function lgAccendi() {
     const ora = performance.now(); A.tA = ora; if (LG.A === A) lgAuto(A); if (!A.tS || ora - A.tS > 400) { A.tS = ora; lgStato(); }
   };
   src.connect(proc); proc.connect(zero); zero.connect(ctx.destination);
-  LG.A = A; LG.ascolto = true; LG.modo = null;
+  LG.A = A; LG.ascolto = true; LG.modo = null; lgAsc = A.ins ? 'su' : null;
   lgTasti();
   if (A.geo && A.ins) requestAnimationFrame(() => lgScorri(A));
   lgStato(); lgBarra(true);
@@ -460,7 +461,8 @@ function lgAuto(A) {
   // «Pagina che scorre» gira quando la seguente comincia; se no con l'anticipo scelto. Con due pagine affiancate, 1,5 s dopo
   let soglia = next + (due ? 1.5 : pr.meta ? 0 : -pr.anticipo) * fps * vel;
   // 5.4: il frammento finisce in questa pagina: quasi sempre lo ricominci, quindi si gira solo se prosegui davvero
-  if (ins.zona && next >= ins.zona[1]) { if (A.muti) return; soglia = Math.max(soglia, next + 1.5 * fps * vel); }
+  const vista = due ? (p + 2 < n ? lgInizio(p + 2) : Infinity) : next;   // fine di quello che si vede: con due pagine affiancate, la seconda
+  if (ins.zona && vista >= ins.zona[1]) { if (A.muti) return; soglia = Math.max(soglia, (due ? ins.zona[1] : next) + 1.5 * fps * vel); }
   if (pos >= soglia) { lgVai(Math.max(p + 1, GPM.paginaDi(A.giri, pos, n, A.nRif, 0)), false); return; }
   // pagina che scorre: appena hai finito il primo rigo, sopra il tuo rigo compare la pagina seguente, e la linea scende con te
   if (pr.meta && !due && p < n - 1) {
@@ -474,7 +476,7 @@ function lgAuto(A) {
 async function lgStop(silenzioso) {
   const A = LG && LG.A; if (!A) return;
   try { A.proc.disconnect(); A.src.disconnect(); A.zero.disconnect(); A.stream.getTracks().forEach(t => t.stop()); A.ctx.close(); } catch (e) { }
-  LG.A = null; LG.ascolto = false; lgCursore();
+  LG.A = null; LG.ascolto = false; if (!silenzioso) lgAsc = 'fermo'; lgCursore();
   lgTasti();
   lgStato(); lgBarra(true);
   if (A.prova && !silenzioso) {

@@ -279,7 +279,9 @@ window.addEventListener('popstate', () => {
   if (pendingNav) { flushNav(); return; }
   if (ovOpen) { ovOpen = false; ovHide(); }
 });
+let foglioDa = 0;   // quando si è aperto il foglio
 function openSheet(html, bind) {
+  foglioDa = performance.now();
   if (askResolve) { const r = askResolve; askResolve = null; r(null); }
   const sh = $('#sheet'); sh.innerHTML = `<div class="inner">${html}</div>`; sh.scrollTop = 0;
   $('#panel').classList.remove('on');

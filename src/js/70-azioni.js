@@ -162,7 +162,8 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
   const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); fn(el); }
 });
-$('#ov').addEventListener('click', () => closeOverlays());
+// 5.4: nello spartito «Fatto» è in alto, sotto il velo: un doppio tocco non deve richiudere il foglio del voto appena aperto
+$('#ov').addEventListener('click', () => { if (location.hash === '#spartito' && performance.now() - foglioDa < 450) return; closeOverlays(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#ov').classList.contains('on')) closeOverlays(); });
 
 /* ================= AVVIO ================= */

@@ -165,8 +165,34 @@ async function ascolto2() {
   await p.goBack(); await p.waitForTimeout(400); await p.evaluate(() => { location.hash = '#suona/' + encodeURIComponent('b:rach23-6'); }); await p.waitForTimeout(500); await p.click('#lg-ascolta'); await p.waitForFunction(() => LG.A && LG.A.ins, null, { timeout: 8000 });
   ok(await p.evaluate(() => !LG.A.ins.zona && LG.A.ins.riprese === 0), 'gira pagine normale: il motore non ha nessun frammento');
 }
+/* ---------- errori trovati dalle prove del 25/12: non devono tornare ---------- */
+async function correzioni() {
+  const bw = await browser(), p = await nuova(bw, null, { ascolto: 'sempre' });
+  await p.evaluate(() => { const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.__mic = 0; navigator.mediaDevices.getUserMedia = c => { window.__mic++; return window.__nega ? Promise.reject(new Error('no')) : g(c); }; });
+  const mic = () => p.evaluate(() => [window.__mic, !!LG.ascolto].join());
+  await p.circuito(['scriabin9-1-5-8', 'rach23-6-1-7', 'scriabin9-1-9-12']); await p.waitForTimeout(200); await p.apri(); await p.waitForFunction(() => LG.ascolto, null, { timeout: 8000 });
+  await p.click('#lg-ascolta'); await p.waitForTimeout(200); await p.click('.lstempo'); await p.waitForTimeout(400); await p.click('.lstempo'); await p.waitForTimeout(400); ok(await mic() === '1,false', '«Sempre»: dopo «Ferma», pausa e ripresa non riaccendono il microfono');
+  await p.fatto(); await p.voto('quasi'); await p.fatto(); await p.waitForTimeout(500); ok(await mic() === '1,false' && (await p.stato()).id === 'b:rach23-6', 'e nemmeno il frammento dopo, di un altro brano');
+  await p.click('.lgslot [data-act="back"]'); await p.waitForTimeout(400); await p.apri(); await p.waitForFunction(() => LG.ascolto, null, { timeout: 8000 }).catch(() => { }); ok(await mic() === '2,true', 'riaprendo lo spartito si riaccende');
+  await p.click('.lgslot [data-act="back"]'); await p.waitForTimeout(400); await p.evaluate(() => { window.__nega = true; }); await p.apri(); for (let i = 0; i < 4; i++) { await p.click('.lstempo'); await p.waitForTimeout(250); } ok(await mic() === '3,false', 'permesso negato: lo chiede una volta sola');
+  /* doppio tocco su «Fatto»: il foglio del voto resta aperto */
+  await p.waitForTimeout(800); const f = await p.evaluate(() => { const r = document.querySelector('.lsfatto').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await p.touchscreen.tap(...f); await p.waitForTimeout(150); await p.touchscreen.tap(...f); await p.waitForTimeout(400); ok(await p.locator('#sheet.on [data-sk]').count() === 5, 'doppio tocco su «Fatto»: il foglio del voto resta aperto');
+  await p.touchscreen.tap(...f); await p.waitForTimeout(400); ok(await p.locator('#sheet.on').count() === 0, 'un tocco fuori, dopo, lo chiude');
+  /* schermo acceso tornando alla sessione */
+  const seq = await p.evaluate(async () => { const v = [], a = requestWake, b = releaseWake; requestWake = () => { v.push(1); return a(); }; releaseWake = () => { v.push(0); return b(); }; if (!D.sessione_aperta.timer.since) ACT.pause(); v.length = 0; location.hash = '#run'; await new Promise(r => setTimeout(r, 400)); requestWake = a; releaseWake = b; return v; });
+  ok(seq.length && seq[seq.length - 1] === 1, 'tornando alla sessione lo schermo resta acceso');
+  /* Nabucco: numerazione della Sinfonia o del Concertato */
+  const nab = await p.evaluate(vera => { const t = LEGGIO.nabucco; LEGGIO.nabucco = vera; const q = (id, battute, titolo) => { const F = lgFrammento({ brano: 'nabucco', id, battute, titolo }); return F ? F.p : null; }, r = [q('nabucco-concertato-13-23', '13-23', 'Abigaille'), q('', '13-23', 'Concertato'), q('nabucco-sinfonia-1-16', '1-16', ''), q('', '13-23', ''), q('', '204-215', '')]; if (t) LEGGIO.nabucco = t; else delete LEGGIO.nabucco; return r; }, JSON.parse(fs.readFileSync(ROOT + '/data/leggio_battute.json', 'utf8')).nabucco);
+  ok(nab[0] === nab[1] && nab[0] > nab[4] && nab[2] === 0 && nab[3] === null && nab[4] > 0, 'Nabucco: Concertato anche con il titolo cambiato; se la sezione non si sa, niente battute segnate ' + nab.join());
+  /* tablet in orizzontale: non gira a metà di un frammento che si vede già tutto */
+  const o = await nuova(bw, { width: 1280, height: 800 }); await o.circuito(['rach23-6-1-7'], 1); await o.waitForTimeout(200); await o.apri();
+  const giri = await o.evaluate(() => { const X = GPM.rifDaNote(LG.rif.P, 23.4, {}), nRif = X.frames.length, zona = [X.fDi(LG.fr.q[0]), X.fDi(LG.fr.q[1])], ins = { modo: 'segue', pos: 0, tempo: 1, riprese: 0, zona, punto: 0 }, A = { ins, E: { fps: 23.4 }, giri: X.giri, nRif, muti: 0, fDi: X.fDi }; LG.A = A; LG.modo = 'segue'; let g = null;
+    for (let k = Math.round(zona[0]); k < nRif; k++) { ins.pos = ins.punto = k; lgAuto(A); if (LG.p !== 0) { g = k; break; } } LG.A = null; return { g, fine: zona[1], due: lgDue(), n: nRif }; });
+  ok(giri.due && (giri.g === null || giri.g >= giri.fine), `due pagine affiancate: durante il frammento la pagina non gira (${giri.g} / fine ${Math.round(giri.fine)})`);
+}
 (async () => {
-  try { await Promise.all([schermate(), ascolto1(), ascolto2()]); } catch (e) { ok(false, 'interrotto: ' + (e.stack || e)); }
+  try { await Promise.all([schermate(), ascolto1(), ascolto2(), correzioni()]); } catch (e) { ok(false, 'interrotto: ' + (e.stack || e)); }
   ok(!errs.length, 'nessun errore JavaScript ' + errs.join(' | '));
   await Promise.all(aperti.map(x => x.close())); fs.rmSync(T, { recursive: true, force: true });
   console.log(fails ? `${fails} prove fallite` : 'TUTTO OK'); process.exitCode = fails ? 1 : 0;

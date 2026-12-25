@@ -18,14 +18,16 @@ function slotOra(S) {
   if (!S || S.tipo !== 'circuito') return null;
   const { c, a, s, r } = S.pos, circ = S.circuiti[c], sl = circ && circ.slot[s]; if (!sl) return null;
   const f = fr(sl.frammento), brano = f ? f.brano : sl.brano || null, libero = S.modo === 'libero';
-  return { chiave: [S.id, c, a, s, slotKey(sl)].join('|'), brano, battute: String((f ? f.battute : sl.battute || sl.frammento) || ''), titolo: f ? f.titolo || '' : '',
+  return { chiave: [S.id, c, a, s, slotKey(sl)].join('|'), brano, id: sl.frammento || '', battute: String((f ? f.battute : sl.battute || sl.frammento) || ''), titolo: f ? f.titolo || '' : '',
     contesto: !libero && !ctrlSlot(S) && !!f && r === 1 && !primaVolta(S, sl.frammento) };
 }
 const spBtn = S => { const P = slotOra(S); return P && LEGGIO[P.brano] ? '<button class="ib spb" data-act="spartito">Spartito</button>' : ''; };
 /* Dove stanno le battute: { b: [battute], q: [semiminima iniziale, finale] o null, voci, sis, p, ult }. null = brano senza mappa o battute non trovate. */
 function lgFrammento(P) {
   const M = LEGGIO[P.brano] && LEGGIO[P.brano].bat; if (!M || !M.s) return null;
-  const V = M.c && /^Concertato\b/.test(P.titolo) ? M.c : M.b, b = battuteElenco(P.battute).filter(n => V && V[n - 1]); if (!b.length) return null;
+  // Nabucco: due numerazioni, Sinfonia e Concertato. La sezione è nell'id o nel titolo; se non si sa (circuito libero, titolo tuo) e la battuta c'è in tutte e due, niente segni: meglio che sbagliati
+  const sez = !M.c ? 'b' : /concertato/.test(P.id) || /^Concertato\b/i.test(P.titolo) ? 'c' : /sinfonia/.test(P.id) || /^Sinfonia\b/i.test(P.titolo) || Math.max(...battuteElenco(P.battute)) > M.c.length ? 'b' : null; if (!sez) return null;
+  const V = M[sez], b = battuteElenco(P.battute).filter(n => V && V[n - 1]); if (!b.length) return null;
   const pag = n => M.s[V[n - 1][0]][0], ult = V[b[b.length - 1] - 1], dopo = V[b[b.length - 1]];
   // battute lontane tra loro («3, 40»): non è un tratto da suonare di fila, il motore cerca nella pagina aperta come nel gira pagine
   const vicine = b.every((n, i) => !i || n - b[i - 1] <= 8);
