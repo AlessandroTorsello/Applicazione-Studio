@@ -57,12 +57,16 @@ function lgSlot(P) {
   const nuovo = !LG.slot || LG.slot.chiave !== P.chiave; LG.slot = P; if (!nuovo) return;
   LG.fr = lgFrammento(P); LG.sopra = false; LG.taglio = null;
   const F = LG.fr; LG.p = F ? F.p : LG.p;
-  // frammento a cavallo di due pagine: come nella pagina che scorre, sopra il suo primo rigo c'è già l'inizio della pagina seguente
+  lgCavallo(); if (LG.A && LG.A.ins) lgCercaQui(LG.A);
+}
+/* Frammento a cavallo di due pagine: come nella pagina che scorre, sopra il suo primo rigo c'è già l'inizio della pagina seguente */
+function lgCavallo() {
+  const F = LG.fr, P = LG.slot;
   if (F && F.ult > F.p && !lgDue() && lgPref().meta) {
     const V = F.V[Math.max(1, F.b[0] - (P.contesto ? 2 : 0)) - 1], k = V && F.s[V[0]][0] === F.p ? V[0] : F.V[F.b[0] - 1][0], su = k > 0 && F.s[k - 1][0] === F.p ? F.s[k - 1][2] : null, t = su != null ? (su + F.s[k][1]) / 2 : 0;
-    if (t > 0.12) { LG.sopra = true; LG.taglio = t; }
+    if (t > 0.12) { LG.sopra = true; LG.taglio = t; return true; }
   }
-  if (LG.A && LG.A.ins) lgCercaQui(LG.A);
+  return false;
 }
 /* Le battute del frammento, segnate sulla pagina; nella Rep di contesto anche le due prima e le due dopo, più chiare. */
 function lgSegni() {
@@ -94,11 +98,13 @@ function fattoTesto(S) {
   if (unTocco(S)) return chiudeSlot(S) ? [`Fatto, ${repFatte(S)} su 4`, nextInfo(S)] : ['Fatto', 'poi: il voto'];
   return [`Fatto Rep ${r}`, r === 1 && chiedeTest(S, fidOra(S)) ? 'poi: il voto' : r < 4 ? `poi: Rep ${r + 1}` : nextInfo(S)];
 }
+/* «Scriabin» non basta quando i brani di Scriabin sono tre */
+function lgNomeCorto(b) { const n = branoCorto(b); return C.brani.filter(x => branoCorto(x.id) === n).length > 1 ? branoNome(b) : n; }
 function lgStriscia(P) {
   const S = D.sessione_aperta, T = S.timer, corre = !!T.since, circ = S.circuiti[S.pos.c], sl = circ.slot[S.pos.s], [t, poi] = fattoTesto(S);
   return `<div class="lgslot ${corre ? '' : 'paused'}">
     <button class="lgb" data-act="back" data-h="#run" aria-label="Torna alla sessione">‹</button>
-    <div class="lsinfo grow"><b class="bat">${esc(P.battute ? 'bb. ' + P.battute : branoCorto(P.brano))}</b><span>${esc(sl.etichetta)} · andata ${S.pos.a}/${circ.andate_previste}${P.contesto ? ' · in contesto' : ''}${P.brano ? ' · ' + esc(branoCorto(P.brano)) : ''}</span></div>
+    <div class="lsinfo grow"><b class="bat">${esc(P.battute ? 'bb. ' + P.battute : branoCorto(P.brano))}</b><span>${esc(sl.etichetta)} · andata ${S.pos.a}/${circ.andate_previste}${P.contesto ? ' · in contesto' : ''}${P.brano ? ' · ' + esc(lgNomeCorto(P.brano)) : ''}</span></div>
     <button class="lgb lstempo" data-act="pause" aria-label="${corre ? 'Metti in pausa' : 'Riprendi'} il cronometro"><b id="t-slot">${fmtClock(T.slot + tRun(T))}</b><span>${corre ? `<span id="t-sess">${fmtClock(T.sess + tRun(T))}</span>` : '<span id="t-sess" hidden></span>in pausa'}</span></button>
     <button class="lgb big lsfatto" data-act="fatto">${esc(t)}<small>${esc(poi)}</small></button>
   </div>`;
@@ -114,7 +120,8 @@ SCREENS.spartito = () => {
   if (LEGGIO[P.brano]) lgApri(lgCat(P.brano), P).catch(e => { console.error(e); toast('Lo spartito non si apre: torna alla sessione'); });
   else {   // il frammento dopo è di un brano senza pagine: la sessione va avanti lo stesso
     lgGiro++; if (LG) lgChiudi();
-    app.innerHTML = `<div class="lg conslot" id="lg">${lgStriscia(P)}<div class="lgpag"><div class="empty"><b>Questo brano non ha le pagine nell'app</b><span>${esc(P.titolo || (P.brano ? branoNome(P.brano) : ''))}</span></div></div></div>`;
+    app.innerHTML = `<div class="lg conslot senza" id="lg">${lgStriscia(P)}<button class="lgb" id="lg-opz" aria-label="Opzioni">⋯</button><div class="lgpag"><div class="empty"><b>Questo brano non ha le pagine nell'app</b><span>${esc(P.titolo || (P.brano ? branoNome(P.brano) : ''))}</span></div></div></div>`;
+    $('#lg-opz').addEventListener('click', () => openSheet(lgOpzSlot()));
   }
   runTicker(S);
 };

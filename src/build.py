@@ -28,6 +28,11 @@ fonts = '\n'.join('@font-face{font-family:"%s";font-style:normal;font-weight:%s;
 pj = '{}'
 if part and os.path.isfile(f'{part}/partiture.json'):
     pmap = json.load(open(f'{part}/partiture.json', encoding='utf-8'))
+    # 5.4: nei ritagli di Chopin op. 25 n. 7 l'introduzione era contata come battuta 1: numeri avanti di uno rispetto a quelli stampati
+    c = pmap.get('chopin25-7', {}).get('s') if isinstance(pmap.get('chopin25-7'), dict) else None
+    if c and c[0][2] == 3 and c[1][1] == 4 and c[-1][1:3] == [65, 68]:
+        for x in c: x[1], x[2] = max(1, x[1] - 1), x[2] - 1
+        c[0][5] = [c[0][5][0]] + c[0][5][2:]; c[-1][2] = 68; c[-1][5] = c[-1][5] + [c[-2][5][-1]]
     pj = json.dumps(pmap, separators=(',', ':'))
     shutil.rmtree(f'{out}/partiture', ignore_errors=True)
     for b in pmap: shutil.copytree(f'{part}/{b}', f'{out}/partiture/{b}')
@@ -35,6 +40,10 @@ if part and os.path.isfile(f'{part}/partiture.json'):
 lj = '{}'
 if leg and os.path.isfile(f'{leg}/leggio.json'):
     lmap = json.load(open(f'{leg}/leggio.json', encoding='utf-8'))
+    f = os.path.join(os.path.dirname(os.path.abspath(cat)), 'leggio_battute.json')   # 5.4: la mappa delle battute corretta è quella del repository
+    if os.path.isfile(f):
+        for b, v in json.load(open(f, encoding='utf-8')).items():
+            if b in lmap and all(lmap[b].get(x) == v[x] for x in 'nwh'): lmap[b]['bat'] = v['bat']
     lj = json.dumps(lmap, separators=(',', ':'))
     shutil.rmtree(f'{out}/leggio', ignore_errors=True)
     for b in lmap: shutil.copytree(f'{leg}/{b}', f'{out}/leggio/{b}')

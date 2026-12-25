@@ -617,14 +617,22 @@ details.reg{margin:0 0 8px}
   .lg.conslot .lgbar,.lg.conslot .lgbar.nascosta{left:50%;right:0;top:0;bottom:auto;height:var(--ls);padding:env(safe-area-inset-top) 6px 0;border-radius:0;background:#141416;opacity:1;transform:none;pointer-events:auto}
 }
 .lgslot{position:absolute;top:0;left:0;right:0;height:var(--ls);padding:env(safe-area-inset-top) 6px 0;z-index:3;display:flex;align-items:center;gap:6px;background:#141416;color:#f3f4f6;font-size:var(--t-sm)}
-.lsinfo{min-width:0;line-height:1.2}
+.lgslot .lsinfo{flex:1 0 auto;max-width:46%;line-height:1.2}.lsinfo span{width:0;min-width:100%}
+/* le battute si leggono sempre: si accorcia «poi: …» */
 .lsinfo b,.lsinfo span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lsinfo b{font-size:var(--t-md,1rem);color:inherit}.lsinfo span{font-size:var(--t-xs);opacity:.75}
 .lstempo{font-size:var(--t-sm);line-height:1.15;padding:4px 8px;font-variant-numeric:tabular-nums;text-align:center}
 .lstempo b,.lstempo>span{display:block}.lstempo>span{font-size:var(--t-xs);opacity:.75;white-space:nowrap}
 .lgslot.paused .lstempo{color:#f2b84b}
-.lsfatto{max-width:46%;line-height:1.15;padding:5px 14px!important;overflow:hidden;white-space:nowrap}
+.lsfatto{flex:0 1 auto;margin-left:auto;min-width:84px;max-width:46%;line-height:1.15;padding:5px 14px!important;overflow:hidden;white-space:nowrap}
 .lsfatto small{display:block;font-size:var(--t-xs);font-weight:500;opacity:.75;overflow:hidden;text-overflow:ellipsis}
 .lgseg{position:absolute;pointer-events:none;background:rgba(33,102,190,.08);border:solid #2166be;border-width:0 3px;border-radius:4px}
 .lgseg.ctx{background:rgba(33,102,190,.04);border-width:0;outline:1px dashed rgba(33,102,190,.5);outline-offset:-1px}
+.lg:has(.lgpag.inv){background:#000}
+.lg.senza .empty,.lg.senza .empty b{color:#111}.lg.senza #lg-opz{position:absolute;z-index:3;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));background:#141416;color:#f3f4f6}
+/* i messaggi stanno sopra i comandi, mai sopra la musica */
+body:has(.lg.conslot) .toast{top:auto;bottom:calc(16px + env(safe-area-inset-bottom))}
+@media (orientation:landscape) and (min-width:640px){body:has(.lg.conslot) .toast{bottom:auto;top:calc(4px + env(safe-area-inset-top));left:75%;max-width:48vw}}
+/* tablet: si legge dal leggio, a 60-80 cm */
+@media (min-width:700px) and (min-height:600px){.lg.conslot{--ls:calc(68px + env(safe-area-inset-top))}.lsinfo b{font-size:1.5rem}.lsinfo span,.lstempo>span,.lsfatto small{font-size:.95rem}.lstempo b,.lsfatto{font-size:1.2rem}.lsfatto{min-width:140px;min-height:56px}}
 .lgpag.inv .lgseg{background:rgba(120,175,255,.16);border-color:#78afff}

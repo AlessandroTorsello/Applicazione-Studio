@@ -220,8 +220,9 @@ async function lgApri(id, P) {
   try { AND && AND.captureKeys && AND.captureKeys(true); AND && AND.fullscreen && AND.fullscreen(true); } catch (e) { }
   LG.resize = () => lgMostra();
   window.addEventListener('resize', LG.resize);
-  $('#lg-sx').addEventListener('click', () => lgGiraMano(-1));
-  $('#lg-dx').addEventListener('click', () => lgGiraMano(1));
+  const zona = d => () => { if (LG && LG.slot && Date.now() - lastRender < 450) return; lgGiraMano(d); };   // secondo tocco di un doppio tocco sul voto o su «Fatto»
+  $('#lg-sx').addEventListener('click', zona(-1));
+  $('#lg-dx').addEventListener('click', zona(1));
   $('#lg-pag').addEventListener('click', () => lgBarra(true));
   if ($('#lg-esci')) $('#lg-esci').addEventListener('click', () => goBack('#leggio'));
   if ($('#lg-ses')) $('#lg-ses').addEventListener('click', () => go('#run'));
@@ -351,6 +352,7 @@ function lgGiraMano(d) {
   const n = LG.sp.n, A = LG.A;
   if (d > 0 && LG.sopra) { LG.sopra = false; LG.taglio = null; LG.p = Math.min(n - 1, LG.p + 1); lgMostra(); }
   else lgVai(LG.p + d, false);
+  if (d < 0 && LG.slot && LG.fr && LG.p === LG.fr.p && lgCavallo()) lgMostra();   // di nuovo all'inizio del frammento a cavallo: tornano le due pagine insieme
   if (A && A.prova) A.prova.gira(LG.p);
   else if (A && lgPref().ascolto === 'sempre') lgCercaQui(A);
   else if (A) lgStop();
