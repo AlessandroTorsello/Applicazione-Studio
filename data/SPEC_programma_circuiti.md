@@ -702,6 +702,7 @@ Nuova scheda in basso, **Gira pagine**, tra Storico e Analisi. Una sola schermat
 - **Ritocchi al cursore (5.2.5, chiesti da Alessandro):** «Linea che avanza» si toglie e si rimette da sola nelle opzioni (`pref.linea`), i due modi restano. In «Riga e battuta» il colore va dalla prima all'ultima battuta del sistema, non più per tutta la larghezza della pagina. In «Riga in evidenza», quando sei all'ultima battuta di un sistema anche il seguente non è più attenuato; se il seguente è nella pagina dopo, è quello già comparso in alto con la pagina che scorre.
 - **Pagina che scorre (5.2.4, chiesta da Alessandro):** prima la metà alta della pagina seguente compariva a 55% della pagina, con la linea fissa a metà, e poteva coprire il rigo che stava suonando. Ora, finito il primo sistema, la linea sta sopra il sistema che stai suonando (a metà tra il sistema di sopra e il tuo) e scende con te: sopra c'è già l'inizio della pagina seguente, dal tuo rigo in giù la pagina attuale, ferma dov'era. Al giro sei già in alto. Senza `geo` (prova registrata) la linea è stimata dal punto della pagina, un po' più in alto. Prova in `tests/v520gp.js`: il rigo seguito non è mai sotto la linea.
 - **Ascolto sempre o solo col tasto (5.3.2, chiesta da Alessandro):** scelta «Ascolto» nelle opzioni (`pref.ascolto`, di partenza `tasto`, cioè il comportamento della 5.3.1). Con `sempre` l'ascolto si accende aprendo uno spartito che ha note o prova; un giro a mano non lo spegne, ma fa cercare nella pagina aperta; dopo 1,2 s di silenzio, quando ricominci a suonare cerca da dove riprendi, con un vantaggio per il punto in cui eri. Mentre suoni di fila non salta, come nell'altro modo. «Ferma» lo spegne fino alla prossima apertura o ad «Ascolta».
+- **Frammento noto (5.4.0):** aperto da uno slot del circuito, il leggio sa quale frammento stai studiando e il motore riceve `passaggio(da, a)`: § 29.3. Fuori dai circuiti non cambia niente: `tests/v540motore.js` confronta fotogramma per fotogramma con il motore della 5.3.2.
 - **Linea fluida (5.3.1):** tra un blocco di audio e l'altro la linea prosegue a ogni fotogramma dello schermo alla velocità attuale (`lgScorri`).
 - **Giro (5.3.1):** la pagina segue il cursore, solo in avanti (con «Pagina che scorre» quando la seguente comincia, se no con l'anticipo scelto, 0-3 s al tuo tempo). In orizzontale due pagine affiancate, giro 1,5 s dentro la seguente. Mentre cerca non gira niente; appena si aggancia apre la pagina del punto trovato.
 - **A mano, sempre:** tocco a sinistra o a destra, frecce, pedale Bluetooth, tasti del volume (nell'APK). **Dalla 5.3.1 girare a mano spegne l'ascolto** e resta la lettura normale: «Ascolta» lo riaccende e cerca dalla pagina aperta. Fa eccezione la prova, in cui i giri a mano servono a imparare.
@@ -766,3 +767,48 @@ Limiti: attacco nel mezzo della cadenza dell'op. 9 n. 2; mano destra sola nell'A
 **Ascolto «Sempre» (5.3.2), stesse registrazioni.** Chi suona non preme mai: gira solo se la pagina aperta non è quella da cui ricomincia. Studio, audio pulito: pagina giusta 91%, entro due battute 78% (col tasto premuto a ogni ripartenza 95% e 87%; senza cercare dopo le pause 59%). Brano intero: pagina giusta 98%, entro due battute 95%, giri sbagliati 7 (col tasto 2). Pausa di 1,2, 2 o 3 s: entro due battute 78, 76, 71%.
 
 **Prova sintetica (motore della 5.2).** Solo su audio sintetico (pianoforte di fluidsynth, brano di 60 battute e 7 pagine con ripresa; versioni a tempo, rubato, lento, veloce, da metà, con salto, con rumore). Giri entro −4/+1,5 s su 35: riferimento dalle note esatte 33, dalle note con il 12% di errori 34, dalla prova 29. Nessuna prova su un pianoforte vero né su un telefono reale.
+
+## 29. Spartito nel circuito (app 5.4.0)
+
+Chiesto da Alessandro: durante un circuito, un tasto che apre a schermo intero la pagina da suonare, con lo stesso leggio del gira pagine, e da lì passare al frammento dopo senza uscire. Codice: `src/js/65-spartito.js`; il leggio resta in `64-girapagine.js` (`lgApri(id, P)`: P è lo slot, `null` il gira pagine di sempre).
+
+### 29.1 Schermata
+
+- **«Spartito»** è in alto in ogni schermata dello slot (`spBtn` in `runHead`) e apre `#spartito`, che mostra sempre lo slot in corso, sulla pagina dove il frammento comincia (non sull'ultima vista).
+- **Striscia in alto:** ‹ per tornare allo slot, battute e brano, tempo dello slot e della sessione (toccandolo si mette in pausa), «Fatto» con il frammento che viene dopo. Sta sopra la pagina e non copre mai la musica. «Fatto» fa quello che fa nella schermata normale: chiude la ripetizione o lo slot, chiede il voto quando serve, poi la pagina passa al frammento dopo. Il cronometro è quello della sessione e non si ferma.
+- **Battute del frammento:** riquadro azzurro leggero con i bordi all'inizio e alla fine; nella ripetizione di contesto anche le due battute prima e dopo, tratteggiate. Un frammento su due pagine ha il riquadro su tutte e due.
+- **Menu ⋯:** slot precedente, salta, drop-out, torna allo slot, e le opzioni del gira pagine.
+- **In orizzontale** l'altezza è poca: i comandi del leggio stanno nella striscia.
+- Brano senza pagine: un messaggio al posto della pagina, la striscia funziona lo stesso.
+
+### 29.2 Dalla battuta alla pagina
+
+`LEGGIO[brano].bat`, preparato da `tools/girapagine/battute.py` (`data/leggio_battute.json`): per ogni battuta del catalogo sistema, x e semiminima del riferimento. Il testo del frammento («12-15», «1, 3, 5») diventa un elenco di battute (`battuteElenco`). `tools/girapagine/correggi_battute.py` corregge gli errori trovati controllando le pagine (Chopin op. 25 n. 7 spostato di una battuta, Scriabin op. 9 n. 2 dalla 28, stanghette di 13 righi) e `build.py` prende la mappa da quel file. Una trentina di righi ha ancora le battute divise in parti uguali. Nel Nabucco il Concertato ha una numerazione sua (`c`); nella Sinfonia l'errore può essere di una battuta.
+
+### 29.3 Ascolto
+
+- Con «Ascolta» acceso nello slot, il motore cerca solo nel frammento e due battute intorno: bastano poche note. Mentre segue tiene una seconda ipotesi, «hai ricominciato», poco probabile mentre suoni di fila, di più alla fine del frammento e soprattutto dopo un silenzio. Se vince, cursore e pagina tornano indietro da soli (`ins.riprese`). Dopo circa 3,6 secondi di silenzio alla fine torna pronto all'inizio.
+- A fine frammento la pagina non gira se non prosegui davvero.
+- «Trova» e un giro a mano cercano di nuovo nel frammento; con le battute sparse e lontane fra loro (buchi di più di 8) il motore lavora come fuori dai circuiti.
+- L'ascolto resta acceso passando al frammento dopo, anche se cambia brano.
+
+### 29.4 Quanto è provato
+
+Banco di § 28 (16 registrazioni vere di MAESTRO), con riverbero di stanza o rumore di fondo («fruscio») aggiunti al computer. «→»: prima e dopo la correzione delle ripartenze false (sotto). Il seme sceglie i frammenti; la correzione è tarata sul seme 1, il seme 3 non è mai servito per regolare niente.
+
+| condizione, seme | suonando di fila (48 prove): ripartenze false | ±1 battuta | ripetendo il frammento (160 riprese): ripartenze false | agganciato entro 2 s | ±1 battuta | mai agganciato |
+|---|---|---|---|---|---|---|
+| stanza 1 | 4 → 2 | 96 → 96% | 2 → 1 | 95 → 94% | 95 → 95% | 2 → 2 |
+| stanza 2 | 10 → 0 | 95 → 96% | 13 → 0 | 95 → 94% | 93 → 93% | 5 → 6 |
+| stanza 3 | 11 → 5 | 92 → 92% | 1 → 0 | 89 → 89% | 90 → 91% | 4 → 4 |
+| fruscio 1 | 34 → 11 | 90 → 93% | 3 → 1 | 94 → 93% | 95 → 95% | 2 → 2 |
+| fruscio 2 | 30 → 6 | 91 → 94% | 31 → 3 | 93 → 93% | 91 → 93% | 4 → 5 |
+| fruscio 3 | 34 → 11 | 88 → 91% | 2 → 0 | 86 → 86% | 89 → 89% | 9 → 9 |
+
+- **Confronto con la 5.3.2** sugli stessi frammenti (semi 1 e 2): con «Sempre» ±1 battuta 81-84%, col tasto a ogni ripresa 93-95%; entro 2 secondi 0-1% in tutti e due i casi (l'aggancio arriva dopo circa 2,7 s).
+- **Correzione delle ripartenze false.** Venivano quasi tutte dal ritorno all'inizio dopo 1 s di silenzio, che scattava anche nelle pause scritte e nei passaggi piano coperti dal rumore. Ora servono 3 s di silenzio cominciato vicino alla fine del frammento (`pAttesa`), e oltre la fine una ripartenza vuole prove più forti (`rVia`, `rSogliaVia`, `rConfVia`). In cambio, dopo una ripetizione il cursore torna all'inizio dopo circa 3,6 s di pausa invece di 1,6; se ricominci prima, torna appena suoni. Con il rumore le ripartenze false restano: 28 su 144 prove.
+- **Pagina a fine frammento:** nel silenzio il cursore avanza da solo, quindi dopo una pausa la pagina gira solo dopo 1,5 s di musica (`A.sil` in `lgAuto`).
+- **Senza un frammento noto** il motore è quello della 5.3.2: 3212 fotogrammi e 32 file di misura (brano intero e studio) identici, 48 schermate del gira pagine identiche.
+- **Limiti trovati:** mano sinistra sola non affidabile (±1 battuta 58%); mano destra sola 87%; attacchi nella cadenza dell'op. 9 n. 2; se nello slot suoni un altro punto del brano non se ne accorge, serve «Trova».
+- **Uso pratico**, in un browser che imita telefono e tablet: circuiti interi di 4 slot e 2 andate su 5 formati, con gli stessi dati salvati della schermata normale.
+- **Non provato:** telefono e tablet veri, microfono vero, pedale vero, APK. Il telefono in orizzontale mostra due pagine troppo piccole per leggere dal leggio. Dei frammenti su tre o quattro pagine si vedono al massimo due pagine alla volta, senza avviso.

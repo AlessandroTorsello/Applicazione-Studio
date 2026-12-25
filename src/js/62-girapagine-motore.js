@@ -257,7 +257,8 @@ const GPM = (function () {
       if (!(tot < 1e6)) { const q = tot === Infinity || tot !== tot ? 0 : 1e6 / tot; for (let i = 0; i < Q.length; i++) Q[i] *= q; for (let j = 0; j < m; j++) M[j] *= q; tot = q ? 1e6 : 0; }
       if (!(tot > 1)) { z.conta = 0; return false; }
       let s = 0, mg = -1, gl = 0; const w = 2 * W + 1; for (let j = 0; j < m; j++) { s += M[j]; if (j >= w) s -= M[j - w]; if (s > mg) { mg = s; gl = j; } }
-      z.conta = mg / (1 + tot) > o.rSoglia ? z.conta + 1 : 0; if (z.conta < o.rConf * fps) return false;
+      const via = c >= z.a + o.rVia * fps * Math.max(1, Math.exp(lr));   // sei oltre la fine da un po': quasi certo che stai proseguendo, ci vogliono prove più forti
+      z.conta = mg / (1 + tot) > (via ? o.rSogliaVia : o.rSoglia) ? z.conta + 1 : 0; if (z.conta < (via ? o.rConfVia : o.rConf) * fps) return false;
       const a0 = Math.max(0, gl - w + 1); let sp = 0, sv = 0, sm = 0; for (let k = 0; k < K; k++) for (let j = a0; j <= gl; j++) { const q = Q[k * m + j]; sm += q; sp += q * j; sv += q * Math.log(vel[k]); }
       // si riparte da lì: la seconda ipotesi diventa quella che si segue, e quella di prima passa in seconda (se era uno sbaglio, si torna indietro)
       for (let k = 0; k < K; k++) { const x = k * N + p0, y = k * m; for (let j = 0; j < m; j++) { const u = p0 + j, q = u >= lo && u < hi ? A[x + j] : 0; S[y + j] = Q[y + j] + q; } for (let u = lo; u < hi; u++) A[k * N + u] = 0; for (let j = 0; j < m; j++) A[x + j] = S[y + j] / (1 + tot); }
@@ -308,7 +309,7 @@ const GPM = (function () {
     }
     /* silenzio: va avanti ancora un momento (può essere una pausa scritta), poi si ferma con dolcezza e aspetta */
     function silenzio() { if (modo === 'segue' && n) {
-      if (zona) { zona.ult++; zona.muti++; if (zona.dopo >= 0) return; if (nMuti > o.pAttesa * fps && c >= zona.a - o.pFine * fps && c < zona.p1 + o.pFine * fps) { nMuti++; return pronto(); } }
+      if (zona) { zona.ult++; zona.muti++; if (zona.dopo >= 0) return; if (!nMuti) zona.c0 = c; if (nMuti > o.pAttesa * fps && Math.abs(zona.c0 - zona.a) < o.pFine * fps * Math.max(1, Math.exp(lr))) { nMuti++; return pronto(); } }
        if (++nMuti > o.attesa * fps) v *= Math.exp(-1 / (o.frena * fps)); c = Math.min(N - 1, c + v); pos = Math.round(c); } }
     function passo(f) {
       if (n === 0 && !f.y.some(x => x > 0)) return pos;   // prima del primo attacco non succede niente
@@ -383,9 +384,9 @@ const GPM = (function () {
     // segue: finestra (s), spostamenti piccoli, tempo di fondo, e quanto è dolce il cursore
     indietro: 4, avanti: 15, saltoLocale: 1e-6, cambioTempoSegue: 0.01, betaSegue: 0.3, betaTSegue: 0.15, maxTempo: 0.15, memoriaTempo: 2.5, riallinea: 1.2, dolce: 0.3, uMin: 0.15, uMax: 2.5, regolare: 0.5, vicino: 2, credMin: 1, credSec: 0.3, recupera: 1.5, raggio: 3, tempoFondo: 0.05, tempoSigma: 0.2, pesoDa: 0.2, stallo: 0.7, stalloMin: 0.3, saltoStallo: 1e-3, attivo: 1, attesa: 1, frena: 0.5,
     // passaggio: da dove si comincia, aggancio (s), finestra indietro, e ritorno all'inizio dopo tanto silenzio alla fine
-    pInizio: 0.8, pPrima: 0.1, pDentro: 0.1, pOvunque: 0.02, pMinimo: 0.6, pConf: 0.25, pSoglia: 0.9, pStoria: 0.6, pPazienza: 5, pIndietro: 1.5, pFine: 1.5, pAttesa: 1,
+    pInizio: 0.8, pPrima: 0.1, pDentro: 0.1, pOvunque: 0.02, pMinimo: 0.6, pConf: 0.25, pSoglia: 0.9, pStoria: 0.6, pPazienza: 5, pIndietro: 1.5, pFine: 1.5, pAttesa: 3,
     // ripartenza: probabilità a fotogramma mentre suoni, alla fine del frammento, dopo un vuoto; soglia e conferma
-    rSuona: 1e-7, rFine: 1e-4, rAttacchi: 1e-5, rPausa: 0.5, rMuto: 0.15, rVuoto: 0.5, rPieno: 1.2, rFuori: 0.1, rTempo: 0.3, rNoto: 0.8, rVicino: 1.2, rSoglia: 0.95, rConf: 0.25 };
+    rSuona: 1e-7, rFine: 1e-4, rAttacchi: 1e-5, rPausa: 0.5, rMuto: 0.15, rVuoto: 0.5, rPieno: 1.2, rFuori: 0.1, rTempo: 0.3, rNoto: 0.8, rVicino: 1.2, rSoglia: 0.95, rConf: 0.25, rVia: 3, rSogliaVia: 0.999, rConfVia: 0.8 };
 
   /* Durante la prova: raccoglie i fotogrammi non muti e il fotogramma di ogni cambio pagina. */
   function prova() {

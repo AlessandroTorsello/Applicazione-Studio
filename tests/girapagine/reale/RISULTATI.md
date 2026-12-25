@@ -76,3 +76,24 @@ Dati di Scriabin rifatti con le note dai MIDI (`prepara.py`: allineamento senza 
 | 3 s | 91% / 71% | 95% | 6 |
 | mai | 89% / 59% | non misurato | non misurato |
 Microfono rumoroso (12 esecuzioni, pausa 2 s): studio 92% / 72%.
+
+## 8. Frammento noto: `passaggio(da, a)` (5.4.0, 25/12/2026)
+`./corre.sh E tutti --audio stanza|fruscio --scenari frammento --np 2 --seme S --modo passaggio --cache` e `--scenari dritto --np 3`. Prima → dopo la correzione delle ripartenze false.
+
+| condizione, seme | suonando di fila (48 prove): ripartenze false | ±1 battuta | ripetendo il frammento (160 riprese): ripartenze false | agganciato entro 2 s | ±1 battuta | mai agganciato |
+|---|---|---|---|---|---|---|
+| stanza 1 | 4 → 2 | 96 → 96% | 2 → 1 | 95 → 94% | 95 → 95% | 2 → 2 |
+| stanza 2 | 10 → 0 | 95 → 96% | 13 → 0 | 95 → 94% | 93 → 93% | 5 → 6 |
+| stanza 3 | 11 → 5 | 92 → 92% | 1 → 0 | 89 → 89% | 90 → 91% | 4 → 4 |
+| fruscio 1 | 34 → 11 | 90 → 93% | 3 → 1 | 94 → 93% | 95 → 95% | 2 → 2 |
+| fruscio 2 | 30 → 6 | 91 → 94% | 31 → 3 | 93 → 93% | 91 → 93% | 4 → 5 |
+| fruscio 3 | 34 → 11 | 88 → 91% | 2 → 0 | 86 → 86% | 89 → 89% | 9 → 9 |
+
+Le misure di prima della correzione erano peggiori di quelle scritte durante lo sviluppo (0-1 ripartenze false suonando di fila).
+5.3.2 sugli stessi frammenti (`--motore prototipi/62-motore-5.3.2.js`, semi 1 e 2): `--modo sempre` ±1b 81, 84, 82, 84%; `--modo tasto` 95, 94, 94, 93%; entro 2 s 0-1%; agganci sbagliati 0-8.
+`intero,pratica --preme`: file identici alla 5.3.2, 16/16 in stanza e 16/16 in fruscio (tempi di calcolo esclusi).
+
+- Causa: 20 ripartenze false su 32 (stanza) e 59 su 81 (fruscio) venivano da `pronto()`, dopo 1 s di silenzio. `pAttesa` 1 → 3 s, contando da dove il silenzio è cominciato; `rVia` 3, `rSogliaVia` 0,999, `rConfVia` 0,8 oltre la fine.
+- Scartati: soglie severe ovunque (entro 2 s da 91 a 77-84%); `pAttesa` 2 (tornano i falsi nelle pause scritte); `rFuori`, `rFine`, `rTempo`: nessun guadagno netto.
+- Altri casi, solo seme 1 e stanza, ±1b prima → dopo: mano sinistra sola 62 → 58%, destra sola 88 → 87%, metronomo 93,5 → 93,7%, voce sintetica 92,7 → 92,8%, note sbagliate (10%) 95 → 95%, lento con errori 97 → 97%.
+- Limiti del banco: taratura e verifica usano le stesse 16 registrazioni; `frammento` ripete la stessa struttura di prove in tutti i casi, quindi le 32 prove non sono indipendenti; «entro 2 s» conta anche le riprese in cui il cursore era già al posto giusto.

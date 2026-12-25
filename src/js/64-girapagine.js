@@ -426,7 +426,7 @@ async function lgAccendi() {
     if (A.prova) { A.prova.aggiungi(fs); return; }
     fs.forEach(f => {
       if (f.muto) { A.ins.silenzio(); A.muti++; if (A.muti === 8) { A.muto = true; lgStato(); } return; }
-      if (A.muto) { A.muto = false; }
+      if (A.muto) { A.muto = false; A.sil = A.ins.pos; }
       if (A.muti > LG_PAUSA * E.fps && A.ins.modo === 'segue' && !A.ins.zona && lgPref().ascolto === 'sempre') lgCerca(A, A.ins.punto);
       A.muti = 0; A.ins.passo(f);
     });
@@ -455,7 +455,7 @@ function lgScorri(A) {
 function lgAuto(A) {
   const ins = A.ins, n = LG.sp.n, pos = ins.pos, pr = lgPref(), p = LG.p, fps = A.E.fps, vel = Math.max(0.3, ins.tempo);
   // 5.4: hai ricominciato il frammento: il cursore è tornato indietro e la pagina con lui (succede solo dentro lo slot)
-  const torna = ins.riprese !== (A.riprese || 0); if (torna) { A.riprese = ins.riprese; A.vis = null; if (LG.sopra) { LG.sopra = false; LG.taglio = null; lgMostra(); } }
+  const torna = ins.riprese !== (A.riprese || 0); if (torna) { A.riprese = ins.riprese; A.vis = null; A.sil = null; if (LG.sopra) { LG.sopra = false; LG.taglio = null; lgMostra(); } }
   const preso = torna || LG.modo !== 'segue' && ins.modo === 'segue'; if (LG.modo !== ins.modo) { LG.modo = ins.modo; lgStato(); }
   if (ins.modo !== 'segue') return;
   const due = lgDue(), ini = lgInizio(p), next = p < n - 1 ? lgInizio(p + 1) : Infinity;
@@ -464,7 +464,9 @@ function lgAuto(A) {
   let soglia = next + (due ? 1.5 : pr.meta ? 0 : -pr.anticipo) * fps * vel;
   // 5.4: il frammento finisce in questa pagina: quasi sempre lo ricominci, quindi si gira solo se prosegui davvero
   const vista = due ? (p + 2 < n ? lgInizio(p + 2) : Infinity) : next;   // fine di quello che si vede: con due pagine affiancate, la seconda
-  if (ins.zona && vista >= ins.zona[1]) { if (A.muti) return; soglia = Math.max(soglia, (due ? ins.zona[1] : next) + 1.5 * fps * vel); }
+  if (ins.zona && vista >= ins.zona[1]) { if (A.muti) return; soglia = Math.max(soglia, (due ? ins.zona[1] : next) + 1.5 * fps * vel);
+    // nel silenzio il cursore va avanti da solo: dopo una pausa si aspetta 1,5 s di musica, il tempo di capire se hai ricominciato
+    if (A.sil != null) soglia = Math.max(soglia, Math.min(A.sil, next + 2 * fps * vel) + 1.5 * fps * vel); }
   if (pos >= soglia) { lgVai(Math.max(p + 1, GPM.paginaDi(A.giri, pos, n, A.nRif, 0)), false); return; }
   // pagina che scorre: appena hai finito il primo rigo, sopra il tuo rigo compare la pagina seguente, e la linea scende con te
   if (pr.meta && !due && p < n - 1) {

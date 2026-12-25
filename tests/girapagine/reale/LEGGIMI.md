@@ -21,3 +21,4 @@ node qualita_omr.js                       # quante note suonate ci sono nel cata
 - `addestra/`: come è stata addestrata la rete (`scarica.py`, `spettri.js`, `addestra.py`); brani diversi da quelli del corpus.
 - `RISULTATI.md`: registro delle misure.
 - 5.3.1: aggiungere `--preme --perse` (tasto premuto alle ripartenze). Per Scriabin serve il leggio con le note dai MIDI e la verità rifatta con `prepara.py`.
+- 5.4.0: scenari `frammento` (studio dentro un circuito) e `dritto` (si suona di fila: ogni ripartenza è un errore), con `--modo passaggio|sempre|tasto`, `--seme`, `--np` (prove per esecuzione). Motore di confronto: `prototipi/62-motore-5.3.2.js`. Una correzione si tara sul seme 1 e si conferma su un seme mai usato.
