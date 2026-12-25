@@ -13,7 +13,8 @@ from scipy.io import wavfile
 
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
 SR = 22050
-SF = {'fluid': '/usr/share/sounds/sf2/FluidR3_GM.sf2', 'tim': '/usr/share/sounds/sf2/TimGM6mb.sf2'}
+SF_DIR = os.environ.get('SF2_DIR', '/usr/share/sounds/sf2')   # su Windows: la cartella dei soundfont
+SF = {'fluid': SF_DIR + '/FluidR3_GM.sf2', 'tim': SF_DIR + '/TimGM6mb.sf2'}
 rng = np.random.default_rng(7)
 BEAT = 0.5          # secondi per beat a tempo 1 (♩ = 120), 4 beat per battuta
 BAR = 4

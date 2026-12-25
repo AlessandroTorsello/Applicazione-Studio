@@ -83,6 +83,7 @@ const ACT = {
     if (await closeOpenFirst()) startSession();
   },
   fatto: () => onFatto(),
+  spartito: () => go('#spartito'),
   repback: () => repBack(),
   cucback: () => cucBack(),
   cucskip: () => cucSkip(),

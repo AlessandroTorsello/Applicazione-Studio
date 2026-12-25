@@ -167,10 +167,11 @@ function lgStatoNote(s) {
 /* ---------- il leggio: una pagina (o due affiancate), girata dall'ascolto ---------- */
 let LG = null;   // stato del leggio aperto
 const lgUltima = {};   // 5.2.1: pagina a cui eri, per tornarci dopo essere passato alla sessione
-function leggioEsci(schermata) { if (LG && schermata !== 'suona') lgChiudi(); }
+let lgGiro = 0;        // apertura in corso: quella vecchia si ferma se intanto se n'è chiesta un'altra
+function leggioEsci(schermata) { if (schermata === 'suona' || schermata === 'spartito') return; lgGiro++; if (LG) lgChiudi(); }
 function lgChiudi() {
   if (!LG) return;
-  lgUltima[LG.id] = LG.p;
+  if (!LG.slot) lgUltima[LG.id] = LG.p;
   lgStop(true);
   document.removeEventListener('keydown', LG.keys);
   window.removeEventListener('resize', LG.resize);
@@ -185,43 +186,56 @@ const LG_PAUSA = 1.2;   // s di silenzio dopo cui, con «sempre», cerca da dove
 const lgPref = () => Object.assign({ meta: true, anticipo: 1, cursore: 'battuta', ascolto: 'tasto' }, (D.leggio && D.leggio.pref) || {});
 function lgSalvaPref(p) { D.leggio = Object.assign({ tempi: {} }, D.leggio || {}); D.leggio.pref = p; save(); }
 
-SCREENS.suona = async id => {
-  if (LG && LG.id !== id) lgChiudi();
-  app.innerHTML = `<div class="lg" id="lg"><div class="lgpag" id="lg-pag"></div>
+SCREENS.suona = id => lgApri(id, null);
+/* P = slot della sessione aperta (5.4, 65-spartito.js) oppure null: allora è il gira pagine di sempre. */
+async function lgApri(id, P) {
+  const io = ++lgGiro; let riaccendi = false;
+  if (LG && (LG.id !== id || !!LG.slot !== !!P)) { riaccendi = !!(P && LG.slot && LG.ascolto && LG.A && LG.A.ins); lgChiudi(); }
+  app.innerHTML = `<div class="lg ${P ? 'conslot' : ''}" id="lg">${P ? lgStriscia(P) : ''}<div class="lgpag" id="lg-pag"></div>
     <button class="lgzona sx" id="lg-sx" aria-label="Pagina precedente"></button><button class="lgzona dx" id="lg-dx" aria-label="Pagina seguente"></button>
     <div class="lgbar" id="lg-bar">
-      <button class="lgb" id="lg-esci" aria-label="Esci">‹</button>
-      <span class="lgnum" id="lg-num"></span>${D.sessione_aperta ? `<button class="lgb lgses" id="lg-ses" aria-label="Torna alla sessione">Sessione <b data-live="sess">${fmtClock(D.sessione_aperta.timer.sess + tRun(D.sessione_aperta.timer))}</b></button>` : ''}
+      ${P ? '' : '<button class="lgb" id="lg-esci" aria-label="Esci">‹</button>'}
+      <span class="lgnum" id="lg-num"></span>${D.sessione_aperta && !P ? `<button class="lgb lgses" id="lg-ses" aria-label="Torna alla sessione">Sessione <b data-live="sess">${fmtClock(D.sessione_aperta.timer.sess + tRun(D.sessione_aperta.timer))}</b></button>` : ''}
       <span class="lgstato grow" id="lg-stato" role="status"></span>
       <button class="lgb" id="lg-opz" aria-label="Opzioni">⋯</button>
       <button class="lgb big trova" id="lg-trova" hidden>Trova</button>
       <button class="lgb big" id="lg-ascolta">Ascolta</button>
     </div></div>`;
-  const sp = await lgSpartito(id);
+  const gia = LG && LG.sp && LG.rif !== undefined, sp = gia ? LG.sp : await lgSpartito(id);
+  if (io !== lgGiro) { if (!gia && sp && sp.libera) sp.libera(); return; }
   if (!sp) { app.innerHTML = header('Gira pagine', '', '#leggio') + '<main class="wrap"><div class="empty"><b>Spartito non trovato</b><span>Forse è stato eliminato da questo dispositivo.</span></div></main>'; return; }
-  if (!LG) LG = { id, p: lgUltima[id] || 0, sopra: false, ascolto: false };
-  LG.sp = sp; LG.rif = await lgNote(sp).catch(() => null);
+  if (!LG) LG = { id, p: lgUltima[id] || 0, sopra: false, ascolto: false, riaccendi };
+  LG.sp = sp;
+  if (!gia) { const L = LG, r = await lgNote(sp).catch(() => null); L.rif = r; if (io !== lgGiro || LG !== L) return; }
+  if (LG.keys) { document.removeEventListener('keydown', LG.keys); window.removeEventListener('resize', LG.resize); }   // schermata ridisegnata con lo stesso spartito
+  const coperto = () => LG && LG.slot && $('#ov').classList.contains('on');   // nello slot, col foglio del voto aperto, il pedale non gira
   LG.keys = e => {
-    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || coperto()) return;
     if (['ArrowRight', 'PageDown', 'ArrowDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); lgGiraMano(1); }
     else if (['ArrowLeft', 'PageUp', 'ArrowUp', 'Backspace'].includes(e.key)) { e.preventDefault(); lgGiraMano(-1); }
   };
   document.addEventListener('keydown', LG.keys);
-  window.onAndroidKey = k => { if (k === 'volgiu' || k === 'avanti') lgGiraMano(1); else if (k === 'volsu' || k === 'indietro') lgGiraMano(-1); else if (k === 'playpausa') lgToggle(); };
+  window.onAndroidKey = k => { if (coperto()) return; if (k === 'volgiu' || k === 'avanti') lgGiraMano(1); else if (k === 'volsu' || k === 'indietro') lgGiraMano(-1); else if (k === 'playpausa') lgToggle(); };
   try { AND && AND.captureKeys && AND.captureKeys(true); AND && AND.fullscreen && AND.fullscreen(true); } catch (e) { }
   LG.resize = () => lgMostra();
   window.addEventListener('resize', LG.resize);
   $('#lg-sx').addEventListener('click', () => lgGiraMano(-1));
   $('#lg-dx').addEventListener('click', () => lgGiraMano(1));
   $('#lg-pag').addEventListener('click', () => lgBarra(true));
-  $('#lg-esci').addEventListener('click', () => goBack('#leggio'));
+  if ($('#lg-esci')) $('#lg-esci').addEventListener('click', () => goBack('#leggio'));
   if ($('#lg-ses')) $('#lg-ses').addEventListener('click', () => go('#run'));
   $('#lg-ascolta').addEventListener('click', () => lgToggle());
   $('#lg-trova').addEventListener('click', () => lgTrova());
   $('#lg-opz').addEventListener('click', () => lgOpzioni());
   requestWake();
-  lgMostra(); lgBarra(true); lgSempre();
-};
+  if (P) lgSlot(P);
+  lgTasti(); lgMostra(); lgBarra(true);
+  if (LG.riaccendi) { LG.riaccendi = false; lgStart(); } else lgSempre();
+}
+function lgTasti() {
+  const b = $('#lg-ascolta'); if (!b || !LG) return;
+  b.textContent = LG.ascolto ? 'Ferma' : 'Ascolta'; b.classList.toggle('on', !!LG.ascolto); $('#lg-trova').hidden = !(LG.A && LG.A.ins);
+}
 /* «Ascolta sempre»: si accende da solo, ma solo se c'è già qualcosa da seguire (la prova si comincia sempre col tasto) */
 function lgSempre() { if (LG && LG.rif && !LG.ascolto && !LG.avvio && lgPref().ascolto === 'sempre') lgStart(); }
 const lgDue = () => innerWidth > innerHeight * 1.15 && LG.sp.n > 1;   // tablet in orizzontale: due pagine affiancate
@@ -237,8 +251,8 @@ function lgMostra() {
   else el.innerHTML = `<div class="lguna">${img(p)}</div>`;
   $('#lg-num').textContent = lgDue() && p + 1 < n ? `${p + 1}-${p + 2} / ${n}` : `${p + 1} / ${n}`;
   el.insertAdjacentHTML('beforeend', '<div class="lgcur" id="lg-cur" hidden><div class="vsu"></div><div class="vsu"></div><div class="vgiu"></div><div class="riga"></div><div class="batt"></div><div class="linea"></div></div>');
-  $$('img', el).forEach(im => { if (!im.complete) im.addEventListener('load', () => { lgTaglia(); lgCursore(); }, { once: true }); });
-  lgTaglia(); lgStato(); lgCursore();
+  $$('img', el).forEach(im => { if (!im.complete) im.addEventListener('load', () => { lgTaglia(); lgCursore(); lgSegni(); }, { once: true }); });
+  lgTaglia(); lgStato(); lgCursore(); lgSegni();
 }
 /* Dove tagliare (frazione dell'altezza della pagina): poco sopra il rigo che stai suonando. Con la posizione delle battute
    (geo) è l'alto del tuo sistema; senza, una stima dal punto della pagina in cui sei (sempre un po' più in alto). */
@@ -264,6 +278,7 @@ function lgTaglia() {
   $$('img.alto', m).forEach(x => { x.style.clipPath = `inset(0 0 ${(100 - q * 100).toFixed(2)}% 0)`; });
   $$('img.basso', m).forEach(x => { x.style.clipPath = `inset(${pc}% 0 0 0)`; });
   const l = $('.lgtaglio', m); if (l) l.style.top = pc + '%';
+  lgSegni();
 }
 /* 5.2.3: cursore sulla pagina mentre suoni. Stile «battuta» (riga appena colorata, battuta più forte, linea) o «riga»
    (il resto della pagina attenuato, linea). Serve la posizione delle battute (geo), che hanno solo gli spartiti con le note. */
@@ -336,13 +351,13 @@ function lgGiraMano(d) {
   if (d > 0 && LG.sopra) { LG.sopra = false; LG.taglio = null; LG.p = Math.min(n - 1, LG.p + 1); lgMostra(); }
   else lgVai(LG.p + d, false);
   if (A && A.prova) A.prova.gira(LG.p);
-  else if (A && lgPref().ascolto === 'sempre') lgCerca(A);
+  else if (A && lgPref().ascolto === 'sempre') lgCercaQui(A);
   else if (A) lgStop();
 }
 /* Tasto «Trova»: cerca di nuovo il punto, a partire dalla pagina (o dalle due pagine) aperta. L'app può spostarsi lontano solo quando cerca. */
 function lgTrova() {
   const A = LG && LG.A; if (!A || !A.ins) return;
-  lgCerca(A); lgBarra(true);
+  lgCercaQui(A); lgBarra(true);
 }
 function lgCerca(A, qui) { A.ins.cerca(lgInizio(LG.p), lgFineAperta(), qui); A.vis = null; LG.modo = 'cerca'; lgCursore(); lgStato(); }
 function lgFineAperta() { const A = LG.A, q = LG.p + (lgDue() ? 2 : 1); return q < LG.sp.n ? lgInizio(q) : A.nRif; }
@@ -358,7 +373,7 @@ function lgStato(t) {
   if (!LG.ascolto) { el.textContent = cv ? `Leggo le note: pagina ${cv.fatte + 1} di ${LG.sp.n}` : LG.rif ? '' : 'Gira a mano, oppure premi Ascolta per la prova'; el.className = 'lgstato grow' + (cv ? ' pausa' : ''); return; }
   if (A && A.prova) { el.textContent = 'Prova: giri tu, io imparo'; el.className = 'lgstato grow rec'; return; }
   if (!A || !A.ins) return;
-  const segue = A.ins.modo === 'segue', b = segue && A.battuta ? A.battuta(A.ins.pos) : null;
+  const segue = A.ins.modo === 'segue', b = !segue ? null : LG.fr ? lgNumero(A) : A.battuta ? A.battuta(A.ins.pos) : null;
   el.className = 'lgstato grow ' + (A.muto ? 'pausa' : segue ? 'ok' : 'incerto');
   el.textContent = segue ? (b ? (innerWidth < 600 ? 'b. ' : 'Segue · b. ') + b : 'Segue') : A.muto || !A.ins.n ? 'In ascolto' : 'Cerco dove sei…';
 }
@@ -389,7 +404,7 @@ async function lgAccendi() {
   const R = LG.rif;
   if (R && R.tipo === 'note') {
     const X = LG.X && LG.X.R === R && LG.X.fps === E.fps ? LG.X.X : GPM.rifDaNote(R.P, E.fps, {}); LG.X = { R, fps: E.fps, X };
-    A.frames = X.frames; A.giri = X.giri; A.nRif = X.frames.length; A.P = R.P;
+    A.frames = X.frames; A.giri = X.giri; A.nRif = X.frames.length; A.P = R.P; A.fDi = X.fDi;
     const mf = R.P.misure.map(q => X.fDi(q));
     A.mf = mf; A.geo = R.P.geo && R.P.geo.length === mf.length ? R.P.geo : null;
     A.battuta = R.P.numeri ? k => { let i = 0; while (i + 1 < mf.length && mf[i + 1] <= k) i++; return R.P.numeri[i]; } : null;
@@ -399,6 +414,7 @@ async function lgAccendi() {
   if (A.frames && A.frames.length > 10) {
     const q = LG.p + (lgDue() ? 2 : 1), n = LG.sp.n;
     A.ins = GPM.inseguitore(A.frames, { fps: E.fps, da: GPM.inizioPagina(A.giri, LG.p, n, A.nRif), a: q < n ? GPM.inizioPagina(A.giri, q, n, A.nRif) : A.nRif });
+    const z = lgZona(A); if (z) A.ins.passaggio(z[0], z[1]);   // 5.4: nello slot si sa quale frammento stai studiando
   }
   else { A.prova = GPM.prova(); A.prova.gira(LG.p); A.provaDa = LG.p; }
   proc.onaudioprocess = ev => {
@@ -408,14 +424,14 @@ async function lgAccendi() {
     fs.forEach(f => {
       if (f.muto) { A.ins.silenzio(); A.muti++; if (A.muti === 8) { A.muto = true; lgStato(); } return; }
       if (A.muto) { A.muto = false; }
-      if (A.muti > LG_PAUSA * E.fps && A.ins.modo === 'segue' && lgPref().ascolto === 'sempre') lgCerca(A, A.ins.punto);
+      if (A.muti > LG_PAUSA * E.fps && A.ins.modo === 'segue' && !A.ins.zona && lgPref().ascolto === 'sempre') lgCerca(A, A.ins.punto);
       A.muti = 0; A.ins.passo(f);
     });
     const ora = performance.now(); A.tA = ora; if (LG.A === A) lgAuto(A); if (!A.tS || ora - A.tS > 400) { A.tS = ora; lgStato(); }
   };
   src.connect(proc); proc.connect(zero); zero.connect(ctx.destination);
   LG.A = A; LG.ascolto = true; LG.modo = null;
-  $('#lg-ascolta').textContent = 'Ferma'; $('#lg-ascolta').classList.add('on'); $('#lg-trova').hidden = !A.ins;
+  lgTasti();
   if (A.geo && A.ins) requestAnimationFrame(() => lgScorri(A));
   lgStato(); lgBarra(true);
 }
@@ -435,7 +451,9 @@ function lgScorri(A) {
    apre la pagina del punto trovato. */
 function lgAuto(A) {
   const ins = A.ins, n = LG.sp.n, pos = ins.pos, pr = lgPref(), p = LG.p, fps = A.E.fps, vel = Math.max(0.3, ins.tempo);
-  const preso = LG.modo !== 'segue' && ins.modo === 'segue'; if (LG.modo !== ins.modo) { LG.modo = ins.modo; lgStato(); }
+  // 5.4: hai ricominciato il frammento: il cursore è tornato indietro e la pagina con lui (succede solo dentro lo slot)
+  const torna = ins.riprese !== (A.riprese || 0); if (torna) { A.riprese = ins.riprese; A.vis = null; if (LG.sopra) { LG.sopra = false; LG.taglio = null; lgMostra(); } }
+  const preso = torna || LG.modo !== 'segue' && ins.modo === 'segue'; if (LG.modo !== ins.modo) { LG.modo = ins.modo; lgStato(); }
   if (ins.modo !== 'segue') return;
   const due = lgDue(), ini = lgInizio(p), next = p < n - 1 ? lgInizio(p + 1) : Infinity;
   if (preso && (pos < ini || pos >= (due && p + 2 < n ? lgInizio(p + 2) : next))) { lgVai(GPM.paginaDi(A.giri, pos, n, A.nRif, 0), false); return; }
@@ -455,7 +473,7 @@ async function lgStop(silenzioso) {
   const A = LG && LG.A; if (!A) return;
   try { A.proc.disconnect(); A.src.disconnect(); A.zero.disconnect(); A.stream.getTracks().forEach(t => t.stop()); A.ctx.close(); } catch (e) { }
   LG.A = null; LG.ascolto = false; lgCursore();
-  const b = $('#lg-ascolta'); if (b) { b.textContent = 'Ascolta'; b.classList.remove('on'); $('#lg-trova').hidden = true; }
+  lgTasti();
   lgStato(); lgBarra(true);
   if (A.prova && !silenzioso) {
     const r = A.prova.fine();
@@ -469,7 +487,7 @@ async function lgStop(silenzioso) {
 const LG_ASCOLTO = { tasto: 'Cerca dove sei quando premi Ascolta o Trova. Se giri a mano si spegne.', sempre: 'Si accende quando apri lo spartito. Se giri a mano o ti fermi un momento, cerca da solo dove riprendi.' };
 function lgOpzioni() {
   const pr = lgPref(), R = LG.rif;
-  openSheet(`<h2>Opzioni del gira pagine</h2>
+  openSheet(`${LG.slot ? lgOpzSlot() : ''}<h2>Opzioni del gira pagine</h2>
     <label class="opt"><input type="checkbox" id="lgo-meta" ${pr.meta ? 'checked' : ''}><span><b>Pagina che scorre</b><span class="small muted">Finito il primo rigo, sopra il rigo che stai suonando compare già l'inizio della pagina seguente; il tuo rigo resta dov'è. Un giro un po' in ritardo o in anticipo non ti ferma.</span></span></label>
     <label class="opt"><input type="checkbox" id="lgo-inv" ${pr.inverti ? 'checked' : ''}><span><b>Pagine scure col tema scuro</b><span class="small muted">Altrimenti restano bianche.</span></span></label>
     <div class="label" style="margin:12px 0 6px">Ascolto</div>

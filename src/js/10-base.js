@@ -385,7 +385,7 @@ function render() {
   fn(...parts.slice(1));
   bindScores(app);
   leggioEsci(parts[0]);
-  if (parts[0] !== 'run' && parts[0] !== 'suona') releaseWake();
+  if (parts[0] !== 'run' && parts[0] !== 'suona' && parts[0] !== 'spartito') releaseWake();
   if (!ticker && D.sessione_aperta && $('[data-live]')) ticker = setInterval(liveTick, 1000);
   lastRender = Date.now();
   window.scrollTo(0, 0);

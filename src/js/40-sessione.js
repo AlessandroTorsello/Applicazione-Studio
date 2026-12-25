@@ -167,7 +167,7 @@ document.addEventListener('visibilitychange', () => {
   const S = D.sessione_aperta;
   if (document.visibilityState === 'hidden') { if (S) S.timer.hid = Date.now(); save(); return; }
   if (!S) return;
-  if (location.hash === '#run' && S.timer.since) requestWake();
+  if ((location.hash === '#run' && S.timer.since) || location.hash === '#spartito') requestWake();
   const from = S.timer.hid; delete S.timer.hid;
   checkStale(from);
 });
@@ -177,7 +177,7 @@ function runHead(S, extra) {
   const { c, a, s } = S.pos, circ = S.circuiti[c], sl = circ.slot[s], T = S.timer, running = !!T.since, pr = progress(S);
   const chips = circ.slot.map((x, i) => `<span class="chip ${i === s ? 'cur' : i < s ? 'done' : ''} ${isDropped(S, c, a, x) ? 'drop' : ''}">${esc(x.etichetta)}</span>`).join('');
   return `<div class="runh ${running ? '' : 'paused'}">
-    <div class="l1"><span class="grow">Circuito ${circ.n} · Andata ${a}/${circ.andate_previste} · Slot ${esc(sl.etichetta)}</span>${gpBtn()}<button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
+    <div class="l1"><span class="grow">Circuito ${circ.n} · Andata ${a}/${circ.andate_previste} · Slot ${esc(sl.etichetta)}</span>${spBtn(S)}${gpBtn()}<button class="ib" data-act="runmenu" aria-label="Menu della sessione">⋯</button></div>
     ${extra.lines || ''}
     <div class="pos">${chips}${extra.dots || ''}</div>
     <div class="progrow"><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.tot}" aria-valuenow="${pr.done}" aria-label="Avanzamento della sessione"><span style="width:${(pr.done / pr.tot * 100).toFixed(1)}%"></span></div><span>slot ${pr.done + 1} di ${pr.tot}</span></div>

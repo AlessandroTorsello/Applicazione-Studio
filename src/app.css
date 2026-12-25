@@ -603,3 +603,28 @@ details.reg{margin:0 0 8px}
 .lgcur.riga .vsu,.lgcur.riga .vgiu{background:rgba(255,255,255,.66)}
 .lgpag.inv .lgcur.riga .vsu,.lgpag.inv .lgcur.riga .vgiu{background:rgba(0,0,0,.62)}
 .lgcur.riga .riga,.lgcur.riga .batt{display:none}
+/* 5.4: spartito nel circuito. Striscia dello slot in alto (non copre mai la musica) e battute del frammento segnate */
+.spb{width:auto;padding:0 12px;font-size:var(--t-sm);font-weight:700}
+.lg.conslot{--ls:calc(56px + env(safe-area-inset-top))}
+.lg.conslot .lgpag,.lg.conslot .lgzona{top:var(--ls)}
+.lg.conslot .lgpag,.lg.conslot .lgzona{bottom:calc(68px + env(safe-area-inset-bottom))}
+.lg.conslot .lgdue{grid-template-rows:100%}
+.lgslot .grow,.lg.conslot .lgbar .grow{flex:1;min-width:0}
+/* in orizzontale l'altezza è poca: i comandi del leggio stanno nella striscia, accanto allo slot */
+@media (orientation:landscape) and (min-width:640px){
+  .lg.conslot .lgpag,.lg.conslot .lgzona{bottom:0}
+  .lg.conslot .lgslot{right:50%}
+  .lg.conslot .lgbar,.lg.conslot .lgbar.nascosta{left:50%;right:0;top:0;bottom:auto;height:var(--ls);padding:env(safe-area-inset-top) 6px 0;border-radius:0;background:#141416;opacity:1;transform:none;pointer-events:auto}
+}
+.lgslot{position:absolute;top:0;left:0;right:0;height:var(--ls);padding:env(safe-area-inset-top) 6px 0;z-index:3;display:flex;align-items:center;gap:6px;background:#141416;color:#f3f4f6;font-size:var(--t-sm)}
+.lsinfo{min-width:0;line-height:1.2}
+.lsinfo b,.lsinfo span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lsinfo b{font-size:var(--t-md,1rem);color:inherit}.lsinfo span{font-size:var(--t-xs);opacity:.75}
+.lstempo{font-size:var(--t-sm);line-height:1.15;padding:4px 8px;font-variant-numeric:tabular-nums;text-align:center}
+.lstempo b,.lstempo>span{display:block}.lstempo>span{font-size:var(--t-xs);opacity:.75;white-space:nowrap}
+.lgslot.paused .lstempo{color:#f2b84b}
+.lsfatto{max-width:46%;line-height:1.15;padding:5px 14px!important;overflow:hidden;white-space:nowrap}
+.lsfatto small{display:block;font-size:var(--t-xs);font-weight:500;opacity:.75;overflow:hidden;text-overflow:ellipsis}
+.lgseg{position:absolute;pointer-events:none;background:rgba(33,102,190,.08);border:solid #2166be;border-width:0 3px;border-radius:4px}
+.lgseg.ctx{background:rgba(33,102,190,.04);border-width:0;outline:1px dashed rgba(33,102,190,.5);outline-offset:-1px}
+.lgpag.inv .lgseg{background:rgba(120,175,255,.16);border-color:#78afff}
