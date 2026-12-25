@@ -18,7 +18,7 @@ Uso: python3 degrada.py <ingresso_24k.wav> <uscita.wav> --cond stanza [--seme 1]
 import sys, argparse
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, sosfilt, fftconvolve
+from scipy.signal import butter, sosfilt, oaconvolve
 
 ap = argparse.ArgumentParser()
 ap.add_argument('inp'); ap.add_argument('out')
@@ -70,7 +70,7 @@ if C.get('altoparlanti'):
     sos = butter(2, [170, 240], 'band', fs=sr, output='sos'); y = y + 1.0 * sosfilt(sos, y)
 if C['rt60'] > 0:
     h = rir(C['rt60'], sr)
-    rev = fftconvolve(y, h)[: len(y)].astype(np.float32)
+    rev = oaconvolve(y, h)[: len(y)].astype(np.float32)   # a blocchi: su un'ora di audio la FFT intera chiede 6 GB
     # rapporto diretto/riverbero in energia
     g = rms(y) / rms(rev) * 10 ** (-C['drr'] / 20)
     y = y + g * rev
@@ -85,8 +85,8 @@ y = y * (10 ** (C['livello'] / 20) / liv)
 # rumore di fondo: rosa (ventola) + marrone (traffico), stazionario
 n = len(y)
 w = rng.standard_normal(n).astype(np.float32)
-W = np.fft.rfft(w); f = np.fft.rfftfreq(n, 1 / sr); f[0] = 1
-rosa = np.fft.irfft(W / np.sqrt(f), n); marrone = np.fft.irfft(W / f, n)
+W = np.fft.rfft(w).astype(np.complex64); f = np.fft.rfftfreq(n, 1 / sr).astype(np.float32); f[0] = 1; del w
+rosa = np.fft.irfft(W / np.sqrt(f), n).astype(np.float32); marrone = np.fft.irfft(W / f, n).astype(np.float32); del W, f
 rum = rosa / rms(rosa) + 0.7 * marrone / rms(marrone)
 sos = butter(2, C['hp'], 'high', fs=sr, output='sos'); rum = sosfilt(sos, rum)
 rum = rum / rms(rum) * 10 ** ((C['livello'] - C['snr']) / 20)

@@ -224,13 +224,14 @@ function resetSheet() {
 function newsSheet() {
   openSheet(`<h2>Novità della versione 5</h2>
     <ul class="news">
-      <li><b>Telefono e tablet insieme (5.2).</b> In Impostazioni › Google Drive collega i due dispositivi allo stesso account: i dati si uniscono da soli quando apri o chiudi l'app, e ogni giorno un backup va nella cartella «Summum Studium» del tuo Drive.</li>
+      <li><b>Spartito nel circuito (5.4).</b> «Spartito», nello slot, apre la pagina del frammento a schermo intero. «Fatto» passa a quello dopo senza uscire; il cronometro continua.</li>
+      <li><b>Telefono e tablet insieme (5.2).</b> Collega lo stesso account in Impostazioni › Google Drive: i dati si uniscono da soli e ogni giorno un backup va nel tuo Drive.</li>
       <li><b>Gira pagine (5.2),</b> nella barra in basso e, durante la sessione, con l'icona in alto: un brano che studi o qualsiasi PDF. Ascolta e gira da sola.</li>
       <li><b>Pause come in Anki (5.1).</b> Contano tutti i voti del passaggio: Lento e poi Quasi torna prima di un Quasi al primo voto. Stabilità, difficoltà e tenuta sono nella sua pagina.</li>
       <li><b>Tarate sui tuoi ritest (5.1),</b> brano per brano. Molte si accorciano: all'inizio trovi più passaggi da ripassare. Se sono troppi, abbassa la retention in Analisi › Carico.</li>
       <li><b>Analisi</b>, nella barra in basso: Carico, Brani (la mappa, con le zone ferme) e Passaggi (chi è fermo, che cosa unire). Sigle e regole sono in Impostazioni.</li>
       <li><b>Un tocco per slot.</b> Dopo il voto, «Fatto, 4 su 4» chiude lo slot. Varianti, note e guida Rep per Rep sono in «Altro».</li>
-      <li><b>Massimo al giorno</b> calcolato sui giorni in cui studi davvero. Se è troppo, si rinvia chi è meno in ritardo.</li>
+      <li><b>Massimo al giorno</b> calcolato sui giorni in cui studi davvero.</li>
       <li><b>Regge</b> fissa il primo circuito dopo 3 giorni.</li>
       <li><b>Circuiti rimasti:</b> se chiudi prima, li ritrovi in Oggi.</li>
       <li><b>Unisci e dividi:</b> due passaggi vicini e stabili si uniscono con un tocco; se poi scendono, tornano com'erano.</li>

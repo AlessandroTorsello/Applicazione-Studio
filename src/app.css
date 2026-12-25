@@ -607,7 +607,7 @@ details.reg{margin:0 0 8px}
 .spb{width:auto;padding:0 12px;font-size:var(--t-sm);font-weight:700}
 .lg.conslot{--ls:calc(56px + env(safe-area-inset-top))}
 .lg.conslot .lgpag,.lg.conslot .lgzona{top:var(--ls)}
-.lg.conslot .lgpag,.lg.conslot .lgzona{bottom:calc(68px + env(safe-area-inset-bottom))}
+.lg.conslot .lgpag,.lg.conslot .lgzona{bottom:calc(76px + env(safe-area-inset-bottom))}
 .lg.conslot .lgdue{grid-template-rows:100%}
 .lgslot .grow,.lg.conslot .lgbar .grow{flex:1;min-width:0}
 /* in orizzontale l'altezza è poca: i comandi del leggio stanno nella striscia, accanto allo slot */

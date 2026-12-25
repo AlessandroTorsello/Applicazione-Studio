@@ -13,7 +13,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => { errs.push('finestra di sistema: ' + d.message()); d.dismiss(); });
   const shot = async name => { if (shots) { await w(250); await p.screenshot({ path: `${shots}/${name}.png`, fullPage: true }); } };
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '5.3.2', 'versione 5.3.2');
+  ok(await p.evaluate(() => APP_VERSION) === '5.4.0', 'versione 5.4.0');
 
   /* op111: Pr Pronto di 16 giorni fa (tocca fra 5) · Nr Non regge di 3 giorni fa (in ritardo) · Qt Quasi di 25 giorni fa
      (tetto 28 giorni dal voto) · Ok Pronto di oggi (21 > 11: non si sposta) · Cy col ciclo intensivo · Nu nuovo */

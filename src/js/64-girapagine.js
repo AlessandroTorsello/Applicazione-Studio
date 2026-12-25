@@ -458,7 +458,9 @@ function lgAuto(A) {
   const due = lgDue(), ini = lgInizio(p), next = p < n - 1 ? lgInizio(p + 1) : Infinity;
   if (preso && (pos < ini || pos >= (due && p + 2 < n ? lgInizio(p + 2) : next))) { lgVai(GPM.paginaDi(A.giri, pos, n, A.nRif, 0), false); return; }
   // «Pagina che scorre» gira quando la seguente comincia; se no con l'anticipo scelto. Con due pagine affiancate, 1,5 s dopo
-  const soglia = next + (due ? 1.5 : pr.meta ? 0 : -pr.anticipo) * fps * vel;
+  let soglia = next + (due ? 1.5 : pr.meta ? 0 : -pr.anticipo) * fps * vel;
+  // 5.4: il frammento finisce in questa pagina: quasi sempre lo ricominci, quindi si gira solo se prosegui davvero
+  if (ins.zona && next >= ins.zona[1]) { if (A.muti) return; soglia = Math.max(soglia, next + 1.5 * fps * vel); }
   if (pos >= soglia) { lgVai(Math.max(p + 1, GPM.paginaDi(A.giri, pos, n, A.nRif, 0)), false); return; }
   // pagina che scorre: appena hai finito il primo rigo, sopra il tuo rigo compare la pagina seguente, e la linea scende con te
   if (pr.meta && !due && p < n - 1) {
