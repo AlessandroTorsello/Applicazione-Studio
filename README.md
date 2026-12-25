@@ -54,6 +54,7 @@ node tests/girapagine_tempo.js /tmp/gp_audio             # 5.2.2: tempi da 0,35Ã
 node tests/v520gp.js /tmp/gp_audio                       # 5.2: gira pagine nell'app con un microfono finto, PDF caricato, prova
 node tests/v540motore.js /tmp/gp_audio                  # 5.4: senza frammento uguale alla 5.3.2, casi limite di passaggio(da, a)
 node tests/v540.js /tmp/gp_audio                         # 5.4: spartito nel circuito, con pagine disegnate e microfono finto
+node tests/confronto532.js <cartella>                    # 5.4: schermate del gira pagine uguali alla 5.3.2 (serve anche la 5.3.2 compilata)
 node tests/v520omr.js <cartella modelli omr>             # 5.2: lettura delle note dentro l'app da una pagina vera (si salta senza modelli)
 ```
 
