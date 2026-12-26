@@ -129,3 +129,18 @@ Giro giusto = tra 4 s prima e 1,5 s dopo il cambio di pagina vero. `prova.js --s
 - Valori: `beta` 0,3; `stanca` 0,2 e, fuori dalla pagina, `stancaFuori` 0; `sogliaFuori` 0,99; `confFuori` 7; `avanti` 10; `credMin` 0,5; `credSec` 0,2; `recupera` 0,5. In `nelFrammento` restano quelli di prima: con un frammento noto le uscite sono identiche (3 casi).
 - Sulle nuove il guadagno è piccolo e **il brano intero non è affidabile**: dopo un aggancio sbagliato o un filo perso il cursore resta altrove per minuti (Clair de lune da 4 s in poi). La Waldstein peggiora, da 8 a 1 giro giusto su 13. Le nuove ora non valgono più come verifica.
 - Le prime tre righe sono misurate con `confFuori` 8; 7 dà gli stessi giri nei primi 60 s delle registrazioni di telefono.
+
+## 11. Brano intero: si ritrova da solo (26/12/2026)
+Prima = motore di partenza del § 10 (stesso comportamento della 5.4.0 sul brano intero); dopo = guardia più tempo di partenza (`conTempo`). Verità e misura come nel § 10. Le 15 esecuzioni della verifica sono state scaricate, allineate e provate a motore bloccato, una volta sola, e nessuna è stata esclusa.
+
+| registrazioni | giri giusti | pagina giusta | ±1 battuta | tempo perso |
+|---|---|---|---|---|
+| **verifica, 15, mai usate** | **56 → 77 su 99** | 79,9 → 91,9% | 63,0 → 83,6% | 1444 → 474 s |
+| da concerto, 16, stanza (prima = § 10) | 141 → 142 su 156 | 98,3 → 98,5% | 95,5 → 95,9% | 222 → 169 s |
+| da concerto, 16, fruscio (prima = § 10) | 131 → 135 su 156 | 96,5 → 97,8% | 89,9 → 92,2% | 542 → 348 s |
+
+- Nella verifica 6 esecuzioni sono di brani già visti nello sviluppo, con altri pianisti; 9 di brani nuovi. Di tre si sa dal titolo che sono di telefono (Scherzo op. 31, op. 10 n. 5 e n. 8); delle altre non è noto il microfono.
+- Guardia provata su 37 registrazioni prima della verifica: senza il confronto delle prove (`gE`) salta ai passaggi paralleli mentre segue bene (tel-v 51 → 48 giri); con `gE` 80 no. La versione a blocchi (`guardia`) costa circa un terzo della ricerca completa e dà quasi gli stessi numeri (96 → 94 su 145).
+- `conTempo` (scherzi 2 e 3, valzer op. 18): 11 → 29 giri giusti su 38. Regola ricavata da soli tre brani.
+- Restano: ritardi di 2-6 s dopo un filo perso, e salti sbagliati a un passaggio parallelo (op. 118 n. 2, da b. 34 a b. 123, 84 s; Ballata n. 1, da b. 71 a b. 170, 43 s). Nell'op. 118 n. 2 la pagina giusta peggiora in entrambe le esecuzioni (94 → 84%, 86 → 80%).
+- Costo sul PC mentre segue: 2,4 ms per fotogramma nel brano più lungo (prima 0,3), su 43 disponibili. Non misurato su un telefono.
