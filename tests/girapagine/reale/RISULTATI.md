@@ -144,3 +144,25 @@ Prima = motore di partenza del § 10 (stesso comportamento della 5.4.0 sul brano
 - `conTempo` (scherzi 2 e 3, valzer op. 18): 11 → 29 giri giusti su 38. Regola ricavata da soli tre brani.
 - Restano: ritardi di 2-6 s dopo un filo perso, e salti sbagliati a un passaggio parallelo (op. 118 n. 2, da b. 34 a b. 123, 84 s; Ballata n. 1, da b. 71 a b. 170, 43 s). Nell'op. 118 n. 2 la pagina giusta peggiora in entrambe le esecuzioni (94 → 84%, 86 → 80%).
 - Costo sul PC mentre segue: 2,4 ms per fotogramma nel brano più lungo (prima 0,3), su 43 disponibili. Non misurato su un telefono.
+
+## 12. Passaggi gemelli e ritardi (26/12/2026)
+Prima = motore del § 11; dopo = due guardie, una su tutto il brano e una attorno al cursore. Misura come nel § 10. Le registrazioni della verifica sono state scaricate e allineate apposta e provate a motore bloccato. La prova è stata fatta due volte: dopo la prima (208 giri, 97,6%, 842 s) le prove su audio sintetico hanno mostrato due scatti a 0,35× e piccoli ritorni indietro del cursore; corretti questi (`gDi`, `lento`) senza guardare la verifica, è stata ripetuta. La tabella riporta la seconda.
+
+| registrazioni | giri giusti | pagina giusta | ±1 battuta | tempo perso |
+|---|---|---|---|---|
+| **verifica, 31, mai usate** | **184 → 208 su 238** | 92,4 → 97,5% | 81,5 → 88,9% | 1603 → 850 s |
+| di queste, 7 di 4 brani mai provati | 44 → 55 su 64 | 89,9 → 98,1% | 73,1 → 86,7% | 495 → 187 s |
+| § 11, 15 (guardate per regolare) | 77 → 85 su 99 | 91,9 → 97,5% | 83,6 → 90,4% | 474 → 170 s |
+| § 10, 21 (guardate per regolare) | 112 → 120 su 145 | 88,9 → 93,9% | 81,7 → 85,6% | 916 → 705 s |
+| § 9, 16 | 86 → 87 su 93 | 97,5 → 99,0% e 99,2 → 99,3% | 92,5 → 94,2% e 94,4 → 95,9% | 142 → 94 s |
+| da concerto, 16, stanza | **142 → 136** su 156 | 98,5 → 98,3% | 95,9 → 96,6% | 169 → 141 s |
+| da concerto, 16, fruscio | 135 → 134 su 156 | 97,8 → 97,2% | 92,2 → 93,0% | 348 → 324 s |
+
+- Verifica: 34 registrazioni nuove, 3 escluse prima della prova perché i due allineamenti concordano su meno del 60% (Patetica due volte, op. 23 n. 5 una). Sono quasi tutte di saggi e amatori; il microfono non è noto, quindi non si può dire quante siano di telefono. 15 migliorano, 1 perde un giro. 24 sono di brani già visti nello sviluppo, con altri pianisti.
+- Causa dei salti: nell'op. 118 n. 2 il cursore era giusto e sicuro, ma il passaggio gemello è letto meglio dall'OMR e accumulava 70-95 di vantaggio, vicino o oltre `gE` 80. Conta la quota di prove che il cursore non spiega: mediana 139 quando è giusto, 33 quando è perso (26 registrazioni).
+- Causa di parte del ritardo: la stima era già giusta, ma il cursore aspettava più di 3 s prima di andarci, e dopo un salto ripartiva dal tempo di partenza invece che da quello suonato.
+- Costo: con `gTa` senza confronto delle prove (`gEa`) i brani da concerto perdono 11 giri; con `gEa` 15 ne perdono 7, quasi tutti in Mephisto e nell'Arietta, dove il cursore a volte gira pagina 4-7 s troppo presto. `gEa` 60 li recupera ma toglie circa due terzi del guadagno sulle 11 più difficili.
+- Valori provati sulle 36: `gQv` 0 / 0,25 / 0,4 → 199 / 205 / 201 giri; `gInd` 25 → 205; `gQuota` 0,45 → 207 ma torna il salto di 76 s in una op. 118 n. 2; `gTa` 1,5 e `gEv` 30 peggio.
+- Restano: attacchi in cui il cursore parte dal punto sbagliato (primi 10-30 s), Improvviso op. 90 n. 4, fuga del Clavicembalo II n. 2.
+- Tempo sul PC mentre segue: 2,2 → 2,9 ms per fotogramma nel brano più lungo, su 43 disponibili. Non misurato su un telefono.
+- Con un frammento noto le uscite sono identiche a prima (3 casi).
