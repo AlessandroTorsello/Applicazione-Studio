@@ -117,8 +117,8 @@ for (const nome of casi) {
   for (const sc of scen) {
     if (sc === 'intero') {
       const [S, m] = sim(audio, V, Math.max(0, V.t_inizio - 2), V.t_fine + 2, propria ? Math.max(0, V.pagina.find(p => p >= 0)) : 0, `${propria ? nome : base}${suf}`, o.preme ? salti(V) : null);
-      r.intero = { pagina: m.pagina, b2: m.entro2, giusti: m.giriBuoni, giri: m.giri, mancati: m.mancati, sbagliati: m.sbagliati, persa: perse(S, V), ms: m.msPasso, fid: m.fidMed, nRif: m.nRif };
-      riga += ` | intero pag ${pc(m.pagina)} ±2b ${pc(m.entro2)} giri ${m.giriBuoni}/${m.giri} sbagl ${m.sbagliati} ${m.msPasso.toFixed(1)}ms` + (o.perse ? '  perso a ' + r.intero.persa.map(x => `${x[0]}s(b${x[1]}→${x[2]})`).join(' ') : '');
+      r.intero = { pagina: m.pagina, b2: m.entro2, giusti: m.giriBuoni, giri: m.giri, errGiri: m.errGiri, mancati: m.mancati, sbagliati: m.sbagliati, persa: perse(S, V), ms: m.msPasso, fid: m.fidMed, nRif: m.nRif };
+      riga += ` | intero pag ${pc(m.pagina)} ±2b ${pc(m.entro2)} giri ${m.giriBuoni}/${m.giri} sbagl ${m.sbagliati} ${m.msPasso.toFixed(1)}ms` + (o.giri ? '  err ' + m.errGiri.join(' ') : '') + (o.perse ? '  perso a ' + r.intero.persa.map(x => `${x[0]}s(b${x[1]}→${x[2]})`).join(' ') : '');
       // calibrazione della fiducia: posizione giusta quando fiducia > 0.5 e quando <= 0.5
     } else if (sc === 'cieco' || sc === 'giusta') {
       const T = B.attacchi(V, P, Number(o.n || 8), Number(o.seme || 1)), L = [];

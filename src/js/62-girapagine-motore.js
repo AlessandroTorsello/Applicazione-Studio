@@ -194,7 +194,7 @@ const GPM = (function () {
      frammento, il cui peso Q è relativo a quello di «vai avanti». Quando pesa nettamente di più, e solo allora, il punto torna indietro. */
   function inseguitore(rif, opz) {
     opz = opz || {};
-    const N = rif.length, fps = opz.fps || FPS_RIF, o = Object.assign({}, INS, opz);
+    const N = rif.length, fps = opz.fps || FPS_RIF, o = Object.assign({}, INS, opz), oF = Object.assign({}, o, INS.nelFrammento, opz.nelFrammento), oo = () => zona ? oF : o;
     const K = o.nTempi, vel = new Float32Array(K); for (let k = 0; k < K; k++) vel[k] = o.velMin * Math.pow(o.velPasso, k);
     let A = new Float32Array(N * K), B = new Float32Array(N * K);
     const marg = new Float32Array(N), LL = new Float32Array(N), cum = new Float64Array(N + 1), mk = new Float32Array(K), prT = new Float32Array(K), pf = new Float32Array(K), vic = new Float32Array(N), mix = new Float32Array(N);
@@ -285,7 +285,7 @@ const GPM = (function () {
     function aggancia(j, a, b) { modo = 'segue'; pos = j; c = j; lr = Math.log(r); v = r; stallo = 0; for (let i = 0; i < storia.length; i++) storia[i] = j - (storia.length - i) * r; lo = a || 0; hi = b || N; banda(j); }
     /* la finestra in cui può essere mentre segue: si sposta solo in avanti */
     function banda(q) {
-      const a = Math.max(lo, Math.min(N - 1, Math.floor((stallo > 2 * o.stallo * fps ? c : Math.min(c, q)) - (zona ? o.pIndietro : o.indietro) * fps))), b = Math.min(N, Math.max(hi < N ? hi : 0, a + 1, Math.ceil(Math.max(c, q) + o.avanti * fps)));
+      const a = Math.max(lo, Math.min(N - 1, Math.floor((stallo > 2 * o.stallo * fps ? c : Math.min(c, q)) - (zona ? o.pIndietro : o.indietro) * fps))), b = Math.min(N, Math.max(hi < N ? hi : 0, a + 1, Math.ceil(Math.max(c, q) + oo().avanti * fps)));
       let s = 0;
       for (let k = 0; k < K; k++) { const i = k * N; for (let j = lo; j < a; j++) A[i + j] = 0; for (let j = b; j < hi; j++) A[i + j] = 0; for (let j = a; j < b; j++) s += A[i + j]; }
       lo = a; hi = b;
@@ -301,11 +301,11 @@ const GPM = (function () {
       if (stallo > o.stallo * fps && err < 0) peso = 0;
       // una stima lontana conta solo se da un po' avanza con regolarità: un salto di un attimo verso un passaggio simile non muove niente
       cred = Math.abs(q - qPrec - base) < o.regolare * fps ? cred + 1 : 0; qPrec = q;
-      if (lont > o.vicino && cred < (o.credMin + o.credSec * lont) * fps) peso = 0;
+      if (lont > o.vicino && cred < (oo().credMin + oo().credSec * lont) * fps) peso = 0;
       let u = base + peso * err / (o.riallinea * fps);
       // resta indietro da più di 1 s con una stima sicura: può correre di più, sempre accelerando
       insiste = peso > 0.5 && err > fps ? insiste + 1 : 0;
-      u = Math.max(o.uMin * base, Math.min(insiste > fps ? Math.max(o.uMax * base, err / (o.recupera * fps)) : o.uMax * base, u));
+      u = Math.max(o.uMin * base, Math.min(insiste > fps ? Math.max(o.uMax * base, err / (oo().recupera * fps)) : o.uMax * base, u));
       v += (u - v) / (o.dolce * fps);
       c = Math.min(N - 1, c + Math.max(0, v)); pos = Math.round(c);
     }
@@ -319,7 +319,7 @@ const GPM = (function () {
       // registrazioni con fruscio: la pausa non è mai «muta». Alla fine del frammento vale come silenzio anche non sentire più attacchi
       if (zona && !cercando) { const z = zona; if (f.y.some(x => x > 0)) z.fermo = false; else if (z.fermo) { z.ult++; return pos; } else if (z.ult > o.pQuiete * fps && Math.abs(z.ca - z.a) < o.pFine * fps * Math.max(1, Math.exp(lr))) { pronto(); return pos; } }
       // 1. guadagni per tasto e livello
-      const T = o.tetto, b0 = o.fondo, bA = 0.05, be = cercando ? o.beta : o.betaSegue, bt_ = cercando ? o.betaT : o.betaTSegue, pri = zona ? o.pPrior : o.prior;
+      const T = o.tetto, b0 = o.fondo, bA = 0.05, be = cercando ? oo().beta : o.betaSegue, bt_ = cercando ? o.betaT : o.betaTSegue, pri = zona ? o.pPrior : o.prior;
       for (let p = 0; p < NP; p++) {
         const R = Math.max(1 / T, Math.min(T, Math.exp(f.y[p] - pri))), q = Math.log(1 + b0 * (R - 1));
         const Ra = Math.max(0.1, Math.min(8, Math.exp(f.a[p] - o.priorA))), qa = Math.log(1 + bA * (Ra - 1));
@@ -361,14 +361,14 @@ const GPM = (function () {
         const fuori = stima < pa || stima >= pz, sg = fuori ? o.sogliaFuori : o.sogliaAggancio;
         if (zona) {   // il frammento è noto: c'è molto meno da escludere, basta sentire poche note
           const M = storia.length, d = Math.round(o.pStoria * fps), x = n > d ? storia[(n - d) % M] : Infinity; storia[n % M] = stima;
-          agg = mg > (n > o.pPazienza * fps ? o.pSoglia - o.stanca : o.pSoglia) && (stima - x > o.avanzaMin * d || n > 20 * fps) ? agg + 1 : 0;
+          agg = mg > (n > o.pPazienza * fps ? o.pSoglia - oF.stanca : o.pSoglia) && (stima - x > o.avanzaMin * d || n > 20 * fps) ? agg + 1 : 0;
           if (n > o.pMinimo * fps && agg >= o.pConf * fps) tieni(pos);
           return pos;
         }
         // un punto fermo mentre suoni è una nota tenuta che assomiglia, non il tuo posto: deve avanzare
         const M = storia.length, da2 = n > M ? storia[n % M] : -1; storia[n % M] = stima;
         const avanza = da2 >= 0 && stima - da2 > o.avanzaMin * M;
-        agg = (avanza || n > 20 * fps) && mg > (n > o.pazienza * fps ? sg - o.stanca : sg) ? agg + 1 : 0;
+        agg = (avanza || n > 20 * fps) && mg > (n > o.pazienza * fps ? sg - (fuori ? o.stancaFuori : o.stanca) : sg) ? agg + 1 : 0;
         if (n > o.minimo * fps && agg >= (fuori ? o.confFuori : o.confAggancio) * fps) aggancia(pos);
       } else {
         if (!(stallo > 0 && attivo)) lr += Math.max(-o.maxTempo, Math.min(o.maxTempo, mg * (lv - lr) / o.memoriaTempo)) / fps; r = Math.exp(lr);
@@ -382,11 +382,13 @@ const GPM = (function () {
     };
   }
   const INS = { nTempi: 13, velMin: 0.24, velPasso: 1.25, velMedia: 0.8, velSigma: 0.7, pesoBattute: 0.5, finestra: 1.0, pagina: 20,
-    tetto: 60, fondo: 0.02, eMax: 0.55, prior: -5, priorA: -2.5, beta: 0.5, betaT: 0.15, cambioTempo: 0.03, fermo: 0.03,
+    tetto: 60, fondo: 0.02, eMax: 0.55, prior: -5, priorA: -2.5, beta: 0.3, betaT: 0.15, cambioTempo: 0.03, fermo: 0.03,
     // cerca
-    quotaPagina: 0.99, quotaInizio: 0.1, salto: 1e-7, sogliaAggancio: 0.95, confAggancio: 0.5, sogliaFuori: 0.95, confFuori: 4, minimo: 1.5, avanzaMin: 0.1, pazienza: 6, stanca: 0.35,
+    quotaPagina: 0.99, quotaInizio: 0.1, salto: 1e-7, sogliaAggancio: 0.95, confAggancio: 0.5, sogliaFuori: 0.99, confFuori: 7, minimo: 1.5, avanzaMin: 0.1, pazienza: 6, stanca: 0.2, stancaFuori: 0,
     // segue: finestra (s), spostamenti piccoli, tempo di fondo, e quanto è dolce il cursore
-    indietro: 4, avanti: 15, saltoLocale: 1e-6, cambioTempoSegue: 0.01, betaSegue: 0.3, betaTSegue: 0.15, maxTempo: 0.15, memoriaTempo: 2.5, riallinea: 1.2, dolce: 0.3, uMin: 0.15, uMax: 2.5, regolare: 0.5, vicino: 2, credMin: 1, credSec: 0.3, recupera: 1.5, raggio: 3, tempoFondo: 0.05, tempoSigma: 0.2, pesoDa: 0.2, stallo: 0.7, stalloMin: 0.3, saltoStallo: 1e-3, attivo: 1, attesa: 1, frena: 0.5,
+    indietro: 4, avanti: 10, saltoLocale: 1e-6, cambioTempoSegue: 0.01, betaSegue: 0.3, betaTSegue: 0.15, maxTempo: 0.15, memoriaTempo: 2.5, riallinea: 1.2, dolce: 0.3, uMin: 0.15, uMax: 2.5, regolare: 0.5, vicino: 2, credMin: 0.5, credSec: 0.2, recupera: 0.5, raggio: 3, tempoFondo: 0.05, tempoSigma: 0.2, pesoDa: 0.2, stallo: 0.7, stalloMin: 0.3, saltoStallo: 1e-3, attivo: 1, attesa: 1, frena: 0.5,
+    // con un frammento noto restano i valori della 5.4.0, regolati e verificati a parte
+    nelFrammento: { beta: 0.5, stanca: 0.35, avanti: 15, credMin: 1, credSec: 0.3, recupera: 1.5 },
     // passaggio: da dove si comincia, aggancio (s), finestra indietro, e ritorno all'inizio dopo tanto silenzio alla fine
     pInizio: 0.8, pPrima: 0.1, pDentro: 0.1, pOvunque: 0.02, pMinimo: 0.6, pConf: 0.25, pSoglia: 0.9, pStoria: 0.6, pPazienza: 5, pIndietro: 1.5, pFine: 1.5, pAttesa: 3, pQuiete: 3, pPrior: -4,
     // ripartenza: probabilità a fotogramma mentre suoni, alla fine del frammento, dopo un vuoto; soglia e conferma

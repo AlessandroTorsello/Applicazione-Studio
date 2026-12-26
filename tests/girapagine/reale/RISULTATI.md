@@ -114,3 +114,18 @@ Prove: `--corpus <file> --stanza --scenari dritto,frammento --np 4`; nelle pause
 - Senza un frammento noto i numeri sono identici a prima (`v540motore.js`; `intero` sulle 16 da concerto).
 - Le 7 di verifica non mostrano il difetto, quindi lì non c'è guadagno. Due registrazioni nate per la verifica sono passate alla regolazione dopo averci trovato il difetto. Con il seme 4 la verifica ha svelato un errore di una prima versione (cursore fermo tra un attacco e l'altro), corretto: i semi 6 e 7 sono nuovi, le registrazioni no.
 - Da concerto in stanza le ripartenze false ripetendo salgono da 1 a 6 (5 nel seme 2).
+
+## 10. Brano intero (26/12/2026)
+Giro giusto = tra 4 s prima e 1,5 s dopo il cambio di pagina vero. `prova.js --scenari intero --giri`. Stessa verità del § 9. Le 21 esecuzioni nuove sono state lette e allineate a regolazione bloccata, e provate una volta sola.
+
+| registrazioni | giri giusti prima → dopo | pagina giusta | ±1 battuta |
+|---|---|---|---|
+| telefono, usate per regolare, 16 | 78 → 87 su 93 | 93,6 → 99,0% e 99,0 → 99,2% (due gruppi) | 84,7 → 93,4% e 90,6 → 94,2% |
+| da concerto, 16, stanza (guardate per scegliere i valori) | 137 → 141 su 156 | 98,0 → 98,3% | 94,4 → 95,5% |
+| da concerto, 16, fruscio (guardate per scegliere i valori) | 121 → 131 su 156 | 92,5 → 96,5% | 84,0 → 89,9% |
+| **nuove, mai usate, 21** | **66 → 74 su 145** | 77,3 → 75,8% | 62,0 → 65,5% |
+
+- Cause sulle prime: il cursore aspettava troppo a seguire una stima lontana ma giusta; agganci sbagliati fuori dalla pagina aperta.
+- Valori: `beta` 0,3; `stanca` 0,2 e, fuori dalla pagina, `stancaFuori` 0; `sogliaFuori` 0,99; `confFuori` 7; `avanti` 10; `credMin` 0,5; `credSec` 0,2; `recupera` 0,5. In `nelFrammento` restano quelli di prima: con un frammento noto le uscite sono identiche (3 casi).
+- Sulle nuove il guadagno è piccolo e **il brano intero non è affidabile**: dopo un aggancio sbagliato o un filo perso il cursore resta altrove per minuti (Clair de lune da 4 s in poi). La Waldstein peggiora, da 11 a 2 giri giusti circa. Le nuove ora non valgono più come verifica.
+- Le da concerto con `confFuori` 8; 7 dà gli stessi giri nei primi 60 s delle registrazioni di telefono.

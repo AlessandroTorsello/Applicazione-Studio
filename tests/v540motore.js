@@ -1,5 +1,5 @@
 /* 5.4.0: il motore d'ascolto (62-girapagine-motore.js) senza e con un frammento noto, su audio sintetico.
-   1) senza passaggio() deve dare, fotogramma per fotogramma, gli stessi numeri della 5.3.2 (tests/girapagine/reale/prototipi/62-motore-5.3.2.js);
+   1) senza passaggio(), con i valori di allora, deve dare fotogramma per fotogramma gli stessi numeri della 5.3.2: dalla 5.5.0 cambiano solo i valori (tests/girapagine/reale/prototipi/62-motore-5.3.2.js);
    2) casi limite di passaggio(da, a).
    Uso: python3 tests/girapagine/genera_audio.py /tmp/gp_audio && node tests/v540motore.js /tmp/gp_audio */
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -22,9 +22,10 @@ const A = rif(NUOVO), B = rif(VECCHIO), fps = A.fps, N = A.R.frames.length, NP =
 {
   let tot = 0, diversi = 0;
   for (const [nome, sec] of [['rubato', 40], ['salto', 60], ['da_meta', 25], ['sporco', 25]]) {
+    const ALLORA = { beta: 0.5, stanca: 0.35, stancaFuori: 0.35, sogliaFuori: 0.95, confFuori: 4, avanti: 15, credMin: 1, credSec: 0.3, recupera: 1.5 };
     const una = (G, X) => {
       const p0 = info.versioni[nome].pagine[0].pagina, ini = p => G.inizioPagina(X.R.giri, p, NP, N);
-      const I = G.inseguitore(X.R.frames, { fps, da: ini(p0), a: ini(p0 + 1) }), out = []; let k = 0;
+      const I = G.inseguitore(X.R.frames, Object.assign({ fps, da: ini(p0), a: ini(p0 + 1) }, ALLORA)), out = []; let k = 0;
       for (const f of fotogrammi(G, nome, sec)) {
         if (++k === Math.round(18 * fps)) I.cerca(ini(1), ini(2)); if (k === Math.round(22 * fps)) I.cerca(ini(0), ini(1), ini(0) + 20);   // il tasto premuto due volte
         if (f.muto) I.silenzio(); else I.passo(f); out.push([I.modo, I.pos, I.punto, I.v, I.fiducia].join());
@@ -33,7 +34,7 @@ const A = rif(NUOVO), B = rif(VECCHIO), fps = A.fps, N = A.R.frames.length, NP =
     };
     const a = una(NUOVO, A), b = una(VECCHIO, B); tot += a.length; if (a.length !== b.length) diversi += 1e6; a.forEach((x, i) => { if (x !== b[i]) diversi++; });
   }
-  ok(tot > 1000 && diversi === 0, `senza un frammento noto il motore dà gli stessi numeri della 5.3.2 (${tot} fotogrammi, ${diversi} diversi)`);
+  ok(tot > 1000 && diversi === 0, `senza un frammento noto, con i valori di allora, il motore dà gli stessi numeri della 5.3.2 (${tot} fotogrammi, ${diversi} diversi)`);
   const p = NUOVO.compatta(A.P), q = VECCHIO.compatta(B.P); ok(JSON.stringify(p) === JSON.stringify(q), 'stesse note compatte dallo stesso MusicXML');
 }
 
