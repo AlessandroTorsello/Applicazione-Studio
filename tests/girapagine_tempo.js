@@ -80,6 +80,8 @@ ok(['da_b13', 'da_b13_cieca', 'da_b50_cieca'].every(k => res[k].ritrovo[0] != nu
 // b. 37 è nella ripresa letterale (= b. 5): vince la pagina aperta (5.3.1), quindi con pag. 1 aperta segue da b. 5, com'è giusto
 ok(['da_b37'].every(k => res[k].ritrovo[0] != null && res[k].ritrovo[0] <= 10), 'attacco dentro una ripresa identica: si ritrova entro 10 s');
 ok(['salto', 'salto_av'].every(k => res[k].ritrovo.every(x => x != null && x <= 10)), 'saltato altrove e premuto il tasto: si ritrova entro 10 secondi');
-ok(tutti.reduce((a, r) => a + r.falsi, 0) === 0, 'agganciato non fa mai scatti');
+// 5.5.0: se perde il filo si ritrova da solo. Succede solo nel caso in cui si aggancia nel posto sbagliato (b. 37 alla cieca, ripresa uguale); altrove nessuno scatto
+ok(Object.entries(res).every(([k, r]) => r.falsi === 0 || k === 'da_b37_cieca'), 'agganciato al posto giusto non fa mai scatti');
+ok(res.da_b37_cieca.falsi <= 1 && res.da_b37_cieca.ritrovo[0] != null && res.da_b37_cieca.ritrovo[0] <= 15, 'agganciato nel posto sbagliato: si ritrova da solo entro 15 secondi');
 ok(Object.values(res).every(r => r.sbagliati <= 3), 'al massimo tre giri sbagliati per esecuzione');
 process.exitCode = fails ? 1 : 0;

@@ -22,7 +22,7 @@ const A = rif(NUOVO), B = rif(VECCHIO), fps = A.fps, N = A.R.frames.length, NP =
 {
   let tot = 0, diversi = 0;
   for (const [nome, sec] of [['rubato', 40], ['salto', 60], ['da_meta', 25], ['sporco', 25]]) {
-    const ALLORA = { beta: 0.5, stanca: 0.35, stancaFuori: 0.35, sogliaFuori: 0.95, confFuori: 4, avanti: 15, credMin: 1, credSec: 0.3, recupera: 1.5 };
+    const ALLORA = { ritorna: 0, beta: 0.5, stanca: 0.35, stancaFuori: 0.35, sogliaFuori: 0.95, confFuori: 4, avanti: 15, credMin: 1, credSec: 0.3, recupera: 1.5 };
     const una = (G, X) => {
       const p0 = info.versioni[nome].pagine[0].pagina, ini = p => G.inizioPagina(X.R.giri, p, NP, N);
       const I = G.inseguitore(X.R.frames, Object.assign({ fps, da: ini(p0), a: ini(p0 + 1) }, ALLORA)), out = []; let k = 0;

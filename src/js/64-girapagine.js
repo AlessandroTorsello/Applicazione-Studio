@@ -439,7 +439,8 @@ async function lgAccendi() {
   lgStato(); lgBarra(true);
 }
 /* 5.3.1: il cursore scorre in modo continuo. Tra un blocco di audio e l'altro prosegue alla velocità attuale del motore, che rallenta
-   e accelera con te; non torna mai indietro e non fa scatti (salta solo quando si aggancia dopo «Ascolta» o «Trova»). */
+   e accelera con te; non torna mai indietro e non fa scatti (salta solo quando si aggancia dopo «Ascolta» o «Trova», o quando la guardia si accorge
+   che ha perso il filo, 5.5.0). */
 function lgScorri(A) {
   if (!LG || LG.A !== A) return;
   const ora = performance.now(), dt = Math.min(0.1, (ora - (A.tV || ora)) / 1000), ins = A.ins, fps = A.E.fps; A.tV = ora;
@@ -454,7 +455,7 @@ function lgScorri(A) {
    apre la pagina del punto trovato. */
 function lgAuto(A) {
   const ins = A.ins, n = LG.sp.n, pos = ins.pos, pr = lgPref(), p = LG.p, fps = A.E.fps, vel = Math.max(0.3, ins.tempo);
-  // 5.4: hai ricominciato il frammento: il cursore è tornato indietro e la pagina con lui (succede solo dentro lo slot)
+  // 5.4: hai ricominciato il frammento: il cursore è tornato indietro e la pagina con lui. 5.5.0: anche sul brano intero, quando si ritrova da solo
   const torna = ins.riprese !== (A.riprese || 0); if (torna) { A.riprese = ins.riprese; A.vis = null; A.sil = null; if (LG.sopra) { LG.sopra = false; LG.taglio = null; lgMostra(); } }
   const preso = torna || LG.modo !== 'segue' && ins.modo === 'segue'; if (LG.modo !== ins.modo) { LG.modo = ins.modo; lgStato(); }
   if (ins.modo !== 'segue') return;
@@ -492,7 +493,7 @@ async function lgStop(silenzioso) {
     LG.rif = await lgNote(LG.sp); toast('Prova salvata: da adesso giro da solo.', 3000); lgStato();
   }
 }
-const LG_ASCOLTO = { tasto: 'Cerca dove sei quando premi Ascolta o Trova. Se giri a mano si spegne.', sempre: 'Si accende quando apri lo spartito. Se giri a mano o ti fermi un momento, cerca da solo dove riprendi.' };
+const LG_ASCOLTO = { tasto: 'Cerca dove sei quando premi Ascolta o Trova. Se perde il filo, dopo qualche secondo si ritrova da solo. Se giri a mano si spegne.', sempre: 'Si accende quando apri lo spartito. Se giri a mano o ti fermi un momento, cerca da solo dove riprendi.' };
 function lgOpzioni() {
   const pr = lgPref(), R = LG.rif;
   openSheet(`${LG.slot ? lgOpzSlot() : ''}<h2>Opzioni del gira pagine</h2>

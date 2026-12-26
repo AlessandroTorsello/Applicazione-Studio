@@ -192,7 +192,7 @@ const GPM = (function () {
      Passaggio (5.4.0, dai circuiti): se si sa quale frammento stai studiando, passaggio(da, a) cerca solo lì e intorno (due battute), con
      più peso all'inizio. Mentre segue tiene accanto una seconda ipotesi, «hai ricominciato»: un modello uguale, limitato al
      frammento, il cui peso Q è relativo a quello di «vai avanti». Quando pesa nettamente di più, e solo allora, il punto torna indietro. */
-  function inseguitore(rif, opz) {
+  function filo(rif, opz) {
     opz = opz || {};
     const N = rif.length, fps = opz.fps || FPS_RIF, o = Object.assign({}, INS, opz), oF = Object.assign({}, o, INS.nelFrammento, opz.nelFrammento), oo = () => zona ? oF : o;
     const K = o.nTempi, vel = new Float32Array(K); for (let k = 0; k < K; k++) vel[k] = o.velMin * Math.pow(o.velPasso, k);
@@ -203,7 +203,7 @@ const GPM = (function () {
     const rho = new Float32Array(N).fill((rif.battute && rif.battute.length ? 1 - o.pesoBattute : 1) / N), bt = rif.battute || [];
     for (let i = 0; i < bt.length; i++) rho[Math.min(N - 1, bt[i])] += o.pesoBattute / bt.length;
     const gA = new Float32Array(LIV * NP), gT = new Float32Array(LIV * NP), W = Math.round(o.finestra * fps);
-    let modo = 'cerca', pos = 0, n = 0, fiducia = 0, r = 1, lo = 0, hi = N, agg = 0, stima = 0, pa = 0, pz = N;
+    let evid = 0, modo = 'cerca', pos = 0, n = 0, fiducia = 0, r = 1, lo = 0, hi = N, agg = 0, stima = 0, pa = 0, pz = N;
     let zona = null, riprese = 0, c = 0, v = 0, lr = 0, insiste = 0, cred = 0, qPrec = 0, nMuti = 0, stallo = 0, ultAtt = 0, attivo = true; const storia = new Float32Array(Math.round(2 * fps));   // cursore: punto, velocità (fotogrammi del riferimento per fotogramma suonato), logaritmo del tempo di fondo
     /* cerca da capo: «da»-«a» è la pagina aperta (quotaPagina del peso, uniforme), il resto ovunque. «qui»: il punto più probabile
        (se manca, l'inizio della pagina) */
@@ -343,6 +343,7 @@ const GPM = (function () {
         for (let j = lo; j < hi; j++) { const i = o0 + j; let x = h * B[i] + jk * rr[j]; if (j >= lo + f0) x += w0 * B[i - f0]; if (j > lo + f0) x += w1 * B[i - f0 - 1]; x *= LL[j]; A[i] = x; tot += x; marg[j] += x; }
       }
       if (!(tot > 0)) { for (let k = 0; k < K; k++) A[k * N + Math.max(lo, Math.min(hi - 1, pos))] = prT[k]; return pos; }   // non deve succedere
+      evid = Math.log(tot) + mx;
       const g = 1 / tot; for (let k = 0; k < K; k++) for (let i = k * N + lo, e = k * N + hi; i < e; i++) A[i] *= g;
       let s = 0; for (let j = lo; j < hi; j++) { marg[j] *= g; cum[j] = s; s += marg[j]; } cum[hi] = s;
       n++; nMuti = 0; for (let p = 0; p < NP; p++) if (f.y[p] > 0) { ultAtt = n; break; }
@@ -378,8 +379,62 @@ const GPM = (function () {
     }
     return {
       passo, silenzio, cerca, segui, passaggio, get riprese() { return riprese; }, get zona() { return zona && [zona.da, zona.a]; }, get modo() { return modo; }, get v() { return v; }, get punto() { return modo === 'segue' ? c : pos; },
-      get pos() { return pos; }, get tempo() { return r; }, get fiducia() { return fiducia; }, get stima() { return stima; }, get n() { return n; }
+      get pos() { return pos; }, get tempo() { return r; }, get fiducia() { return fiducia; }, get stima() { return stima; }, get n() { return n; }, get evid() { return evid; }, gA, gT
     };
+  }
+
+  /* Quello che usa l'app: il filo e, sul brano intero, una guardia (5.5.0): una seconda ricerca su tutto il brano che non muove niente.
+     Se per gT s è sicura di un punto lontano dal cursore, e le note sentite negli ultimi secondi stanno molto meglio lì che dove sei
+     (gE, in logaritmo), il cursore ci va: conta come una ripresa. Con un frammento noto, e mentre cerca, la guardia è spenta */
+  function inseguitore(rif, opz) {
+    const o = Object.assign({}, INS, opz), I = filo(rif, opz); if (!o.ritorna) return I;
+    const fps = o.fps || FPS_RIF, X = Object.create(null, Object.getOwnPropertyDescriptors(I)); let G = null, sicura = 0, meglio = 0, ritorni = 0;
+    X.passo = f => {
+      const segue = I.modo === 'segue', n = I.n; I.passo(f); if (I.zona || !segue) { if (G) G.vuota(); sicura = meglio = 0; return I.pos; }
+      if (I.n === n) return I.pos;
+      if (!G) G = guardia(rif, o, I.gA, I.gT); G.passo();
+      meglio = Math.max(0, meglio * (1 - 1 / (o.gM * fps)) + G.evid - I.evid);
+      sicura = G.fiducia > o.gS && Math.abs(G.stima - I.punto) > o.gD * fps ? sicura + 1 : 0;
+      if (sicura >= o.gT * fps && meglio > o.gE) { I.segui(Math.round(G.stima)); ritorni++; sicura = meglio = 0; }
+      return I.pos;
+    };
+    Object.defineProperty(X, 'riprese', { get: () => I.riprese + ritorni }); Object.defineProperty(X, 'ritorni', { get: () => ritorni });
+    return X;
+  }
+  /* La ricerca di fondo: lo stesso modello di «cerca», ma leggera. Il brano è diviso in blocchi di 64 fotogrammi e si calcolano solo quelli
+     che hanno ancora qualche probabilità; gli altri si riprovano a turno, uno ogni gGiro fotogrammi. gA e gT sono i guadagni del filo */
+  function guardia(rif, o, gA, gT) {
+    const N = rif.length, K = o.nTempi, L = 64, nb = Math.ceil(N / L), vel = [], prT = []; { let s = 0; for (let k = 0; k < K; k++) { vel[k] = o.velMin * Math.pow(o.velPasso, k); s += prT[k] = Math.exp(-0.5 * Math.pow(Math.log(vel[k] / o.velMedia) / o.velSigma, 2)); } for (let k = 0; k < K; k++) prT[k] /= s; }
+    const rho = new Float32Array(N).fill((rif.battute && rif.battute.length ? 1 - o.pesoBattute : 1) / N), bt = rif.battute || []; for (let i = 0; i < bt.length; i++) rho[Math.min(N - 1, bt[i])] += o.pesoBattute / bt.length;
+    let A = new Float32Array(N * K), B = new Float32Array(N * K), n = 0, calcolati = 0, sA = new Uint8Array(nb), sB = new Uint8Array(nb); const M = new Float32Array(N), LL = new Float32Array(N), massa = new Float64Array(nb), vivo = new Uint8Array(nb + 1), W = Math.round(o.finestra * (o.fps || FPS_RIF)), g = { evid: 0, stima: 0, fiducia: 0, vuota, passo, get calcolati() { return calcolati; } };
+    const { i: ia, v: va } = rif.att, { i: it, v: vt } = rif.ten;
+    function vuota() { n = 0; g.fiducia = 0; }
+    function passo() {
+      if (!n) { for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * rho[j]; massa.fill(1); sA.fill(1); sB.fill(1); }
+      n++; const R = o.gGiro, ct = o.cambioTempo, h = o.fermo, cc = 1 - 2 * ct; let mx = -1e9, tot = 0; calcolati = 0;
+      for (let b = 0; b < nb; b++) { vivo[b] = massa[b] > o.gMin || (b && massa[b - 1] > o.gMin) || b % R === n % R ? 1 : 0; if (!vivo[b]) continue; calcolati++;
+        for (let j = b * L, e = Math.min(N, j + L); j < e; j++) { let s = 0; for (let i = ia[j], z = ia[j + 1]; i < z; i++) s += gA[va[i]]; for (let i = it[j], z = it[j + 1]; i < z; i++) s += gT[vt[i]]; LL[j] = s; if (s > mx) mx = s; } }
+      for (let b = 0; b < nb; b++) if (vivo[b]) for (let j = b * L, e = Math.min(N, j + L); j < e; j++) { LL[j] = Math.exp(Math.max(-25, LL[j] - mx)); M[j] = 0; }
+      for (let k = 0; k < K; k++) {
+        const o0 = k * N, su = k + 1 < K ? N : 0, giu = k > 0 ? -N : 0, vk = vel[k], f0 = Math.floor(vk), w1 = (vk - f0) * (1 - h), w0 = (1 - vk + f0) * (1 - h), jk = o.salto * R * prT[k];
+        for (let b = 0; b < nb; b++) { if (!vivo[b]) continue; const j0 = b * L, j1 = Math.min(N, j0 + L), jr = b % R === n % R ? jk : 0;
+          for (let j = j0; j < j1; j++) {
+            const i = o0 + j, a = i - f0, c = a - 1; let x = h * (cc * A[i] + ct * (A[i + su] + A[i + giu])) + jr * rho[j];
+            if (j >= f0) x += w0 * (cc * A[a] + ct * (A[a + su] + A[a + giu])); if (j > f0) x += w1 * (cc * A[c] + ct * (A[c + su] + A[c + giu]));
+            x *= LL[j]; B[i] = x; M[j] += x; tot += x;
+          } }
+      }
+      if (!(tot > 0)) { vuota(); return; }
+      const q = 1 / tot; let mg = -1, gl = 0, s = 0;
+      for (let b = 0; b < nb; b++) { const j0 = b * L, j1 = Math.min(N, j0 + L); let m = 0;
+        if (vivo[b]) { for (let j = j0; j < j1; j++) { M[j] *= q; m += M[j]; } const via = m <= o.gMin; for (let k = 0; k < K; k++) for (let i = k * N + j0, e = k * N + j1; i < e; i++) B[i] = via ? 0 : B[i] * q; if (via) for (let j = j0; j < j1; j++) M[j] = 0; }
+        else { for (let j = j0; j < j1; j++) M[j] = 0; if (sB[b]) for (let k = 0; k < K; k++) B.fill(0, k * N + j0, k * N + j1); }
+        massa[b] = m > o.gMin ? m : 0; sB[b] = massa[b] > 0 ? 1 : 0; }
+      const w = 2 * W + 1; for (let j = 0; j < N; j++) { s += M[j]; if (j >= w) s -= M[j - w]; if (s > mg) { mg = s; gl = j; } }
+      let sp = 0, sm = 0; for (let j = Math.max(0, gl - w + 1); j <= gl; j++) { sp += j * M[j]; sm += M[j]; }
+      const t = A; A = B; B = t; const u = sA; sA = sB; sB = u; g.evid = Math.log(tot) + mx; g.stima = sp / sm; g.fiducia = mg;
+    }
+    return g;
   }
   const INS = { nTempi: 13, velMin: 0.24, velPasso: 1.25, velMedia: 0.8, velSigma: 0.7, pesoBattute: 0.5, finestra: 1.0, pagina: 20,
     tetto: 60, fondo: 0.02, eMax: 0.55, prior: -5, priorA: -2.5, beta: 0.3, betaT: 0.15, cambioTempo: 0.03, fermo: 0.03,
@@ -387,6 +442,8 @@ const GPM = (function () {
     quotaPagina: 0.99, quotaInizio: 0.1, salto: 1e-7, sogliaAggancio: 0.95, confAggancio: 0.5, sogliaFuori: 0.99, confFuori: 7, minimo: 1.5, avanzaMin: 0.1, pazienza: 6, stanca: 0.2, stancaFuori: 0,
     // segue: finestra (s), spostamenti piccoli, tempo di fondo, e quanto è dolce il cursore
     indietro: 4, avanti: 10, saltoLocale: 1e-6, cambioTempoSegue: 0.01, betaSegue: 0.3, betaTSegue: 0.15, maxTempo: 0.15, memoriaTempo: 2.5, riallinea: 1.2, dolce: 0.3, uMin: 0.15, uMax: 2.5, regolare: 0.5, vicino: 2, credMin: 0.5, credSec: 0.2, recupera: 0.5, raggio: 3, tempoFondo: 0.05, tempoSigma: 0.2, pesoDa: 0.2, stallo: 0.7, stalloMin: 0.3, saltoStallo: 1e-3, attivo: 1, attesa: 1, frena: 0.5,
+    // guardia: per quanti s dev'essere sicura e quanto, distanza minima (s), prove a favore, memoria (s)
+    ritorna: 1, gT: 4, gS: 0.99, gD: 5, gE: 80, gM: 10, gGiro: 24, gMin: 1e-9,
     // con un frammento noto restano i valori della 5.4.0, regolati e verificati a parte
     nelFrammento: { beta: 0.5, stanca: 0.35, avanti: 15, credMin: 1, credSec: 0.3, recupera: 1.5 },
     // passaggio: da dove si comincia, aggancio (s), finestra indietro, e ritorno all'inizio dopo tanto silenzio alla fine
@@ -502,7 +559,15 @@ const GPM = (function () {
   }
   /* Battute impossibili dell'OMR (es. op. 9 n. 2 b. 24: 136,5 semiminime, il lettore ha ripetuto la stessa nota 270 volte):
      una battuta lunga più di 4 volte la mediana (e di 24 semiminime) si accorcia a 2 mediane, tenendo solo le note che ci stanno. */
-  function risana(P) {
+  function risana(P) { return conTempo(battuteSane(P)); }
+  /* 5.5.0: l'OMR non legge il tempo e mette 100. Dove ci sono pochi attacchi per semiminima (scherzi, valzer) la semiminima è quasi sempre molto
+     più veloce: si parte da un tempo più vicino al vero. Sopra 1,8 attacchi per semiminima resta 100 */
+  function conTempo(P) {
+    if (P.tempo && P.tempo !== 100 || !(P.fine > 0) || P.note.length < 100) return P;
+    const d = new Set(P.note.map(x => Math.round(x[0] * 24))).size / P.fine;
+    return d >= 1.8 ? P : Object.assign({}, P, { tempo: Math.round(100 * Math.min(2.4, Math.pow(1.8 / d, 1.6))) });
+  }
+  function battuteSane(P) {
     const n = P.misure.length; if (n < 8) return P;
     const L = P.misure.map((m, i) => (i + 1 < n ? P.misure[i + 1] : P.fine) - m), med = L.slice().sort((a, b) => a - b)[n >> 1], tetto = Math.max(24, 4 * med);
     if (!L.some(l => l > tetto)) return P;
