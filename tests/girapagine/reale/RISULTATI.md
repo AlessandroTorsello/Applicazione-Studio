@@ -127,5 +127,5 @@ Giro giusto = tra 4 s prima e 1,5 s dopo il cambio di pagina vero. `prova.js --s
 
 - Cause sulle prime: il cursore aspettava troppo a seguire una stima lontana ma giusta; agganci sbagliati fuori dalla pagina aperta.
 - Valori: `beta` 0,3; `stanca` 0,2 e, fuori dalla pagina, `stancaFuori` 0; `sogliaFuori` 0,99; `confFuori` 7; `avanti` 10; `credMin` 0,5; `credSec` 0,2; `recupera` 0,5. In `nelFrammento` restano quelli di prima: con un frammento noto le uscite sono identiche (3 casi).
-- Sulle nuove il guadagno è piccolo e **il brano intero non è affidabile**: dopo un aggancio sbagliato o un filo perso il cursore resta altrove per minuti (Clair de lune da 4 s in poi). La Waldstein peggiora, da 11 a 2 giri giusti circa. Le nuove ora non valgono più come verifica.
-- Le da concerto con `confFuori` 8; 7 dà gli stessi giri nei primi 60 s delle registrazioni di telefono.
+- Sulle nuove il guadagno è piccolo e **il brano intero non è affidabile**: dopo un aggancio sbagliato o un filo perso il cursore resta altrove per minuti (Clair de lune da 4 s in poi). La Waldstein peggiora, da 8 a 1 giro giusto su 13. Le nuove ora non valgono più come verifica.
+- Le prime tre righe sono misurate con `confFuori` 8; 7 dà gli stessi giri nei primi 60 s delle registrazioni di telefono.
