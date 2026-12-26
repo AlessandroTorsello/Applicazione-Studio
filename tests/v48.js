@@ -12,7 +12,7 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const w = (ms = 450) => p.waitForTimeout(ms);
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('dialog', d => { errs.push('finestra di sistema: ' + d.message()); d.dismiss(); });
   await p.goto(U); await w();
-  ok(await p.evaluate(() => APP_VERSION) === '5.4.0', 'versione 5.4.0');
+  ok(await p.evaluate(() => APP_VERSION) === '5.5.0', 'versione 5.5.0');
 
   /* 20 Pronto votati 20 giorni fa (tornano domani) + 3 Quasi di 12 giorni fa (fra 2 giorni); massimo 10 */
   const ids = await p.evaluate(() => {

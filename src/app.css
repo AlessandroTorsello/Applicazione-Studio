@@ -605,6 +605,14 @@ details.reg{margin:0 0 8px}
 .lgcur.riga .riga,.lgcur.riga .batt{display:none}
 /* 5.4: spartito nel circuito. Striscia dello slot in alto (non copre mai la musica) e battute del frammento segnate */
 .spb{width:auto;padding:0 12px;font-size:var(--t-sm);font-weight:700}
+.regb{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:var(--t-sm);font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+.regb i{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;box-sizing:border-box}
+.regb.on{color:#e5484d;padding:0 8px}.regb.on i{background:#e5484d;border-color:#e5484d;border-radius:3px}
+.regb span:empty{display:none}
+.timers .regb{margin-left:auto}.timers .regb+.pausebtn{margin-left:0}
+@media (max-width:420px){.runh .regb span{display:none}.runh .timers{column-gap:7px;font-size:13px}.runh .timers b{font-size:16px}.runh .timers .pausebtn{padding:0 9px}}
+.regv{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.regv .grow{flex:1 1 100%}.regv .grow span{display:block}.regv .btn{width:auto;margin:0;padding:8px 12px;min-height:40px;font-size:var(--t-sm)}
 .lg.conslot{--ls:calc(56px + env(safe-area-inset-top))}
 .lg.conslot .lgpag,.lg.conslot .lgzona{top:var(--ls)}
 .lg.conslot .lgpag,.lg.conslot .lgzona{bottom:calc(76px + env(safe-area-inset-bottom))}

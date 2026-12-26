@@ -54,6 +54,7 @@ node tests/girapagine_tempo.js /tmp/gp_audio             # 5.2.2: tempi da 0,35�
 node tests/v520gp.js /tmp/gp_audio                       # 5.2: gira pagine nell'app con un microfono finto, PDF caricato, prova
 node tests/v540motore.js /tmp/gp_audio                  # 5.4: senza frammento uguale alla 5.3.2, casi limite di passaggio(da, a)
 node tests/v540.js /tmp/gp_audio                         # 5.4: spartito nel circuito, con pagine disegnate e microfono finto
+node tests/v550.js                                       # 5.5: registra nel circuito, file con audio e report
 node tests/confronto532.js <cartella>                    # 5.4: schermate del gira pagine uguali alla 5.3.2 (serve anche la 5.3.2 compilata)
 node tests/v520omr.js <cartella modelli omr>             # 5.2: lettura delle note dentro l'app da una pagina vera (si salta senza modelli)
 ```
@@ -73,7 +74,7 @@ Servono `zipalign` e `apksigner`. A ogni rilascio `--version-code` deve aumentar
 
 **La chiave di firma non sta in questo repository** (è pubblico). Ogni aggiornamento va firmato con la stessa chiave della versione installata: con una chiave diversa Android rifiuta l'aggiornamento e bisogna disinstallare l'app, perdendo i dati.
 
-Dalla 5.2 l'involucro ha un sorgente, `android/src` (prima era il `classes.dex` della 1.0): una WebView che apre `assets/index.html` e offre a JavaScript il ponte `AndroidApp` (`keepScreenOn`, `saveFile`, `copy`, `version`, `hasMic`, `captureKeys`, `fullscreen`) e l'accesso a Google Drive. Si compila con `android/compila_involucro.sh` (Gradle, progetto in `android/progetto` con il manifest in chiaro, Android SDK con piattaforma e build-tools 35 in `ANDROID_HOME`), che riempie `android/base`. Gli asset dell'APK sono serviti anche da `https://appassets.androidplatform.net/assets/`, perché onnxruntime non legge `file://`. L'origine della pagina resta `file://`: cambiarla farebbe perdere i dati in `localStorage`.
+Dalla 5.2 l'involucro ha un sorgente, `android/src` (prima era il `classes.dex` della 1.0): una WebView che apre `assets/index.html` e offre a JavaScript il ponte `AndroidApp` (`keepScreenOn`, `saveFile`, `fileApri`, `fileScrivi`, `fileChiudi`, `copy`, `version`, `hasMic`, `captureKeys`, `fullscreen`) e l'accesso a Google Drive. Si compila con `android/compila_involucro.sh` (Gradle, progetto in `android/progetto` con il manifest in chiaro, Android SDK con piattaforma e build-tools 35 in `ANDROID_HOME`), che riempie `android/base`. Gli asset dell'APK sono serviti anche da `https://appassets.androidplatform.net/assets/`, perché onnxruntime non legge `file://`. L'origine della pagina resta `file://`: cambiarla farebbe perdere i dati in `localStorage`.
 
 ## Dati dell'utente
 

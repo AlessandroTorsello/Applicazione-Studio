@@ -807,8 +807,21 @@ Banco di § 28 (16 registrazioni vere di MAESTRO), con riverbero di stanza o rum
 
 - **Confronto con la 5.3.2** sugli stessi frammenti (semi 1 e 2): con «Sempre» ±1 battuta 81-84%, col tasto a ogni ripresa 93-95%; entro 2 secondi 0-1% in tutti e due i casi (l'aggancio arriva dopo circa 2,7 s).
 - **Correzione delle ripartenze false.** Venivano quasi tutte dal ritorno all'inizio dopo 1 s di silenzio, che scattava anche nelle pause scritte e nei passaggi piano coperti dal rumore. Ora servono 3 s di silenzio cominciato vicino alla fine del frammento (`pAttesa`), e oltre la fine una ripartenza vuole prove più forti (`rVia`, `rSogliaVia`, `rConfVia`). In cambio, dopo una ripetizione il cursore torna all'inizio dopo circa 3,6 s di pausa invece di 1,6; se ricominci prima, torna appena suoni. Con il rumore le ripartenze false restano: 28 su 144 prove.
+- **Pause con il fruscio del telefono (26/12/2026).** Con un fondo forte la pausa non risulta mai silenziosa, e il cursore restava oltre la fine del frammento. Ora 3 s senza attacchi vicino alla fine valgono come silenzio (`pQuiete`), e oltre la fine si può ricominciare anche dopo un vuoto di attacchi o se il cursore non cammina più (`rQuiete`, `rBloccato`). Vale solo con un frammento noto: altrove il motore dà gli stessi numeri. Su registrazioni di telefono vere: riprese mai agganciate 27 → 9 su 480 dove è stato regolato, 0 → 0 su 280 in quelle di verifica. Misure in `tests/girapagine/reale/RISULTATI.md`, § 9.
 - **Pagina a fine frammento:** nel silenzio il cursore avanza da solo, quindi dopo una pausa la pagina gira solo dopo 1,5 s di musica (`A.sil` in `lgAuto`).
 - **Senza un frammento noto** il motore è quello della 5.3.2: 3212 fotogrammi e 32 file di misura (brano intero e studio) identici, 48 schermate del gira pagine identiche.
 - **Limiti trovati:** mano sinistra sola non affidabile (±1 battuta 58%); mano destra sola 87%; attacchi nella cadenza dell'op. 9 n. 2; se nello slot suoni un altro punto del brano non se ne accorge, serve «Trova».
 - **Uso pratico**, in un browser che imita telefono e tablet: circuiti interi di 4 slot e 2 andate su 5 formati, con gli stessi dati salvati della schermata normale.
 - **Non provato:** telefono e tablet veri, microfono vero, pedale vero, APK. Il telefono in orizzontale mostra due pagine troppo piccole per leggere dal leggio. Dei frammenti su tre o quattro pagine si vedono al massimo due pagine alla volta, senza avviso.
+
+## 30. Registra nel circuito (app 5.5.0)
+Chiesto da Alessandro il 26/12/2026: registrare quello che suona dentro il circuito, segnando il frammento, per regolare l'ascolto del gira pagine sulle sue prove. Il tasto forse verrà tolto o nascosto.
+
+- **Tasto** (`src/js/67-registra.js`): un cerchio accanto a «Pausa» nello slot e nella striscia dello spartito. Un tocco parte, un altro ferma. Si ferma da solo quando la sessione finisce. Si nasconde da Impostazioni › Registrazioni per il gira pagine (`D.impostazioni.no_registra`).
+- **Audio:** `MediaRecorder`, Opus a 128 kbit/s, senza cancellazione dell'eco né controllo del volume, come l'ascolto. Circa 60 MB l'ora. Pezzi di 10 s in IndexedDB `summum_registrazioni` (`reg`, `pezzi`): se l'app si chiude si perde solo l'ultimo pezzo. Fuori dal backup e da Drive.
+- **File:** `summum-registrazione-AAAA-MM-GG-HHMM.zip` con l'audio e `report.json`. Tempi in secondi dall'inizio dell'audio.
+  - `eventi`: a ogni cambiamento circuito, andata, slot, Rep, frammento, brano, battute, contesto, cronometro, schermata, voto; `chiuso` = voce dello storico dello slot, senza le note scritte; `app` = nascosta o visibile.
+  - `ascolto`: una riga al secondo mentre il gira pagine ascolta (`legenda_ascolto`). `circuiti`: la composizione. `pezzi`: secondo di arrivo e byte.
+- **Limiti:** il report dice quale frammento è aperto, non quando lo ricominci: quello si ricava dall'audio. In secondo piano Android può fermare il microfono.
+- **Involucro 2.2:** `fileApri`, `fileScrivi`, `fileChiudi` scrivono il file a pezzi. Con un involucro più vecchio la registrazione resta nell'app e un messaggio chiede l'aggiornamento.
+- **Prove:** `tests/v550.js`, con il microfono finto di Chromium. Non provato su telefono e tablet veri.

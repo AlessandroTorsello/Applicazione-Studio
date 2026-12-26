@@ -182,7 +182,7 @@ function runHead(S, extra) {
     <div class="pos">${chips}${extra.dots || ''}</div>
     <div class="progrow"><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${pr.tot}" aria-valuenow="${pr.done}" aria-label="Avanzamento della sessione"><span style="width:${(pr.done / pr.tot * 100).toFixed(1)}%"></span></div><span>slot ${pr.done + 1} di ${pr.tot}</span></div>
     <div class="timers"><span>Slot <b id="t-slot">${fmtClock(T.slot + tRun(T))}</b></span><span>Sessione <b id="t-sess">${fmtClock(T.sess + tRun(T))}</b></span>
-      <button class="ib pausebtn" data-act="pause">${running ? 'Pausa' : 'Riprendi'}</button></div>
+      ${regBtn(S)}<button class="ib pausebtn" data-act="pause">${running ? 'Pausa' : 'Riprendi'}</button></div>
   </div>`;
 }
 /* 4.0: l'anello della Rep (avanzamento delle 4 Rep dello slot, con il tempo dello slot al centro). */

@@ -55,6 +55,7 @@ SCREENS.settings = () => {
           <span class="nm">${esc(s.nome)}<small>${esc(s.descr)}</small></span></button>`; }).join('')}</div></div>`)}
     ${sez('sessione', 'Sessione', `<div class="optrow" style="border-top:0"><span>Nello slot<br><span class="small muted">${I.rep_per_rep ? 'Un tocco per ogni Rep, con istruzioni.' : 'Un tocco chiude le 4 Rep.'}</span></span><div class="seg small"><button data-act="slotmodo" data-v="uno" class="${I.rep_per_rep ? '' : 'on'}" aria-pressed="${!I.rep_per_rep}">Un tocco</button><button data-act="slotmodo" data-v="rep" class="${I.rep_per_rep ? 'on' : ''}" aria-pressed="${!!I.rep_per_rep}">Rep per Rep</button></div></div>
       <p class="small muted" style="margin:0">Massimo al giorno, retention e pausa massima sono in Analisi › Carico.</p>`)}
+    ${sez('registra', 'Registrazioni per il gira pagine', regScheda())}
     ${sez('brani', 'Brani e passaggi', `<p class="small muted" style="margin-top:0">Tocca un brano per dividerlo in frammenti, cambiare i frammenti, passarli ai consolidati, rinominarlo o nasconderlo. Lo storico non cambia.</p>
       ${perGruppo(C.brani, b => `<button class="brow" data-act="go" data-h="#brano/${encodeURIComponent(b.id)}"><span class="grow">${esc(b.nome)}</span>${(n => n ? `<span class="tag">${n} ${n === 1 ? 'nuovo' : 'nuovi'}</span>` : '')(contaStati(b.id).nuovi)}${C.hidden.has(b.id) ? '<span class="tag">nascosto</span>' : ''}${C.braniUtente.has(b.id) ? '<span class="tag">aggiunto</span>' : ''}<span class="muted">›</span></button>`)}
       <button class="btn" style="margin-top:10px" data-act="newbrano" data-then="settings">+ Aggiungi un brano</button>
@@ -68,6 +69,7 @@ SCREENS.settings = () => {
     <p class="small muted" style="margin:16px 4px 0">Summum Studium ${APP_VERSION} · catalogo: ${CATALOGO.brani.filter(b => b.completo).length} brani, ${CATALOGO.frammenti.length} frammenti.</p>
   </main>` + tabs('settings');
   $$('details[data-imp]').forEach(d => d.addEventListener('toggle', () => { d.open ? openImp.add(d.dataset.imp) : openImp.delete(d.dataset.imp); })); gruppiToggle();
+  regLista();
   $('#impdata').addEventListener('change', e => readJsonFile(e.target, importData));
   $('#impcat').addEventListener('change', e => readJsonFile(e.target, importCatalog));
 };
@@ -224,6 +226,7 @@ function resetSheet() {
 function newsSheet() {
   openSheet(`<h2>Novità della versione 5</h2>
     <ul class="news">
+      <li><b>Registra nel circuito (5.5).</b> Il cerchio accanto a Pausa registra quello che suoni e segna il frammento.</li>
       <li><b>Spartito nel circuito (5.4).</b> «Spartito», nello slot, apre la pagina del frammento a schermo intero. «Fatto» passa a quello dopo senza uscire; il cronometro continua.</li>
       <li><b>Telefono e tablet insieme (5.2).</b> Collega lo stesso account in Impostazioni › Google Drive: i dati si uniscono da soli e ogni giorno un backup va nel tuo Drive.</li>
       <li><b>Gira pagine (5.2),</b> nella barra in basso e, durante la sessione, con l'icona in alto: un brano che studi o qualsiasi PDF. Ascolta e gira da sola.</li>
@@ -231,8 +234,6 @@ function newsSheet() {
       <li><b>Tarate sui tuoi ritest (5.1),</b> brano per brano. Molte si accorciano: all'inizio trovi più passaggi da ripassare. Se sono troppi, abbassa la retention in Analisi › Carico.</li>
       <li><b>Analisi</b>, nella barra in basso: Carico, Brani (la mappa, con le zone ferme) e Passaggi (chi è fermo, che cosa unire). Sigle e regole sono in Impostazioni.</li>
       <li><b>Un tocco per slot.</b> Dopo il voto, «Fatto, 4 su 4» chiude lo slot. Varianti, note e guida Rep per Rep sono in «Altro».</li>
-      <li><b>Massimo al giorno</b> calcolato sui giorni in cui studi davvero.</li>
-      <li><b>Regge</b> fissa il primo circuito dopo 3 giorni.</li>
       <li><b>Circuiti rimasti:</b> se chiudi prima, li ritrovi in Oggi.</li>
       <li><b>Unisci e dividi:</b> due passaggi vicini e stabili si uniscono con un tocco; se poi scendono, tornano com'erano.</li>
       <li><b>Cestino:</b> le sessioni scartate o eliminate restano 30 giorni in fondo a Storico, e subito dopo c'è «Annulla».</li>

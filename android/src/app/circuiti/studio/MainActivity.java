@@ -43,15 +43,18 @@ import java.util.ArrayList;
  *    salvati (localStorage, IndexedDB) non cambiano.
  * Versione 2.1 (app 5.2.0): accesso a Google Drive per sincronizzazione e backup (GoogleDrive.java), avvisi
  * window.onAndroidPausa / window.onAndroidRitorno quando l'app va in secondo piano o torna.
+ * Versione 2.2 (app 5.5.0): file binari scritti a pezzi (fileApri, fileScrivi, fileChiudi) per le registrazioni.
  * Compilazione: android/compila_involucro.sh
  */
 public class MainActivity extends Activity {
     private static final int REQ_SAVE = 1;
     private static final int REQ_OPEN = 2;
     private static final int REQ_MIC = 3;
+    private static final int REQ_FILE = 4;
 
     private ValueCallback<Uri[]> fileCallback;
     private String pendingSave;
+    private OutputStream fileOut;   // file binario scritto a pezzi (registrazioni, dalla 2.2)
     private PermissionRequest pendingMic;
     private WebView web;
     private boolean captureKeys = false;
@@ -251,6 +254,15 @@ public class MainActivity extends Activity {
             fileCallback = null;
             return;
         }
+        if (req == REQ_FILE) {
+            boolean ok = false;
+            chiudiFile();
+            if (res == RESULT_OK && data != null && data.getData() != null) {
+                try { fileOut = getContentResolver().openOutputStream(data.getData(), "wt"); ok = fileOut != null; } catch (Exception e) { fileOut = null; }
+            }
+            web.evaluateJavascript("window.onAndroidFile&&window.onAndroidFile(" + ok + ")", null);
+            return;
+        }
         if (req == REQ_SAVE) {
             boolean ok = res == RESULT_OK && data != null && data.getData() != null && pendingSave != null;
             if (ok) {
@@ -266,7 +278,38 @@ public class MainActivity extends Activity {
         }
     }
 
+    private synchronized boolean chiudiFile() {
+        if (fileOut == null) return false;
+        try { fileOut.close(); return true; } catch (Exception e) { return false; } finally { fileOut = null; }
+    }
+
+    private synchronized boolean scriviFile(String base64) {
+        if (fileOut == null) return false;
+        try { fileOut.write(android.util.Base64.decode(base64, android.util.Base64.DEFAULT)); return true; } catch (Exception e) { return false; }
+    }
+
     class Bridge {
+        /** Chiede dove salvare un file binario; risponde con window.onAndroidFile(true/false). Poi fileScrivi (pezzi in base64) e fileChiudi. */
+        @JavascriptInterface
+        public void fileApri(final String name, final String mime) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType(mime);
+                    intent.putExtra(Intent.EXTRA_TITLE, name);
+                    try { startActivityForResult(intent, REQ_FILE); }
+                    catch (Exception e) { web.evaluateJavascript("window.onAndroidFile&&window.onAndroidFile(false)", null); }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean fileScrivi(String base64) { return scriviFile(base64); }
+
+        @JavascriptInterface
+        public boolean fileChiudi() { return chiudiFile(); }
+
         @JavascriptInterface
         public void keepScreenOn(final boolean on) {
             runOnUiThread(new Runnable() {
@@ -297,7 +340,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String version() { return "2.1.0"; }
+        public String version() { return "2.2.0"; }
 
         /** true se l'involucro sa collegarsi a Google Drive (dalla versione 2.1). */
         @JavascriptInterface

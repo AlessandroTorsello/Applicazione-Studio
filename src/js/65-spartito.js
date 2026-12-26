@@ -105,6 +105,7 @@ function lgStriscia(P) {
   return `<div class="lgslot ${corre ? '' : 'paused'}">
     <button class="lgb" data-act="back" data-h="#run" aria-label="Torna alla sessione">‹</button>
     <div class="lsinfo grow"><b class="bat">${esc(P.battute ? 'bb. ' + P.battute : branoCorto(P.brano))}</b><span>${esc(sl.etichetta)} · andata ${S.pos.a}/${circ.andate_previste}${P.contesto ? ' · in contesto' : ''}${P.brano ? ' · ' + esc(lgNomeCorto(P.brano)) : ''}</span></div>
+    ${regBtn(S).replace('class="ib regb', 'class="lgb regb')}
     <button class="lgb lstempo" data-act="pause" aria-label="${corre ? 'Metti in pausa' : 'Riprendi'} il cronometro"><b id="t-slot">${fmtClock(T.slot + tRun(T))}</b><span>${corre ? `<span id="t-sess">${fmtClock(T.sess + tRun(T))}</span>` : '<span id="t-sess" hidden></span>in pausa'}</span></button>
     <button class="lgb big lsfatto" data-act="fatto">${esc(t)}<small>${esc(poi)}</small></button>
   </div>`;
