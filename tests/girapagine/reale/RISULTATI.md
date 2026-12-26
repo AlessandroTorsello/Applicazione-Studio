@@ -97,3 +97,20 @@ Le misure di prima della correzione erano peggiori di quelle scritte durante lo 
 - Scartati: soglie severe ovunque (entro 2 s da 91 a 77-84%); `pAttesa` 2 (tornano i falsi nelle pause scritte); `rFuori`, `rFine`, `rTempo`: nessun guadagno netto.
 - Altri casi, solo seme 1 e stanza, ±1b prima → dopo: mano sinistra sola 62 → 58%, destra sola 88 → 87%, metronomo 93,5 → 93,7%, voce sintetica 92,7 → 92,8%, note sbagliate (10%) 95 → 95%, lento con errori 97 → 97%.
 - Limiti del banco: taratura e verifica usano le stesse 16 registrazioni; `frammento` ripete la stessa struttura di prove in tutti i casi, quindi le 32 prove non sono indipendenti; «entro 2 s» conta anche le riprese in cui il cursore era già al posto giusto.
+
+## 9. Registrazioni di telefono (26/12/2026)
+Registrazioni amatoriali vere trovate online, tenute fuori dal repository come gli spartiti e le note lette. Note dagli spartiti in PDF con il lettore dell'app; verità senza MIDI: due allineamenti indipendenti (cromagramma e attivazioni della rete), vale solo dove concordano entro una battuta. Escluse le registrazioni in cui concordano poco (60% delle battute o meno, e una con le note troppo lontane dallo spartito).
+Prove: `--corpus <file> --stanza --scenari dritto,frammento --np 4`; nelle pause c'è il rumore vero della stanza. Prima = 5.4.0 (`prototipi/62-motore-5.4.0.js`).
+
+| registrazioni | ripetendo: mai agganciato | entro 2 s | ±1 battuta | ripartenze false | suonando di fila: ripartenze false | ±1 battuta |
+|---|---|---|---|---|---|---|
+| regolazione, 8, semi 1-3 | 27 → 9 su 480 | 83 → 88% | 87 → 91% | 38 → 13 | 24 → 11 | 93 → 94% |
+| verifica, 7, semi 6-7 | 0 → 0 su 280 | 94 → 93% | 95 → 95% | 4 → 3 | 2 → 3 | 90 → 90% |
+| da concerto, 16, stanza, semi 1-3 | 12 → 6 su 480 | 93 → 94% | 93 → 94% | 1 → 6 | 3 → 4 | 95 → 95% |
+| da concerto, 16, fruscio, semi 1-3 | 16 → 12 su 480 | 91 → 93% | 92 → 93% | 4 → 4 | 15 → 8 | 93 → 93% |
+
+- Causa: con un fondo forte o irregolare la pausa non risulta mai muta. Il cursore supera la fine del frammento, si ferma in fondo e non torna: 22 dei 27 «mai» stanno in una sola registrazione.
+- Correzione, solo con un frammento noto: alla fine del frammento 3 s senza attacchi valgono come silenzio (`pQuiete`); oltre la fine si può ricominciare dopo 1,5 s senza attacchi (`rQuiete`) o se il cursore non cammina più (`rBloccato`); `pPrior` -4 al posto di -5, `rSuona` 1e-9.
+- Senza un frammento noto i numeri sono identici a prima (`v540motore.js`; `intero` sulle 16 da concerto).
+- Le 7 di verifica non mostrano il difetto, quindi lì non c'è guadagno. Due registrazioni nate per la verifica sono passate alla regolazione dopo averci trovato il difetto. Con il seme 4 la verifica ha svelato un errore di una prima versione (cursore fermo tra un attacco e l'altro), corretto: i semi 6 e 7 sono nuovi, le registrazioni no.
+- Da concerto in stanza le ripartenze false ripetendo salgono da 1 a 6 (5 nel seme 2).

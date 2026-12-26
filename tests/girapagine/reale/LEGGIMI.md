@@ -22,3 +22,4 @@ node qualita_omr.js                       # quante note suonate ci sono nel cata
 - `RISULTATI.md`: registro delle misure.
 - 5.3.1: aggiungere `--preme --perse` (tasto premuto alle ripartenze). Per Scriabin serve il leggio con le note dai MIDI e la verità rifatta con `prepara.py`.
 - 5.4.0: scenari `frammento` (studio dentro un circuito) e `dritto` (si suona di fila: ogni ripartenza è un errore), con `--modo passaggio|sempre|tasto`, `--seme`, `--np` (prove per esecuzione). Motore di confronto: `prototipi/62-motore-5.3.2.js`. Una correzione si tara sul seme 1 e si conferma su un seme mai usato.
+- Registrazioni proprie: `--corpus file.json` (stesso formato di `corpus.json`, con `gruppo` = taratura, verifica o duo), `--stanza` (nelle pause il rumore vero della registrazione), `--da N` (primo frammento), `--traccia` (posizione ogni secondo).

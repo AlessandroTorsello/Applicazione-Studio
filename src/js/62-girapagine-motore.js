@@ -226,7 +226,7 @@ const GPM = (function () {
       for (let i = 0; i < bt.length; i++) if (bt[i] >= p0 && bt[i] < a && bt[i] !== da) L.push(bt[i]);
       const prima = L.filter(j => j < da).length; for (const j of L) R[j] += j < da ? o.pPrima / prima : o.pDentro / (L.length - prima);
       let s = 0; for (let j = p0; j < p1; j++) s += R[j]; for (let j = p0; j < p1; j++) R[j] /= s;
-      zona = { da, a, p0, p1, m, R, Q: new Float32Array(m * K), S: new Float32Array(m * K), g: new Float32Array(m), conta: 0, ult: 0, muti: 0, ultV: -1e9, vivo: false, dopo: -1 };
+      zona = { da, a, p0, p1, m, R, Q: new Float32Array(m * K), S: new Float32Array(m * K), g: new Float32Array(m), conta: 0, ult: 0, muti: 0, ultV: -1e9, vivo: false, dopo: -1, ca: -1e9, fermo: false };
       A.fill(0); for (let k = 0; k < K; k++) for (let j = p0; j < p1; j++) A[k * N + j] = prT[k] * R[j];
       pa = p0; pz = p1; modo = 'cerca'; pos = da; n = 0; fiducia = 0; agg = 0; lo = p0; hi = p1; r = 1; nMuti = 0;
     }
@@ -239,7 +239,9 @@ const GPM = (function () {
       // quanto è probabile a priori: pochissimo mentre suoni di fila, di più alla fine del frammento, dopo un vuoto (niente attacchi) e soprattutto
       // dopo un silenzio. Oltre la fine del frammento stai proseguendo: solo dopo un silenzio. In avanti (da una battuta in mezzo) solo dopo un vuoto
       z.ult++; const oltre = c >= z.p1; let h = oltre ? 0 : c >= z.a - o.pFine * fps ? o.rFine : o.rSuona, vuoto = false;
-      if (att) { if (z.muti > o.rMuto * fps) { h += o.rPausa * Math.min(1, z.muti / (o.rPieno * fps)) * (oltre ? o.rFuori : 1); vuoto = true; } else if (z.ult > o.rVuoto * fps && !oltre) { h += o.rAttacchi; vuoto = true; } z.ult = 0; z.muti = 0; }
+      if (att) { if (z.muti > o.rMuto * fps) { h += o.rPausa * Math.min(1, z.muti / (o.rPieno * fps)) * (oltre ? o.rFuori : 1); vuoto = true; } else if (z.ult > o.rVuoto * fps && !oltre) { h += o.rAttacchi; vuoto = true; } else if (z.ult > o.rQuiete * fps) { h += o.rPausa * o.rFuori; vuoto = true; } z.ult = 0; z.muti = 0; z.ca = c; }
+      // oltre la fine e il cursore non cammina più (o è in fondo al brano): le note non sono quelle di dopo, quindi può darsi che tu stia ripetendo
+      if (oltre && (stallo > o.rBloccato * fps || c >= N - 2)) { h += o.rFine; z.ultV = n; }
       if (oltre && !vuoto && n - z.ultV > 6 * fps) { if (z.vivo) { Q.fill(0); z.vivo = false; z.conta = 0; } return false; }
       if (vuoto) z.ultV = n; z.vivo = true;
       let q0 = 0; for (let k = 0; k < K; k++) q0 += pf[k] = Math.exp(-0.5 * Math.pow((Math.log(vel[k]) - lr) / o.rTempo, 2)); for (let k = 0; k < K; k++) pf[k] = o.rNoto * pf[k] / q0 + (1 - o.rNoto) * prT[k];
@@ -276,7 +278,7 @@ const GPM = (function () {
       const z = zona, d = pos; for (let k = 0; k < K; k++) for (let j = lo; j < hi; j++) A[k * N + j] = 0;
       let s = 0; for (let j = z.p0; j < z.p1; j++) { const x = (j - z.da) / (0.3 * fps); s += marg[j] = Math.exp(-0.5 * x * x); }
       for (let k = 0; k < K; k++) for (let j = z.p0; j < z.p1; j++) A[k * N + j] = prT[k] * marg[j] / s;
-      r = Math.exp(lr); lo = z.p0; hi = z.p1; riprese++; tieni(z.da); v = 0; stima = z.da; z.dopo = d; z.n0 = n; z.muti = Math.round(o.rPieno * fps);
+      r = Math.exp(lr); lo = z.p0; hi = z.p1; riprese++; tieni(z.da); v = 0; stima = z.da; z.dopo = d; z.fermo = true; z.n0 = n; z.muti = Math.round(o.rPieno * fps);
     }
     /* segue da un punto noto, senza cercare */
     function segui(da) { cerca(da); let s = 0; for (let j = 0; j < N; j++) { const d = (j - da) / (0.3 * fps); marg[j] = Math.abs(d) < 5 ? Math.exp(-0.5 * d * d) : 0; s += marg[j]; } for (let k = 0; k < K; k++) for (let j = 0; j < N; j++) A[k * N + j] = prT[k] * marg[j] / s; aggancia(pos); }
@@ -314,10 +316,12 @@ const GPM = (function () {
     function passo(f) {
       if (n === 0 && !f.y.some(x => x > 0)) return pos;   // prima del primo attacco non succede niente
       const cercando = modo === 'cerca';
+      // registrazioni con fruscio: la pausa non è mai «muta». Alla fine del frammento vale come silenzio anche non sentire più attacchi
+      if (zona && !cercando) { const z = zona; if (f.y.some(x => x > 0)) z.fermo = false; else if (z.fermo) { z.ult++; return pos; } else if (z.ult > o.pQuiete * fps && Math.abs(z.ca - z.a) < o.pFine * fps * Math.max(1, Math.exp(lr))) { pronto(); return pos; } }
       // 1. guadagni per tasto e livello
-      const T = o.tetto, b0 = o.fondo, bA = 0.05, be = cercando ? o.beta : o.betaSegue, bt_ = cercando ? o.betaT : o.betaTSegue;
+      const T = o.tetto, b0 = o.fondo, bA = 0.05, be = cercando ? o.beta : o.betaSegue, bt_ = cercando ? o.betaT : o.betaTSegue, pri = zona ? o.pPrior : o.prior;
       for (let p = 0; p < NP; p++) {
-        const R = Math.max(1 / T, Math.min(T, Math.exp(f.y[p] - o.prior))), q = Math.log(1 + b0 * (R - 1));
+        const R = Math.max(1 / T, Math.min(T, Math.exp(f.y[p] - pri))), q = Math.log(1 + b0 * (R - 1));
         const Ra = Math.max(0.1, Math.min(8, Math.exp(f.a[p] - o.priorA))), qa = Math.log(1 + bA * (Ra - 1));
         for (let l = 1; l < LIV; l++) { const e = l / (LIV - 1); gA[l * NP + p] = be * (Math.log(1 + o.eMax * e * (R - 1)) - q); gT[l * NP + p] = bt_ * (Math.log(1 + 0.7 * e * (Ra - 1)) - qa); }
       }
@@ -384,9 +388,9 @@ const GPM = (function () {
     // segue: finestra (s), spostamenti piccoli, tempo di fondo, e quanto è dolce il cursore
     indietro: 4, avanti: 15, saltoLocale: 1e-6, cambioTempoSegue: 0.01, betaSegue: 0.3, betaTSegue: 0.15, maxTempo: 0.15, memoriaTempo: 2.5, riallinea: 1.2, dolce: 0.3, uMin: 0.15, uMax: 2.5, regolare: 0.5, vicino: 2, credMin: 1, credSec: 0.3, recupera: 1.5, raggio: 3, tempoFondo: 0.05, tempoSigma: 0.2, pesoDa: 0.2, stallo: 0.7, stalloMin: 0.3, saltoStallo: 1e-3, attivo: 1, attesa: 1, frena: 0.5,
     // passaggio: da dove si comincia, aggancio (s), finestra indietro, e ritorno all'inizio dopo tanto silenzio alla fine
-    pInizio: 0.8, pPrima: 0.1, pDentro: 0.1, pOvunque: 0.02, pMinimo: 0.6, pConf: 0.25, pSoglia: 0.9, pStoria: 0.6, pPazienza: 5, pIndietro: 1.5, pFine: 1.5, pAttesa: 3,
+    pInizio: 0.8, pPrima: 0.1, pDentro: 0.1, pOvunque: 0.02, pMinimo: 0.6, pConf: 0.25, pSoglia: 0.9, pStoria: 0.6, pPazienza: 5, pIndietro: 1.5, pFine: 1.5, pAttesa: 3, pQuiete: 3, pPrior: -4,
     // ripartenza: probabilità a fotogramma mentre suoni, alla fine del frammento, dopo un vuoto; soglia e conferma
-    rSuona: 1e-7, rFine: 1e-4, rAttacchi: 1e-5, rPausa: 0.5, rMuto: 0.15, rVuoto: 0.5, rPieno: 1.2, rFuori: 0.1, rTempo: 0.3, rNoto: 0.8, rVicino: 1.2, rSoglia: 0.95, rConf: 0.25, rVia: 3, rSogliaVia: 0.999, rConfVia: 0.8 };
+    rSuona: 1e-9, rFine: 1e-4, rAttacchi: 1e-5, rPausa: 0.5, rMuto: 0.15, rVuoto: 0.5, rPieno: 1.2, rFuori: 0.1, rTempo: 0.3, rNoto: 0.8, rVicino: 1.2, rQuiete: 1.5, rBloccato: 1.5, rSoglia: 0.95, rConf: 0.25, rVia: 3, rSogliaVia: 0.999, rConfVia: 0.8 };
 
   /* Durante la prova: raccoglie i fotogrammi non muti e il fotogramma di ogni cambio pagina. */
   function prova() {

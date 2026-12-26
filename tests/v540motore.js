@@ -75,4 +75,10 @@ const sano = I => isFinite(I.pos) && isFinite(I.punto) && isFinite(I.v) && I.pos
   const I = nuovo(); I.passaggio(bt[4], bt[8]); for (let i = 0; i < 60 * fps; i++) suona(I, muto); ok(sano(I) && I.zona, 'un minuto di silenzio prima di cominciare: niente si muove');
   for (const f of tratto(4, 8)) suona(I, f); ok(Math.abs(battutaDi(I.pos) - 7) <= 1, 'poi si aggancia');
 }
+{
+  // telefono con fruscio: nella pausa i fotogrammi non sono muti, ma non c'è nessun attacco
+  const fruscio = { muto: false, y: new Float32Array(88).fill(-12), a: new Float32Array(88).fill(-6) }, I = nuovo(); I.passaggio(bt[10], bt[14]); let giuste = 0;
+  for (let r = 0; r < 4; r++) { for (const f of tratto(10, 14)) suona(I, f); if (I.modo === 'segue' && Math.abs(battutaDi(I.pos) - 13) <= 1) giuste++; for (let i = 0; i < 5 * fps; i++) suona(I, fruscio); if (r < 3) ok(Math.abs(battutaDi(I.pos) - 10) <= 1, `pausa con fruscio ${r + 1}: aspetta all'inizio del frammento (battuta ${battutaDi(I.pos) + 1}, vera 11)`); }
+  ok(giuste === 4 && I.riprese >= 3, `pause con fruscio: ${giuste} volte su 4 a fine giro è al posto giusto`);
+}
 console.log(fails ? fails + ' FALLITI' : 'TUTTO OK'); process.exitCode = fails ? 1 : 0;

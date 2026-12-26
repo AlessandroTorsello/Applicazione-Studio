@@ -11,19 +11,27 @@
    dritto = passaggio impostato ma si suona di fila dall'inizio del frammento, per 120 s o fino al primo ritornello: ogni ripartenza è un errore. */
 const fs = require('fs'), path = require('path'), B = require('./banco.js');
 const a = process.argv.slice(2), o = {}; for (let i = 0; i < a.length; i++) if (a[i].startsWith('--')) { const k = a[i].slice(2); o[k] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true; }
-const DATI = o.dati || '/tmp/gp', corpus = JSON.parse(fs.readFileSync(path.join(__dirname, 'corpus.json'), 'utf8'));
+const DATI = o.dati || '/tmp/gp', corpus = JSON.parse(fs.readFileSync(o.corpus || path.join(__dirname, 'corpus.json'), 'utf8'));
 const TARATURA = ['arietta_2014', 'mephisto_2009', 'scriabin28_2011', 'rach39-6_2008', 'chopin25-7_2004a'];
-const casi = !o.casi || o.casi === 'tutti' ? corpus.esecuzioni.map(e => e.nome) : o.casi === 'taratura' ? TARATURA : o.casi === 'verifica' ? corpus.esecuzioni.map(e => e.nome).filter(n => !TARATURA.includes(n)) : o.casi.split(',');
+const casi = o.corpus && ['taratura', 'verifica', 'duo'].includes(o.casi) ? corpus.esecuzioni.filter(e => e.gruppo === o.casi).map(e => e.nome) : !o.casi || o.casi === 'tutti' ? corpus.esecuzioni.map(e => e.nome) : o.casi === 'taratura' ? TARATURA : o.casi === 'verifica' ? corpus.esecuzioni.map(e => e.nome).filter(n => !TARATURA.includes(n)) : o.casi.split(',');
 const MOT = path.resolve(o.motore || path.join(__dirname, '../../../src/js/62-girapagine-motore.js')), GPM = B.caricaMotore(MOT);
 const scen = (o.scenari || 'intero,cieco,pratica').split(','), OPZ = o.opz ? JSON.parse(o.opz) : {}, PREF = o.pref ? JSON.parse(o.pref) : {}, cond = o.audio || 'pulito';
 let seme = 1; const rnd = () => (seme = (seme * 16807) % 2147483647) / 2147483647, tra = (x, y) => x + rnd() * (y - x);
 
+/* --stanza: nelle pause si sente la stanza della registrazione (il secondo più quieto, ripetuto alternando il verso), non il silenzio digitale:
+   su un telefono vero il fondo non sparisce quando smetti */
+function fondoVero({ sr, x }) {
+  const n = sr, h = sr >> 2; let best = Infinity, b0 = 0;
+  for (let i = 0; i + n <= x.length; i += h) { let e = 0, z = 0; for (let k = 0; k < n; k += 3) { const v = x[i + k]; e += v * v; if (v === 0) z++; } if (z < n / 30 && e < best) { best = e; b0 = i; } }
+  const g = x.slice(b0, b0 + n); return m => { const y = new Float32Array(m); for (let i = 0; i < m; i++) { const u = i % (2 * n); y[i] = g[u < n ? u : 2 * n - 1 - u]; } return y; };
+}
+const quiete = (audio, m) => { if (o.stanza) return (audio.fondo = audio.fondo || fondoVero(audio))(m); const y = new Float32Array(m); for (let i = 0; i < m; i++) y[i] = (rnd() - 0.5) * 6e-4; return y; };
 function pratica(V, audio, s) {   // spezzoni di audio vero -> esecuzione di studio, con la sua verità
   seme = 1000 + 77 * s; for (let i = 0; i < 5; i++) rnd();
   const { sr, x } = audio, F = V.fps, bar = [];
   for (let k = 1; k < V.battuta.length; k++) if (V.battuta[k] >= 0 && V.battuta[k] === V.battuta[k - 1] + 1) bar.push(k / F);
   const pezzi = [], T = { fps: F, pos_q: [], battuta: [], pagina: [] }, attacchi = []; let t = 0, i0 = Math.floor(tra(0.05, 0.6) * bar.length);
-  const muto = d => { const n = Math.round(d * F) / F, y = new Float32Array(Math.round(n * sr)); for (let i = 0; i < y.length; i++) y[i] = (rnd() - 0.5) * 6e-4; pezzi.push(y); for (let k = 0; k < Math.round(n * F); k++) { T.pos_q.push(-1); T.battuta.push(-1); T.pagina.push(-1); } t += n; };
+  const muto = d => { const n = Math.round(d * F) / F, y = quiete(audio, Math.round(n * sr)); pezzi.push(y); for (let k = 0; k < Math.round(n * F); k++) { T.pos_q.push(-1); T.battuta.push(-1); T.pagina.push(-1); } t += n; };
   muto(1.5);
   for (let e = 0; e < 5; e++) {
     const ta = bar[i0], dur = tra(4, 14); let i1 = i0 + 1; while (i1 < bar.length - 1 && bar[i1] < ta + dur) i1++;
@@ -47,7 +55,7 @@ function frammento(V, P, audio, s) {
   for (let k = 1; k < V.battuta.length; k++) { const b = V.battuta[k], a = V.battuta[k - 1]; if (b === a) continue; if (b >= 0 && b === a + 1) { if (!c) tr.push(c = []); c.push([b, k / F]); } else c = null; }
   const buoni = tr.filter(t => t.length >= 14); let t, n, i0; for (let g = 0; g < 200; g++) { t = buoni[Math.floor(rnd() * buoni.length)]; n = 4 + Math.floor(rnd() * 13); i0 = 2 + Math.floor(rnd() * (t.length - n - 9)); if (i0 >= 2 && i0 + n + 6 < t.length && t[i0 + n][1] - t[i0][1] < 60 && t[i0 + n][1] - t[i0][1] > 5) break; }
   const pezzi = [], T = { fps: F, pos_q: [], battuta: [], pagina: [] }, attacchi = []; let q = 0; const B1 = i0 + n;
-  const muto = d => { const m = Math.round(d * F), y = new Float32Array(Math.round(m / F * sr)); for (let i = 0; i < y.length; i++) y[i] = (rnd() - 0.5) * 6e-4; pezzi.push(y); for (let k = 0; k < m; k++) { T.pos_q.push(-1); T.battuta.push(-1); T.pagina.push(-1); } q += m / F; };
+  const muto = d => { const m = Math.round(d * F), y = quiete(audio, Math.round(m / F * sr)); pezzi.push(y); for (let k = 0; k < m; k++) { T.pos_q.push(-1); T.battuta.push(-1); T.pagina.push(-1); } q += m / F; };
   const suona = (ta, tb, tipo) => { const k0 = Math.round((ta - 0.1) * F), k1 = Math.round(tb * F), y = x.slice(Math.round(k0 / F * sr), Math.round(k1 / F * sr)), nf = Math.round(0.03 * sr); for (let i = 0; i < nf; i++) { y[i] *= i / nf; y[y.length - 1 - i] *= i / nf; }
     attacchi.push({ t: q, tipo, dur: (k1 - k0) / F }); pezzi.push(y); q += (k1 - k0) / F; for (let k = k0; k < k1; k++) { T.pos_q.push(V.pos_q[k]); T.battuta.push(V.battuta[k]); T.pagina.push(V.pagina[k]); } };
   muto(1.5);
@@ -91,7 +99,7 @@ function perse(S, V) {
 }
 /* dove l'esecutore torna indietro o salta (ritornelli): lì chi suona gira a mano e preme il tasto */
 function salti(V) {
-  const L = []; let u = -1; V.pos_q.forEach((q, k) => { if (q < 0) return; if (u >= 0 && (q < u - 6 || q > u + 12)) L.push({ t: k / V.fps, p: V.pagina[k] }); u = q; });
+  const L = []; let u = -1, ku = 0; V.pos_q.forEach((q, k) => { if (q < 0) return; if (u >= 0 && (q < u - 6 || (q > u + 12 && k - ku < 5))) L.push({ t: k / V.fps, p: V.pagina[k] }); u = q; ku = k; });   // in avanti dopo un buco della verità (registrazioni di telefono) non è un salto
   return L;
 }
 const ris = [], M = v => v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN, pc = v => (100 * v).toFixed(0).padStart(3);
@@ -121,12 +129,13 @@ for (const nome of casi) {
       if (o.frammenti) for (let s = 1; s <= Number(o.np || 3); s++) { const Q = frammento(V, P, audio, s), f = `${nome}_fram${s}_${o.seme || 1}`; B.scriviWav(`${DATI}/audio/${f}.wav`, Q.audio); const { audio: _, ...W } = Q; fs.writeFileSync(`${DATI}/verita/${f}.json`, JSON.stringify(W)); }
     } else if (sc === 'frammento' || sc === 'dritto') {
       const L = [], modo = o.modo || 'passaggio';
-      for (let s = 1; s <= Number(o.np || 3); s++) {
+      for (let s = Number(o.da || 1); s <= Number(o.np || 3); s++) {
         const ch = `${nome}${suf}_fram${s}_${o.seme || 1}`, fv = `${DATI}/verita/${nome}_fram${s}_${o.seme || 1}.json`, fp = `${DATI}/audio_degradato/${ch}.wav`;
         const Q = sc === 'frammento' && suf && !propria && fs.existsSync(fp) ? Object.assign({ audio: B.leggiWav(fp) }, JSON.parse(fs.readFileSync(fv, 'utf8'))) : frammento(V, P, audio, s);
         const zona = [R.fDi(P.misure[Q.b0]), Q.b1 < P.misure.length ? R.fDi(P.misure[Q.b1]) : R.nRif], extra = { passaggio: modo === 'passaggio' ? zona : null, pref: modo === 'sempre' ? { sempre: 1.2 } : null };
         if (sc === 'dritto') { const t1 = Math.min(V.t_fine, Q.t0 + 120, ...salti(V).map(x => x.t).filter(t => t > Q.t0)), [S, m] = sim(audio, V, Q.t0, t1, Q.pagina0, `${propria ? nome : base}${suf}`, null, extra), z = misuraFrammento(S, V, [{ t: Q.t0, tipo: 'dritto', dur: t1 - Q.t0 }]); L.push(Object.assign(z, { b2: m.entro2, pagina: m.pagina, sb: m.sbagliati, sec: t1 - Q.t0 })); continue; }
         const [S, m] = sim(Q.audio, Q.V, 0, Q.V.t_fine, Q.pagina0, ch, modo === 'passaggio' ? null : Q.attacchi.slice(1).map(x => ({ t: x.t - 0.05, p: Q.V.pagina[Math.round((x.t + 0.2) * Q.V.fps)] })).filter(x => x.p >= 0), extra), z = misuraFrammento(S, Q.V, Q.attacchi);
+        if (o.traccia) { let u = -9; for (const v of S.traccia) if (v[0] - u >= 1) { u = v[0]; console.log(`     ${u.toFixed(1)}s vera ${Q.V.battuta[Math.round(u * Q.V.fps)]} motore ${v[3]}${v[8] ? ' cerca' : ''}${v[5] ? ' muto' : ''} fid ${v[4].toFixed(2)} riprese ${v[10]}`); } }
         if (o.dettagli) console.log(`  ${nome} ${s} b${Q.b0}-${Q.b1} ` + z.at.map(x => `${x.tipo}(${x.dur.toFixed(0)}s) ${x.r == null ? 'MAI' : x.r.toFixed(1)}`).join(' | ') + ` falsi ${z.falsi} ±1 ${pc(z.b1)} ms ${m.msPasso.toFixed(2)}`);
         L.push(Object.assign(z, { b2: m.entro2, pagina: m.pagina, sb: m.sbagliati, ms: m.msPasso, sec: Q.V.t_fine }));
       }
